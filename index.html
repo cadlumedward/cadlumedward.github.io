@@ -454,6 +454,7 @@ input.invalid,select.invalid{border-color:#c0392b!important;outline:2px solid rg
 
 <script>
 var ENDPOINT='https://script.google.com/macros/s/AKfycbwHqYmacfEuZBtwnrxwewwutREB6eZfE4MUnUWUxRN72rtrzVymrX0_XZl2QjLMR_wg/exec';
+(function(){try{fetch(ENDPOINT,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({type:"visit",referrer:document.referrer||"",userAgent:navigator.userAgent||""})}).catch(function(){});}catch(e){}})();
 var lastSubmitType=null;
 function switchTab(which){
   var owner = which==='owner';
