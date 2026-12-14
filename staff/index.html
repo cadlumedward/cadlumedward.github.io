@@ -103,7 +103,7 @@ function api(action, extra, tries){
 function saveSession(){ localStorage.setItem('tok',token); localStorage.setItem('role',role); localStorage.setItem('email',myEmail); }
 function clearSession(){ localStorage.removeItem('tok'); localStorage.removeItem('role'); localStorage.removeItem('email'); localStorage.removeItem('mustChange'); sessionStorage.removeItem('tok'); token=''; role=''; myEmail=''; }
 function enterApp(mustChange){
-  lastActivity=Date.now(); idleWarned=false;
+  lastActivity=Date.now();
   document.getElementById('who').textContent = myEmail;
   document.getElementById('loginCard').classList.add('hidden');
   document.getElementById('forgotCard').classList.add('hidden');
@@ -156,26 +156,21 @@ function showTab(name){
   if (name==='shift') loadStats();
 }
 
-var lastActivity=Date.now(), idleWarned=false, presenceTimer=null;
+var lastActivity=Date.now(), presenceTimer=null;
 ['mousemove','pointerdown','keydown','click','scroll','wheel','touchstart','input'].forEach(function(ev){
-  document.addEventListener(ev, function(){ lastActivity=Date.now(); idleWarned=false; }, {passive:true});
+  document.addEventListener(ev, function(){ lastActivity=Date.now(); }, {passive:true});
 });
 function startPresence(){
+  // Presence/idle display only — NO idle auto-logout (Edward, Dec 14).
+  // Session ends only when the user logs out (or owner force-logout /
+  // password reset / backend token expiry).
   if (presenceTimer) clearInterval(presenceTimer);
   presenceTimer=setInterval(function(){
     if (!token) return;
     var idle=Math.floor((Date.now()-lastActivity)/1000);
-    if (idle>=780 && idle<900 && !idleWarned){ idleWarned=true;
-      msg('You have been idle 13 minutes — you will be logged out in 2 minutes. Move/click to stay.', false); }
-    if (idle>=900){ if (window._idleOut) return; window._idleOut=true;
-      api('heartbeat',{idleSeconds:idle}).catch(function(){}).then(function(){
-        msg('Logged out after 15 minutes idle. Your shift/pay stopped.', false);
-        clearSession();
-        setTimeout(function(){ location.reload(); }, 2500);
-      }); return; }
     api('heartbeat',{idleSeconds:idle}).then(function(r){
-      // Only explicit auth/idle errors end the session; transient errors do not.
-      if (isAuthError(r) || (r && !r.ok && /15 minutes idle/i.test(r.error||''))){
+      // Only explicit auth errors end the session; transient errors do not.
+      if (isAuthError(r)){
         msg(r.error, false); clearSession();
         setTimeout(function(){ location.reload(); }, 2500); }
     }).catch(function(){});
