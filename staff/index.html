@@ -91,7 +91,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 <li><b>Watch the video first</b> (Watch video / Preview here) before inserting any link — confirm the product in the video matches the product name.</li>
 <li><b>Wrong category?</b> Use the Category/Page dropdown + <b>Remap</b> to move the video to the correct lane (Gadget/Bahay/Talyer/Regalo). Every remap is logged with your email.</li>
 <li><b>No idle logout:</b> you stay logged in until you log out yourself (or Edward logs you out). Always log out at shift end so your hours/pay stop correctly.</li>
-<li><b>Payroll:</b> cutoff every <b>Saturday 12:01 AM</b>; payday is Saturday. Your unpaid hours/amount and payment history are in My Shift &amp; Pay.</li>
+<li><b>Payroll:</b> cutoff every <b>Saturday 12:01 AM</b>; payday is Saturday. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
 </ul></section>
@@ -228,6 +228,41 @@ function logout(){
   });
 }
 function loadAll(){ loadStats(); loadStatus(); loadQueue(); }
+function sessionsTable(sessions){
+  if(!sessions||!sessions.length) return '<p><small>No sessions in this period yet.</small></p>';
+  return '<div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Hours</th><th>Pay</th></tr>'+
+    sessions.map(function(x){ return '<tr><td>'+fmtDT(x.login)+'</td><td>'+fmtDT(x.logout)+'</td><td>'+x.hours+'h</td><td>$'+x.pay+'</td></tr>'; }).join('')+'</table></div>';
+}
+function insertionsTable(ins){
+  if(!ins||!ins.length) return '<p><small>No links inserted in this period yet.</small></p>';
+  return '<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Link</th></tr>'+
+    ins.map(function(x){ return '<tr><td>'+fmtDT(x.datetime)+'</td><td>'+esc(x.product)+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td></tr>'; }).join('')+'</table></div>';
+}
+function currentLogsHtml(stats){
+  return '<p><small><b>Current period logs</b> (since last payment'+(stats.currentPeriodSince&&stats.currentPeriodSince!=='start'?' · '+stats.currentPeriodSince:'')+') — paid logs are archived under payment history below.</small></p>'+
+    sessionsTable(stats.sessions)+insertionsTable(stats.insertions);
+}
+function paymentHistoryHtml(payroll){
+  if(!payroll||!payroll.history||!payroll.history.length) return '<p><small>No payment history yet.</small></p>';
+  return '<p><small><b>Payment history</b> — expand a payment to see its archived logs.</small></p>'+
+    payroll.history.map(function(p){
+      var head='Paid $'+p.amount+' · '+p.hours+'h · '+p.datetime+' · period '+p.periodStart+' → '+p.periodEnd;
+      if(!p.paymentId) return '<p><small>'+head+'<br>(archived logs unavailable — payment before archive feature)</small></p>';
+      return '<details><summary>'+head+'</summary>'+
+        '<p><button class="ghost" onclick="loadArchive(\''+p.paymentId+'\')">View archived logs</button></p>'+
+        '<div id="arch-'+p.paymentId+'"></div></details>';
+    }).join('');
+}
+function loadArchive(paymentId){
+  var el=document.getElementById('arch-'+paymentId); if(!el) return;
+  el.innerHTML='<p><small>Loading archived logs…</small></p>';
+  api('getPaymentArchive', {paymentId:paymentId}).then(function(r){
+    if(!r.ok){ el.innerHTML='<p><small>'+esc(r.error||'Could not load archive.')+'</small></p>'; return; }
+    el.innerHTML='<p><small>Archived logs for payment on '+r.paidAt+' — '+r.hours+'h, $'+r.amount+'</small></p>'+
+      '<p><small><b>Sessions</b></small></p>'+sessionsTable(r.sessions)+
+      '<p><small><b>Links inserted</b></small></p>'+insertionsTable(r.insertions);
+  }).catch(function(e){ el.innerHTML='<p><small>Connection error: '+esc(e)+'</small></p>'; });
+}
 function loadStats(){
   api('myStats').then(function(r){ if(!r.ok) return;
     var s=r.stats;
@@ -237,7 +272,8 @@ function loadStats(){
       stat(s.hoursWeek+'h / '+r.hrsWeek+'h','hours this week')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
       (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
-      '<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Next payday: '+(r.payroll?r.payroll.nextPayday:'Saturday')+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>';
+      '<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Next payday: '+(r.payroll?r.payroll.nextPayday:'Saturday')+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
+      currentLogsHtml(s)+paymentHistoryHtml(r.payroll);
   });
 }
 function stat(v,l){ return '<span class="stat"><b>'+v+'</b>'+l+'</span>'; }
@@ -330,14 +366,13 @@ function saveLink(row){
 function loadOwner(){
   api('ownerView').then(function(r){ if(!r.ok) return;
     document.getElementById('owner').innerHTML = r.staff.map(function(s){
-      var t=s.stats, rows=t.sessions.map(function(x){
-        return '<tr><td>'+fmtDT(x.login)+'</td><td>'+fmtDT(x.logout)+'</td><td>'+x.hours+'h</td><td>$'+x.pay+'</td></tr>'; }).join('');
+      var t=s.stats;
       return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'links today')+stat(t.linksWeek,'links week')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','hours week')+stat('$'+t.payWeek,'pay week')+
-        '<p><small>Recent sessions (latest 7, Manila time)</small></p><div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Hours</th><th>Pay</th></tr>'+rows+'</table></div>'+
+        currentLogsHtml(t)+
         (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · period '+s.payroll.periodStart+' → '+s.payroll.periodEnd+' (cutoff Sat 12:01 AM, payday '+s.payroll.nextPayday+')'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
         '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
-        (s.payroll.history.length?'<div class="tablewrap"><table><tr><th>Paid</th><th>Period</th><th>Hours</th><th>Amount</th></tr>'+s.payroll.history.map(function(p){return '<tr><td>'+p.datetime+'</td><td>'+p.periodStart+' → '+p.periodEnd+'</td><td>'+p.hours+'h</td><td>$'+p.amount+'</td></tr>';}).join('')+'</table></div>':'<p><small>No payment history yet.</small></p>'):'')+
+        paymentHistoryHtml(s.payroll):'')+
         '<div class="row"><input id="rate-'+s.email+'" type="number" step="0.01" value="'+s.rate+'" title="Rate $/hr">'+
         '<input id="hd-'+s.email+'" type="number" step="0.5" value="'+s.hrsDay+'" title="Hours/day">'+
         '<input id="hw-'+s.email+'" type="number" step="0.5" value="'+s.hrsWeek+'" title="Hours/week">'+
@@ -373,7 +408,7 @@ function ownerReset(email){
 function setupBackups(){ api('setupBackups').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
 function runBackup(){ api('runBackup').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
 function markPaid(email, amount, hours){
-  if (!confirm('Mark '+email+' as PAID $'+amount+' for '+hours+' unpaid hours? This records the payment and resets their unpaid balance.')) return;
+  if (!confirm('Mark '+email+' as PAID $'+amount+' for '+hours+' unpaid hours? This records the payment, archives their previous session/link logs under it, resets their unpaid balance, and new logs start fresh.')) return;
   api('markPaid', {staffEmail:email}).then(function(r){
     msg(r.ok?r.message:r.error, r.ok); loadOwner();
   });
