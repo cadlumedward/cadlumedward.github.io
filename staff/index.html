@@ -85,14 +85,25 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = localStorage.getItem('tok') || '', queueData = [], role = localStorage.getItem('role') || '', myEmail = localStorage.getItem('email') || '';
 function toggleEye(id,btn){ var i=document.getElementById(id); var show=i.type==='password'; i.type=show?'text':'password'; btn.textContent=show?'🙈':'👁'; btn.setAttribute('aria-label',show?'Hide password':'Show password'); i.focus(); }
 function msg(t, ok){ var m=document.getElementById('msg'); m.textContent=t; m.className='msg '+(ok?'okm':'err'); m.style.display='block'; }
-function api(action, extra){
+var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1};
+function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user/i.test(r.error||''); }
+function apiOnce(action, extra){
   var body = Object.assign({action:action, token:token}, extra||{});
   return fetch(API, {method:'POST', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
-    .then(function(r){ return r.json(); });
+    .then(function(r){ return r.text(); })
+    .then(function(t){ try{ return JSON.parse(t); }catch(e){ throw new Error('bad response'); } });
+}
+function api(action, extra, tries){
+  tries = tries===undefined ? (IDEMPOTENT[action]?3:1) : tries;
+  return apiOnce(action, extra).catch(function(e){
+    if (tries>1) return new Promise(function(res){ setTimeout(res,1200); }).then(function(){ return api(action,extra,tries-1); });
+    throw e;
+  });
 }
 function saveSession(){ localStorage.setItem('tok',token); localStorage.setItem('role',role); localStorage.setItem('email',myEmail); }
 function clearSession(){ localStorage.removeItem('tok'); localStorage.removeItem('role'); localStorage.removeItem('email'); localStorage.removeItem('mustChange'); sessionStorage.removeItem('tok'); token=''; role=''; myEmail=''; }
 function enterApp(mustChange){
+  lastActivity=Date.now(); idleWarned=false;
   document.getElementById('who').textContent = myEmail;
   document.getElementById('loginCard').classList.add('hidden');
   document.getElementById('forgotCard').classList.add('hidden');
@@ -103,12 +114,17 @@ function enterApp(mustChange){
 }
 function restoreSession(){
   if (!token) return;
+  // Show the app immediately from saved session; validate in background.
+  // Only an explicit auth error ends the session — transient/network/backend
+  // errors must never log the user out.
+  if (role && myEmail){ enterApp(localStorage.getItem('mustChange')==='1'); msg('Welcome back, '+myEmail, true); }
   api('myStats').then(function(r){
-    if (!r.ok){ clearSession(); msg('Session expired — please log in again.', false); return; }
+    if (isAuthError(r)){ clearSession(); msg('Session expired — please log in again.', false);
+      setTimeout(function(){ location.reload(); }, 1500); return; }
+    if (!r.ok){ msg('Connection hiccup — you are still logged in. Data will refresh shortly.', false); return; }
     myEmail = r.email || myEmail; saveSession();
-    enterApp(localStorage.getItem('mustChange')==='1');
-    msg('Welcome back, '+myEmail, true);
-  }).catch(function(){ msg('Connection error — could not restore session. Please log in again.', false); });
+    if (!role){ role='staff'; saveSession(); enterApp(localStorage.getItem('mustChange')==='1'); }
+  }).catch(function(){ msg('Connection hiccup — you are still logged in. Please wait a moment and refresh data.', false); });
 }
 function login(){
   api('login', {email:document.getElementById('email').value.trim(),
@@ -141,7 +157,7 @@ function showTab(name){
 }
 
 var lastActivity=Date.now(), idleWarned=false, presenceTimer=null;
-['mousemove','keydown','click','scroll','touchstart'].forEach(function(ev){
+['mousemove','pointerdown','keydown','click','scroll','wheel','touchstart','input'].forEach(function(ev){
   document.addEventListener(ev, function(){ lastActivity=Date.now(); idleWarned=false; }, {passive:true});
 });
 function startPresence(){
@@ -151,13 +167,16 @@ function startPresence(){
     var idle=Math.floor((Date.now()-lastActivity)/1000);
     if (idle>=780 && idle<900 && !idleWarned){ idleWarned=true;
       msg('You have been idle 13 minutes — you will be logged out in 2 minutes. Move/click to stay.', false); }
-    if (idle>=900){ api('heartbeat',{idleSeconds:idle}).then(function(r){
-      msg(r.error||'Logged out after 15 minutes idle.', false);
-      clearSession();
-      setTimeout(function(){ location.reload(); }, 2500);
-    }); return; }
+    if (idle>=900){ if (window._idleOut) return; window._idleOut=true;
+      api('heartbeat',{idleSeconds:idle}).catch(function(){}).then(function(){
+        msg('Logged out after 15 minutes idle. Your shift/pay stopped.', false);
+        clearSession();
+        setTimeout(function(){ location.reload(); }, 2500);
+      }); return; }
     api('heartbeat',{idleSeconds:idle}).then(function(r){
-      if (!r.ok){ msg(r.error, false); clearSession();
+      // Only explicit auth/idle errors end the session; transient errors do not.
+      if (isAuthError(r) || (r && !r.ok && /15 minutes idle/i.test(r.error||''))){
+        msg(r.error, false); clearSession();
         setTimeout(function(){ location.reload(); }, 2500); }
     }).catch(function(){});
   }, 60000);
@@ -175,7 +194,7 @@ function changePw(){
   });
 }
 function logout(){
-  api('logout').then(function(r){
+  api('logout').catch(function(){ return {}; }).then(function(r){
     clearSession();
     msg('Logged out.' + (r.hours!==undefined ? ' Shift: '+r.hours+'h, pay $'+r.pay : ''), true);
     setTimeout(function(){ location.reload(); }, 1500);
