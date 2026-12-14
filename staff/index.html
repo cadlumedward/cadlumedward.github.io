@@ -82,7 +82,7 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 </div>
 </main>
 <script>
-var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = sessionStorage.getItem('tok') || '', queueData = [], role = '';
+var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = localStorage.getItem('tok') || '', queueData = [], role = localStorage.getItem('role') || '', myEmail = localStorage.getItem('email') || '';
 function toggleEye(id,btn){ var i=document.getElementById(id); var show=i.type==='password'; i.type=show?'text':'password'; btn.textContent=show?'🙈':'👁'; btn.setAttribute('aria-label',show?'Hide password':'Show password'); i.focus(); }
 function msg(t, ok){ var m=document.getElementById('msg'); m.textContent=t; m.className='msg '+(ok?'okm':'err'); m.style.display='block'; }
 function api(action, extra){
@@ -90,17 +90,34 @@ function api(action, extra){
   return fetch(API, {method:'POST', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
     .then(function(r){ return r.json(); });
 }
+function saveSession(){ localStorage.setItem('tok',token); localStorage.setItem('role',role); localStorage.setItem('email',myEmail); }
+function clearSession(){ localStorage.removeItem('tok'); localStorage.removeItem('role'); localStorage.removeItem('email'); localStorage.removeItem('mustChange'); sessionStorage.removeItem('tok'); token=''; role=''; myEmail=''; }
+function enterApp(mustChange){
+  document.getElementById('who').textContent = myEmail;
+  document.getElementById('loginCard').classList.add('hidden');
+  document.getElementById('forgotCard').classList.add('hidden');
+  if (mustChange) document.getElementById('changeCard').classList.remove('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  buildTabs(); startPresence(); if (role==='owner') loadOwner();
+  loadAll();
+}
+function restoreSession(){
+  if (!token) return;
+  api('myStats').then(function(r){
+    if (!r.ok){ clearSession(); msg('Session expired — please log in again.', false); return; }
+    myEmail = r.email || myEmail; saveSession();
+    enterApp(localStorage.getItem('mustChange')==='1');
+    msg('Welcome back, '+myEmail, true);
+  }).catch(function(){ msg('Connection error — could not restore session. Please log in again.', false); });
+}
 function login(){
   api('login', {email:document.getElementById('email').value.trim(),
     password:document.getElementById('password').value}).then(function(r){
     if(!r.ok) return msg(r.error);
-    token = r.token; role = r.role; sessionStorage.setItem('tok', token);
-    document.getElementById('who').textContent = r.email;
-    document.getElementById('loginCard').classList.add('hidden');
-    if (r.mustChange) document.getElementById('changeCard').classList.remove('hidden');
-    document.getElementById('app').classList.remove('hidden');
-    buildTabs(); startPresence(); if (role==='owner') loadOwner();
-    msg('Logged in. Shift started.', true); loadAll();
+    token = r.token; role = r.role; myEmail = r.email; saveSession();
+    if (r.mustChange) localStorage.setItem('mustChange','1'); else localStorage.removeItem('mustChange');
+    enterApp(r.mustChange);
+    msg('Logged in. Shift started.', true);
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 
@@ -136,11 +153,11 @@ function startPresence(){
       msg('You have been idle 13 minutes — you will be logged out in 2 minutes. Move/click to stay.', false); }
     if (idle>=900){ api('heartbeat',{idleSeconds:idle}).then(function(r){
       msg(r.error||'Logged out after 15 minutes idle.', false);
-      sessionStorage.removeItem('tok'); token='';
+      clearSession();
       setTimeout(function(){ location.reload(); }, 2500);
     }); return; }
     api('heartbeat',{idleSeconds:idle}).then(function(r){
-      if (!r.ok){ msg(r.error, false); sessionStorage.removeItem('tok'); token='';
+      if (!r.ok){ msg(r.error, false); clearSession();
         setTimeout(function(){ location.reload(); }, 2500); }
     }).catch(function(){});
   }, 60000);
@@ -154,12 +171,12 @@ function forceLogout(email){
 function changePw(){
   api('changePassword', {newPassword:document.getElementById('newpw').value}).then(function(r){
     if(!r.ok) return msg(r.error);
-    document.getElementById('changeCard').classList.add('hidden'); msg('Password saved.', true);
+    localStorage.removeItem('mustChange'); document.getElementById('changeCard').classList.add('hidden'); msg('Password saved.', true);
   });
 }
 function logout(){
   api('logout').then(function(r){
-    sessionStorage.removeItem('tok'); token='';
+    clearSession();
     msg('Logged out.' + (r.hours!==undefined ? ' Shift: '+r.hours+'h, pay $'+r.pay : ''), true);
     setTimeout(function(){ location.reload(); }, 1500);
   });
@@ -277,4 +294,5 @@ function saveSettings(email){
     msg(r.ok?'Settings saved for '+email:r.error, r.ok); loadOwner();
   });
 }
+restoreSession();
 </script></body></html>
