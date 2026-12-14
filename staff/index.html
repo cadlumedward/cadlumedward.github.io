@@ -98,7 +98,7 @@ function login(){
     document.getElementById('loginCard').classList.add('hidden');
     if (r.mustChange) document.getElementById('changeCard').classList.remove('hidden');
     document.getElementById('app').classList.remove('hidden');
-    buildTabs(); if (role==='owner') loadOwner();
+    buildTabs(); startPresence(); if (role==='owner') loadOwner();
     msg('Logged in. Shift started.', true); loadAll();
   }).catch(function(e){ msg('Connection error: '+e); });
 }
@@ -120,6 +120,35 @@ function showTab(name){
   if (name==='owner') loadOwner();
   if (name==='status') loadStatus();
   if (name==='shift') loadStats();
+}
+
+var lastActivity=Date.now(), idleWarned=false, presenceTimer=null;
+['mousemove','keydown','click','scroll','touchstart'].forEach(function(ev){
+  document.addEventListener(ev, function(){ lastActivity=Date.now(); idleWarned=false; }, {passive:true});
+});
+function startPresence(){
+  if (presenceTimer) clearInterval(presenceTimer);
+  presenceTimer=setInterval(function(){
+    if (!token) return;
+    var idle=Math.floor((Date.now()-lastActivity)/1000);
+    if (idle>=780 && idle<900 && !idleWarned){ idleWarned=true;
+      msg('You have been idle 13 minutes — you will be logged out in 2 minutes. Move/click to stay.', false); }
+    if (idle>=900){ api('heartbeat',{idleSeconds:idle}).then(function(r){
+      msg(r.error||'Logged out after 15 minutes idle.', false);
+      sessionStorage.removeItem('tok'); token='';
+      setTimeout(function(){ location.reload(); }, 2500);
+    }); return; }
+    api('heartbeat',{idleSeconds:idle}).then(function(r){
+      if (!r.ok){ msg(r.error, false); sessionStorage.removeItem('tok'); token='';
+        setTimeout(function(){ location.reload(); }, 2500); }
+    }).catch(function(){});
+  }, 60000);
+}
+function forceLogout(email){
+  if (!confirm('Log out '+email+' now? Their session closes and pay stops.')) return;
+  api('ownerForceLogout',{staffEmail:email}).then(function(r){
+    msg(r.ok?r.message:r.error, r.ok); loadOwner();
+  });
 }
 function changePw(){
   api('changePassword', {newPassword:document.getElementById('newpw').value}).then(function(r){
@@ -204,7 +233,9 @@ function loadOwner(){
         '<input id="hw-'+s.email+'" type="number" step="0.5" value="'+s.hrsWeek+'" title="Hours/week">'+
         '<button class="gold" style="flex:0" onclick="saveSettings(\''+s.email+'\')">Save rate/hours</button></div>'+
         '<p><small>Rate $/hr · hours/day · hours/week</small></p>'+
-        '<p><button class="ghost" onclick="ownerReset(\''+s.email+'\')">Reset password</button></p>';
+        (s.presence?'<p><b>Status:</b> '+s.presence.status+(s.presence.sessionStart?' · session since '+s.presence.sessionStart+' ('+s.presence.elapsedHours+'h elapsed)':'')+(s.presence.lastSeen?' · last seen '+s.presence.lastSeen:'')+'</p>':'')+
+        '<p><button class="ghost" onclick="forceLogout(\''+s.email+'\')">Log out staff</button> '+
+        '<button class="ghost" onclick="ownerReset(\''+s.email+'\')">Reset password</button></p>';
     }).join('<hr>');
   });
 }
