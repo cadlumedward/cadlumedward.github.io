@@ -60,6 +60,7 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 <div id="panel-status" class="tabpanel hidden">
 <section class="card"><h2>Status Monitor</h2><div id="status"></div>
 <button class="ghost" onclick="loadStatus()">Refresh</button></section>
+<section class="card"><h2>Top Performing Products</h2><div id="topProducts"><p><small>Loading…</small></p></div></section>
 </div>
 
 <div id="panel-queue" class="tabpanel hidden">
@@ -221,6 +222,18 @@ function loadStatus(){
        ' · renters '+r.rental.renters+' · landing visits '+r.rental.visits+'</small></p>';
     document.getElementById('status').innerHTML=h;
   });
+  loadTopProducts();
+}
+function loadTopProducts(){
+  api('getTopProducts').then(function(r){
+    var el=document.getElementById('topProducts'); if(!el) return;
+    if(!r.ok){ el.innerHTML='<p><small>Top products will appear after the next backend update.</small></p>'; return; }
+    if(!r.top.length){ el.innerHTML='<p><small>No posted products yet.</small></p>'; return; }
+    el.innerHTML='<table><tr><th>#</th><th>Product</th><th>Page</th><th>Views</th><th>Reactions</th><th>Comments</th><th>Shares</th><th>Links</th></tr>'+
+      r.top.map(function(p,i){ return '<tr><td>'+(i+1)+'</td><td>'+p.product+(p.posts>1?' <small>('+p.posts+' posts)</small>':'')+'</td><td>'+p.page+'</td><td><b>'+p.views.toLocaleString()+'</b></td><td>'+p.reactions+'</td><td>'+p.comments+'</td><td>'+p.shares+'</td><td>'+
+        (p.postLink?'<a href="'+p.postLink+'" target="_blank">Reel</a>':'')+(p.postLink&&p.shopeeLink?' · ':'')+
+        (p.shopeeLink?'<a href="'+p.shopeeLink+'" target="_blank">Shopee</a>':'')+'</td></tr>'; }).join('')+'</table>';
+  }).catch(function(){});
 }
 function loadQueue(){
   api('getQueue').then(function(r){ if(!r.ok) return msg(r.error);
