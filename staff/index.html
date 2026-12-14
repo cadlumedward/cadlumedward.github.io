@@ -1,22 +1,44 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Budol Staff Platform</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#16130f;color:#fff}
-header{background:#211a12;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #F0542B}
-h1{font-size:19px;margin:0}h1 span{color:#FFC531}main{max-width:900px;margin:0 auto;padding:16px}
-.card{background:#241d14;border:1px solid #3a2f1f;border-radius:12px;padding:16px;margin:14px 0}
-input,select{width:100%;padding:11px;margin:6px 0;border-radius:8px;border:1px solid #55452c;background:#16130f;color:#fff;font-size:15px}
-button{background:#F0542B;color:#fff;border:0;padding:11px 18px;border-radius:8px;font-size:15px;cursor:pointer;font-weight:600}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:#16130f;color:#fff;overflow-x:hidden}
+header{background:#211a12;padding:14px max(18px,env(safe-area-inset-right)) 14px max(18px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:space-between;align-items:center;border-bottom:3px solid #F0542B}
+header p{margin:0;flex:1 1 260px}#who{word-break:break-all;font-size:14px}
+h1{font-size:19px;margin:0}h1 span{color:#FFC531}h2{font-size:19px;line-height:1.3}h3{word-break:break-all}
+main{max-width:900px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.card{background:#241d14;border:1px solid #3a2f1f;border-radius:12px;padding:16px;margin:14px 0;overflow-wrap:break-word}
+input,select{width:100%;min-height:44px;padding:11px;margin:6px 0;border-radius:8px;border:1px solid #55452c;background:#16130f;color:#fff;font-size:16px}
+button{background:#F0542B;color:#fff;border:0;min-height:44px;padding:11px 18px;border-radius:8px;font-size:15px;cursor:pointer;font-weight:600;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button.gold{background:#FFC531;color:#16130f}button.ghost{background:#3a2f1f}
-.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
-.stat{display:inline-block;background:#16130f;border:1px solid #55452c;border-radius:10px;padding:10px 14px;margin:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:0}
+.stat{display:inline-block;vertical-align:top;background:#16130f;border:1px solid #55452c;border-radius:10px;padding:10px 14px;margin:4px;min-width:104px}
 .stat b{color:#FFC531;font-size:20px;display:block}
 .qitem{border-top:1px solid #3a2f1f;padding:12px 0}.lane{color:#FFC531;font-size:12px;text-transform:uppercase}
-a{color:#FFC531}.msg{padding:10px;border-radius:8px;margin:8px 0;display:none}
-.err{background:#5a1d12}.okm{background:#1d4a24}small{color:#cbbfa8}table{width:100%;border-collapse:collapse;font-size:13px}
-td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{display:none}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}.pwwrap{position:relative}.pwwrap input{padding-right:52px}.vidwrap{margin:8px 0}.vidwrap iframe{width:100%;max-width:420px;aspect-ratio:9/16;max-height:480px;border:0;border-radius:10px;background:#000}.remaprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}.remaprow select{flex:1;min-width:180px;width:auto}.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:#FFC531;font-size:20px;padding:6px 10px;cursor:pointer}
+a{color:#FFC531}.msg{padding:10px;border-radius:8px;margin:8px 0;display:none;overflow-wrap:break-word}
+.err{background:#5a1d12}.okm{background:#1d4a24}small{color:#cbbfa8}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:8px 0;border-radius:8px}
+table{width:100%;min-width:560px;border-collapse:collapse;font-size:13px}
+td,th{border-bottom:1px solid #3a2f1f;padding:8px 6px;text-align:left;white-space:nowrap}
+td:nth-child(2){white-space:normal;min-width:140px}
+.hidden{display:none!important}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8;flex:1 1 auto}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}
+.pwwrap{position:relative}.pwwrap input{padding-right:56px}
+.vidwrap{margin:8px 0}.vidwrap iframe{display:block;width:min(100%,420px);aspect-ratio:9/16;max-height:70vh;border:0;border-radius:10px;background:#000}
+.remaprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}.remaprow select{flex:1;min-width:min(180px,100%);width:auto}
+.eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:44px;height:44px;min-height:44px;background:transparent;border:0;color:#FFC531;font-size:20px;padding:6px;cursor:pointer}
+ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
+@media (max-width:640px){
+ main{padding:10px max(10px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+ .card{padding:13px;border-radius:10px;margin:10px 0}
+ header{padding-top:12px;padding-bottom:12px}h1{font-size:18px}h2{font-size:17px}
+ .tabs{gap:6px}.tabs button{flex:1 1 42%;padding:11px 8px}.tabs .spacer{display:none}
+ .stat{min-width:calc(50% - 12px);margin:4px 2px}
+ .row>button{flex:1 1 auto}
+ table{min-width:520px;font-size:12.5px}
+ .vidwrap iframe{width:100%}
+}
+@media (max-width:380px){.stat{min-width:calc(50% - 10px);padding:9px 10px}.stat b{font-size:18px}button{padding:11px 12px}}
 </style></head><body>
 <header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div></header>
 <main>
@@ -224,10 +246,10 @@ function fmtDT(v){ if(!v||String(v).indexOf('T')<0) return v||'';
   return d.toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(',','').slice(0,16); }
 function loadStatus(){
   api('getStatus').then(function(r){ if(!r.ok) return msg(r.error);
-    var h='<table><tr><th>Page</th><th>Followers</th><th>Views (wk)</th><th>Ready</th><th>Needs Link</th><th>Posted</th><th>Total</th></tr>';
+    var h='<div class="tablewrap"><table><tr><th>Page</th><th>Followers</th><th>Views (wk)</th><th>Ready</th><th>Needs Link</th><th>Posted</th><th>Total</th></tr>';
     Object.keys(r.pages).forEach(function(p){ var c=r.pages[p];
       var wk=(r.weekly&&r.weekly[p])||{}; h+='<tr><td>'+p+'</td><td>'+(wk.followers||'-')+'</td><td>'+(wk.views||'-')+'</td><td>'+c.ready+'</td><td>'+c.needsLink+'</td><td>'+c.posted+'</td><td>'+c.total+'</td></tr>'; });
-    h+='</table><p><small>Rental Partner (counts only): owners '+r.rental.owners+
+    h+='</table></div><p><small>Rental Partner (counts only): owners '+r.rental.owners+
        ' · renters '+r.rental.renters+' · landing visits '+r.rental.visits+'</small></p>';
     document.getElementById('status').innerHTML=h;
   });
@@ -238,10 +260,10 @@ function loadTopProducts(){
     var el=document.getElementById('topProducts'); if(!el) return;
     if(!r.ok){ el.innerHTML='<p><small>Top products will appear after the next backend update.</small></p>'; return; }
     if(!r.top.length){ el.innerHTML='<p><small>No posted products yet.</small></p>'; return; }
-    el.innerHTML='<table><tr><th>#</th><th>Product</th><th>Page</th><th>Views</th><th>Reactions</th><th>Comments</th><th>Shares</th><th>Links</th></tr>'+
+    el.innerHTML='<div class="tablewrap"><table><tr><th>#</th><th>Product</th><th>Page</th><th>Views</th><th>Reactions</th><th>Comments</th><th>Shares</th><th>Links</th></tr>'+
       r.top.map(function(p,i){ return '<tr><td>'+(i+1)+'</td><td>'+p.product+(p.posts>1?' <small>('+p.posts+' posts)</small>':'')+'</td><td>'+p.page+'</td><td><b>'+p.views.toLocaleString()+'</b></td><td>'+p.reactions+'</td><td>'+p.comments+'</td><td>'+p.shares+'</td><td>'+
         (p.postLink?'<a href="'+p.postLink+'" target="_blank">Reel</a>':'')+(p.postLink&&p.shopeeLink?' · ':'')+
-        (p.shopeeLink?'<a href="'+p.shopeeLink+'" target="_blank">Shopee</a>':'')+'</td></tr>'; }).join('')+'</table>';
+        (p.shopeeLink?'<a href="'+p.shopeeLink+'" target="_blank">Shopee</a>':'')+'</td></tr>'; }).join('')+'</table></div>';
   }).catch(function(){});
 }
 function loadQueue(){
@@ -312,10 +334,10 @@ function loadOwner(){
         return '<tr><td>'+fmtDT(x.login)+'</td><td>'+fmtDT(x.logout)+'</td><td>'+x.hours+'h</td><td>$'+x.pay+'</td></tr>'; }).join('');
       return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'links today')+stat(t.linksWeek,'links week')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','hours week')+stat('$'+t.payWeek,'pay week')+
-        '<p><small>Recent sessions (latest 7, Manila time)</small></p><table><tr><th>Login</th><th>Logout</th><th>Hours</th><th>Pay</th></tr>'+rows+'</table>'+
+        '<p><small>Recent sessions (latest 7, Manila time)</small></p><div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Hours</th><th>Pay</th></tr>'+rows+'</table></div>'+
         (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · period '+s.payroll.periodStart+' → '+s.payroll.periodEnd+' (cutoff Sat 12:01 AM, payday '+s.payroll.nextPayday+')'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
         '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
-        (s.payroll.history.length?'<table><tr><th>Paid</th><th>Period</th><th>Hours</th><th>Amount</th></tr>'+s.payroll.history.map(function(p){return '<tr><td>'+p.datetime+'</td><td>'+p.periodStart+' → '+p.periodEnd+'</td><td>'+p.hours+'h</td><td>$'+p.amount+'</td></tr>';}).join('')+'</table>':'<p><small>No payment history yet.</small></p>'):'')+
+        (s.payroll.history.length?'<div class="tablewrap"><table><tr><th>Paid</th><th>Period</th><th>Hours</th><th>Amount</th></tr>'+s.payroll.history.map(function(p){return '<tr><td>'+p.datetime+'</td><td>'+p.periodStart+' → '+p.periodEnd+'</td><td>'+p.hours+'h</td><td>$'+p.amount+'</td></tr>';}).join('')+'</table></div>':'<p><small>No payment history yet.</small></p>'):'')+
         '<div class="row"><input id="rate-'+s.email+'" type="number" step="0.01" value="'+s.rate+'" title="Rate $/hr">'+
         '<input id="hd-'+s.email+'" type="number" step="0.5" value="'+s.hrsDay+'" title="Hours/day">'+
         '<input id="hw-'+s.email+'" type="number" step="0.5" value="'+s.hrsWeek+'" title="Hours/week">'+
