@@ -209,6 +209,9 @@ function loadStats(){
   });
 }
 function stat(v,l){ return '<span class="stat"><b>'+v+'</b>'+l+'</span>'; }
+function fmtDT(v){ if(!v||String(v).indexOf('T')<0) return v||'';
+  var d=new Date(v); if(isNaN(d)) return v;
+  return d.toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(',','').slice(0,16); }
 function loadStatus(){
   api('getStatus').then(function(r){ if(!r.ok) return msg(r.error);
     var h='<table><tr><th>Page</th><th>Followers</th><th>Views (wk)</th><th>Ready</th><th>Needs Link</th><th>Posted</th><th>Total</th></tr>';
@@ -253,10 +256,10 @@ function loadOwner(){
   api('ownerView').then(function(r){ if(!r.ok) return;
     document.getElementById('owner').innerHTML = r.staff.map(function(s){
       var t=s.stats, rows=t.sessions.map(function(x){
-        return '<tr><td>'+x.login+'</td><td>'+x.logout+'</td><td>'+x.hours+'h</td><td>$'+x.pay+'</td></tr>'; }).join('');
+        return '<tr><td>'+fmtDT(x.login)+'</td><td>'+fmtDT(x.logout)+'</td><td>'+x.hours+'h</td><td>$'+x.pay+'</td></tr>'; }).join('');
       return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'links today')+stat(t.linksWeek,'links week')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','hours week')+stat('$'+t.payWeek,'pay week')+
-        '<table><tr><th>Login</th><th>Logout</th><th>Hours</th><th>Pay</th></tr>'+rows+'</table>'+
+        '<p><small>Recent sessions (latest 7, Manila time)</small></p><table><tr><th>Login</th><th>Logout</th><th>Hours</th><th>Pay</th></tr>'+rows+'</table>'+
         (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · period '+s.payroll.periodStart+' → '+s.payroll.periodEnd+' (cutoff Sat 12:01 AM, payday '+s.payroll.nextPayday+')'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
         '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
         (s.payroll.history.length?'<table><tr><th>Paid</th><th>Period</th><th>Hours</th><th>Amount</th></tr>'+s.payroll.history.map(function(p){return '<tr><td>'+p.datetime+'</td><td>'+p.periodStart+' → '+p.periodEnd+'</td><td>'+p.hours+'h</td><td>$'+p.amount+'</td></tr>';}).join('')+'</table>':'<p><small>No payment history yet.</small></p>'):'')+
