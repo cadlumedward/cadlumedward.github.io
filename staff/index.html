@@ -24,7 +24,7 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 
 <section id="loginCard" class="card"><h2>Staff Login</h2>
 <input id="email" type="email" placeholder="Email" autocomplete="username">
-<div class="pwwrap"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye(\'password\',this)">👁</button></div>
+<div class="pwwrap"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('password',this)">👁</button></div>
 <button onclick="login()">Log in</button>
 <p><small>Your login time starts your shift. Log out when your shift ends.</small></p>
 <p><a href="#" onclick="toggleForgot();return false">Forgot password?</a></p></section>
@@ -34,12 +34,12 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 <input id="fpEmail" type="email" placeholder="Your email">
 <button onclick="sendCode()">Send code</button>
 <input id="fpCode" inputmode="numeric" placeholder="6-digit code from email">
-<div class="pwwrap"><input id="fpNew" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye(\'fpNew\',this)">👁</button></div>
+<div class="pwwrap"><input id="fpNew" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('fpNew',this)">👁</button></div>
 <button class="gold" onclick="resetPw()">Reset password</button>
 <p><small>No email after a few minutes? Check spam, or ask Edward to reset it for you.</small></p></section>
 
 <section id="changeCard" class="card hidden"><h2>Set your new password</h2>
-<div class="pwwrap"><input id="newpw" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye(\'newpw\',this)">👁</button></div>
+<div class="pwwrap"><input id="newpw" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('newpw',this)">👁</button></div>
 <button class="gold" onclick="changePw()">Save password</button></section>
 
 <div id="app" class="hidden">
