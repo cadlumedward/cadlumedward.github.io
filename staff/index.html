@@ -59,7 +59,7 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 </div>
 </main>
 <script>
-var API = "__APPS_SCRIPT_URL__", token = sessionStorage.getItem('tok') || '', queueData = [], role = '';
+var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = sessionStorage.getItem('tok') || '', queueData = [], role = '';
 function msg(t, ok){ var m=document.getElementById('msg'); m.textContent=t; m.className='msg '+(ok?'okm':'err'); m.style.display='block'; }
 function api(action, extra){
   var body = Object.assign({action:action, token:token}, extra||{});
