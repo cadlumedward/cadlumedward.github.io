@@ -16,7 +16,7 @@ button.gold{background:#FFC531;color:#16130f}button.ghost{background:#3a2f1f}
 .qitem{border-top:1px solid #3a2f1f;padding:12px 0}.lane{color:#FFC531;font-size:12px;text-transform:uppercase}
 a{color:#FFC531}.msg{padding:10px;border-radius:8px;margin:8px 0;display:none}
 .err{background:#5a1d12}.okm{background:#1d4a24}small{color:#cbbfa8}table{width:100%;border-collapse:collapse;font-size:13px}
-td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{display:none}
+td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{display:none}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}
 </style></head><body>
 <header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div></header>
 <main>
@@ -43,12 +43,26 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 <button class="gold" onclick="changePw()">Save password</button></section>
 
 <div id="app" class="hidden">
+<div class="tabs" id="tabbar"></div>
+
+<div id="panel-owner" class="tabpanel hidden">
+<section id="ownerCard" class="card"><h2>Owner Dashboard — Staff Activity &amp; Salary</h2>
+<div id="owner"></div><button class="ghost" onclick="loadOwner()">Refresh</button>
+<p><button class="ghost" onclick="setupBackups()">Enable daily backups (~2 AM)</button>
+<button class="ghost" onclick="runBackup()">Run backup now</button></p></section>
+</div>
+
+<div id="panel-shift" class="tabpanel hidden">
 <section class="card"><h2>My Shift &amp; Pay</h2><div id="mystats"></div>
 <button class="ghost" onclick="logout()">Log out (end shift)</button></section>
+</div>
 
+<div id="panel-status" class="tabpanel hidden">
 <section class="card"><h2>Status Monitor</h2><div id="status"></div>
 <button class="ghost" onclick="loadStatus()">Refresh</button></section>
+</div>
 
+<div id="panel-queue" class="tabpanel hidden">
 <section class="card"><h2>Insert Shopee Links</h2>
 <p><small>Priority: Talyer (Tools) and Regalo (Gifts) first. Paste the exact product's Shopee link, then Save.</small></p>
 <select id="laneFilter" onchange="renderQueue()"><option value="">All Pages</option></select>
@@ -64,11 +78,7 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 <li>Rental Partner: status counts only. Never copy or contact owner/renter details.</li>
 <li>Every link you save is verified before anything posts. A wrong link costs more than a delay.</li>
 </ul></section>
-
-<section id="ownerCard" class="card hidden"><h2>Owner View — Staff Activity &amp; Salary</h2>
-<div id="owner"></div><button class="ghost" onclick="loadOwner()">Refresh</button>
-<p><button class="ghost" onclick="setupBackups()">Enable daily backups (~2 AM)</button>
-<button class="ghost" onclick="runBackup()">Run backup now</button></p></section>
+</div>
 </div>
 </main>
 <script>
@@ -88,9 +98,28 @@ function login(){
     document.getElementById('loginCard').classList.add('hidden');
     if (r.mustChange) document.getElementById('changeCard').classList.remove('hidden');
     document.getElementById('app').classList.remove('hidden');
-    if (role==='owner'){ document.getElementById('ownerCard').classList.remove('hidden'); loadOwner(); }
+    buildTabs(); if (role==='owner') loadOwner();
     msg('Logged in. Shift started.', true); loadAll();
   }).catch(function(e){ msg('Connection error: '+e); });
+}
+
+function buildTabs(){
+  var tabs = role==='owner'
+    ? [['owner','Owner Dashboard'],['status','Status Monitor'],['queue','Link Queue / SOP']]
+    : [['shift','My Shift & Pay'],['status','Status Monitor'],['queue','Insert Links / SOP']];
+  document.getElementById('tabbar').innerHTML = tabs.map(function(t,i){
+    return '<button id="tab-'+t[0]+'" class="'+(i===0?'active':'')+'" onclick="showTab(\''+t[0]+'\')">'+t[1]+'</button>';
+  }).join('') + '<span class="spacer"></span><button class="ghost" onclick="logout()">Log out</button>';
+  showTab(tabs[0][0]);
+}
+function showTab(name){
+  ['owner','shift','status','queue'].forEach(function(p){
+    document.getElementById('panel-'+p).classList.toggle('hidden', p!==name);
+    var b=document.getElementById('tab-'+p); if(b) b.classList.toggle('active', p===name);
+  });
+  if (name==='owner') loadOwner();
+  if (name==='status') loadStatus();
+  if (name==='shift') loadStats();
 }
 function changePw(){
   api('changePassword', {newPassword:document.getElementById('newpw').value}).then(function(r){
