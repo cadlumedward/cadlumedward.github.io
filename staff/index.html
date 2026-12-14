@@ -143,7 +143,8 @@ function loadStats(){
       stat(s.hoursToday+'h / '+r.hrsDay+'h','hours today')+
       stat(s.hoursWeek+'h / '+r.hrsWeek+'h','hours this week')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
-      '<p><small>Rate: $'+r.rate+'/hour</small></p>';
+      (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
+      '<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Next payday: '+(r.payroll?r.payroll.nextPayday:'Saturday')+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>';
   });
 }
 function stat(v,l){ return '<span class="stat"><b>'+v+'</b>'+l+'</span>'; }
@@ -195,6 +196,9 @@ function loadOwner(){
       return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'links today')+stat(t.linksWeek,'links week')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','hours week')+stat('$'+t.payWeek,'pay week')+
         '<table><tr><th>Login</th><th>Logout</th><th>Hours</th><th>Pay</th></tr>'+rows+'</table>'+
+        (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · period '+s.payroll.periodStart+' → '+s.payroll.periodEnd+' (cutoff Sat 12:01 AM, payday '+s.payroll.nextPayday+')'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
+        '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
+        (s.payroll.history.length?'<table><tr><th>Paid</th><th>Period</th><th>Hours</th><th>Amount</th></tr>'+s.payroll.history.map(function(p){return '<tr><td>'+p.datetime+'</td><td>'+p.periodStart+' → '+p.periodEnd+'</td><td>'+p.hours+'h</td><td>$'+p.amount+'</td></tr>';}).join('')+'</table>':'<p><small>No payment history yet.</small></p>'):'')+
         '<div class="row"><input id="rate-'+s.email+'" type="number" step="0.01" value="'+s.rate+'" title="Rate $/hr">'+
         '<input id="hd-'+s.email+'" type="number" step="0.5" value="'+s.hrsDay+'" title="Hours/day">'+
         '<input id="hw-'+s.email+'" type="number" step="0.5" value="'+s.hrsWeek+'" title="Hours/week">'+
@@ -227,6 +231,12 @@ function ownerReset(email){
 }
 function setupBackups(){ api('setupBackups').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
 function runBackup(){ api('runBackup').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
+function markPaid(email, amount, hours){
+  if (!confirm('Mark '+email+' as PAID $'+amount+' for '+hours+' unpaid hours? This records the payment and resets their unpaid balance.')) return;
+  api('markPaid', {staffEmail:email}).then(function(r){
+    msg(r.ok?r.message:r.error, r.ok); loadOwner();
+  });
+}
 function saveSettings(email){
   api('updateSettings', {staffEmail:email,
     rate:document.getElementById('rate-'+email).value,
