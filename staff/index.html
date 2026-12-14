@@ -16,7 +16,7 @@ button.gold{background:#FFC531;color:#16130f}button.ghost{background:#3a2f1f}
 .qitem{border-top:1px solid #3a2f1f;padding:12px 0}.lane{color:#FFC531;font-size:12px;text-transform:uppercase}
 a{color:#FFC531}.msg{padding:10px;border-radius:8px;margin:8px 0;display:none}
 .err{background:#5a1d12}.okm{background:#1d4a24}small{color:#cbbfa8}table{width:100%;border-collapse:collapse;font-size:13px}
-td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{display:none}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}
+td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{display:none}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}.pwwrap{position:relative}.pwwrap input{padding-right:52px}.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:#FFC531;font-size:20px;padding:6px 10px;cursor:pointer}
 </style></head><body>
 <header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div></header>
 <main>
@@ -24,7 +24,7 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 
 <section id="loginCard" class="card"><h2>Staff Login</h2>
 <input id="email" type="email" placeholder="Email" autocomplete="username">
-<input id="password" type="password" placeholder="Password" autocomplete="current-password">
+<div class="pwwrap"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye(\'password\',this)">👁</button></div>
 <button onclick="login()">Log in</button>
 <p><small>Your login time starts your shift. Log out when your shift ends.</small></p>
 <p><a href="#" onclick="toggleForgot();return false">Forgot password?</a></p></section>
@@ -34,12 +34,12 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 <input id="fpEmail" type="email" placeholder="Your email">
 <button onclick="sendCode()">Send code</button>
 <input id="fpCode" inputmode="numeric" placeholder="6-digit code from email">
-<input id="fpNew" type="password" placeholder="New password (8+ characters)">
+<div class="pwwrap"><input id="fpNew" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye(\'fpNew\',this)">👁</button></div>
 <button class="gold" onclick="resetPw()">Reset password</button>
 <p><small>No email after a few minutes? Check spam, or ask Edward to reset it for you.</small></p></section>
 
 <section id="changeCard" class="card hidden"><h2>Set your new password</h2>
-<input id="newpw" type="password" placeholder="New password (8+ characters)">
+<div class="pwwrap"><input id="newpw" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye(\'newpw\',this)">👁</button></div>
 <button class="gold" onclick="changePw()">Save password</button></section>
 
 <div id="app" class="hidden">
@@ -83,6 +83,7 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 </main>
 <script>
 var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = sessionStorage.getItem('tok') || '', queueData = [], role = '';
+function toggleEye(id,btn){ var i=document.getElementById(id); var show=i.type==='password'; i.type=show?'text':'password'; btn.textContent=show?'🙈':'👁'; btn.setAttribute('aria-label',show?'Hide password':'Show password'); i.focus(); }
 function msg(t, ok){ var m=document.getElementById('msg'); m.textContent=t; m.className='msg '+(ok?'okm':'err'); m.style.display='block'; }
 function api(action, extra){
   var body = Object.assign({action:action, token:token}, extra||{});
