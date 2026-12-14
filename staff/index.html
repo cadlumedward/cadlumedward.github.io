@@ -57,6 +57,24 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 <button class="ghost" onclick="logout()">Log out (end shift)</button></section>
 </div>
 
+<div id="panel-sop" class="tabpanel hidden">
+<section class="card"><h2>SOP — Standard Operating Procedure (Read Before Working)</h2><ul>
+<li><b>Your role: encoder.</b> Encode/insert Shopee links accurately and monitor status — nothing beyond that.</li>
+<li><b>Exact match only</b> — same product, not a similar one. If unsure, flag it and move on; never guess.</li>
+<li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
+<li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
+<li>No posting, commenting, messaging, or group joining on any Page/account.</li>
+<li>Rental Partner: status counts only. Never copy or contact owner/renter details.</li>
+<li>Every link you save is verified before anything posts. A wrong link costs more than a delay.</li>
+<li><b>Watch the video first</b> (Watch video / Preview here) before inserting any link — confirm the product in the video matches the product name.</li>
+<li><b>Wrong category?</b> Use the Category/Page dropdown + <b>Remap</b> to move the video to the correct lane (Gadget/Bahay/Talyer/Regalo). Every remap is logged with your email.</li>
+<li><b>No idle logout:</b> you stay logged in until you log out yourself (or Edward logs you out). Always log out at shift end so your hours/pay stop correctly.</li>
+<li><b>Payroll:</b> cutoff every <b>Saturday 12:01 AM</b>; payday is Saturday. Your unpaid hours/amount and payment history are in My Shift &amp; Pay.</li>
+<li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
+<li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
+</ul></section>
+</div>
+
 <div id="panel-status" class="tabpanel hidden">
 <section class="card"><h2>Status Monitor</h2><div id="status"></div>
 <button class="ghost" onclick="loadStatus()">Refresh</button></section>
@@ -70,16 +88,6 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 <input id="search" placeholder="Search product..." oninput="renderQueue()">
 <div id="queue"></div></section>
 
-<section class="card"><h2>SOP — Read Before Working</h2><ul>
-<li><b>Your role: encoder.</b> Encode/insert Shopee links accurately and monitor status — nothing beyond that.</li>
-<li><b>Exact match only</b> — same product, not a similar one. If unsure, flag it and move on; never guess.</li>
-<li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
-<li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
-<li>No posting, commenting, messaging, or group joining on any Page/account.</li>
-<li>Rental Partner: status counts only. Never copy or contact owner/renter details.</li>
-<li><b>Watch the video first.</b> If the product is in the wrong category/Page, use the category dropdown + <b>Remap</b> to move it to the correct lane before inserting a link.</li>
-<li>Every link you save is verified before anything posts. A wrong link costs more than a delay.</li>
-</ul></section>
 </div>
 </div>
 </main>
@@ -141,15 +149,15 @@ function login(){
 
 function buildTabs(){
   var tabs = role==='owner'
-    ? [['owner','Owner Dashboard'],['status','Status Monitor'],['queue','Link Queue / SOP']]
-    : [['shift','My Shift & Pay'],['status','Status Monitor'],['queue','Insert Links / SOP']];
+    ? [['owner','Owner Dashboard'],['sop','📋 SOP'],['status','Status Monitor'],['queue','Link Queue']]
+    : [['shift','My Shift & Pay'],['sop','📋 SOP'],['status','Status Monitor'],['queue','Insert Links']];
   document.getElementById('tabbar').innerHTML = tabs.map(function(t,i){
     return '<button id="tab-'+t[0]+'" class="'+(i===0?'active':'')+'" onclick="showTab(\''+t[0]+'\')">'+t[1]+'</button>';
   }).join('') + '<span class="spacer"></span><button class="ghost" onclick="logout()">Log out</button>';
   showTab(tabs[0][0]);
 }
 function showTab(name){
-  ['owner','shift','status','queue'].forEach(function(p){
+  ['owner','shift','sop','status','queue'].forEach(function(p){
     document.getElementById('panel-'+p).classList.toggle('hidden', p!==name);
     var b=document.getElementById('tab-'+p); if(b) b.classList.toggle('active', p===name);
   });
