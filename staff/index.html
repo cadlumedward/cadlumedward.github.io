@@ -16,7 +16,7 @@ button.gold{background:#FFC531;color:#16130f}button.ghost{background:#3a2f1f}
 .qitem{border-top:1px solid #3a2f1f;padding:12px 0}.lane{color:#FFC531;font-size:12px;text-transform:uppercase}
 a{color:#FFC531}.msg{padding:10px;border-radius:8px;margin:8px 0;display:none}
 .err{background:#5a1d12}.okm{background:#1d4a24}small{color:#cbbfa8}table{width:100%;border-collapse:collapse;font-size:13px}
-td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{display:none}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}.pwwrap{position:relative}.pwwrap input{padding-right:52px}.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:#FFC531;font-size:20px;padding:6px 10px;cursor:pointer}
+td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{display:none}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}.pwwrap{position:relative}.pwwrap input{padding-right:52px}.vidwrap{margin:8px 0}.vidwrap iframe{width:100%;max-width:420px;aspect-ratio:9/16;max-height:480px;border:0;border-radius:10px;background:#000}.remaprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}.remaprow select{flex:1;min-width:180px;width:auto}.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:#FFC531;font-size:20px;padding:6px 10px;cursor:pointer}
 </style></head><body>
 <header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div></header>
 <main>
@@ -77,6 +77,7 @@ td,th{border-bottom:1px solid #3a2f1f;padding:6px;text-align:left}.hidden{displa
 <li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
 <li>No posting, commenting, messaging, or group joining on any Page/account.</li>
 <li>Rental Partner: status counts only. Never copy or contact owner/renter details.</li>
+<li><b>Watch the video first.</b> If the product is in the wrong category/Page, use the category dropdown + <b>Remap</b> to move it to the correct lane before inserting a link.</li>
 <li>Every link you save is verified before anything posts. A wrong link costs more than a delay.</li>
 </ul></section>
 </div>
@@ -245,14 +246,45 @@ function loadQueue(){
     renderQueue();
   });
 }
+var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
+function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function driveFileId(url){
+  if(!url) return '';
+  var m=String(url).match(/\/file\/d\/([A-Za-z0-9_-]+)/) || String(url).match(/[?&]id=([A-Za-z0-9_-]+)/);
+  return m?m[1]:'';
+}
+function togglePreview(row,fid){
+  var el=document.getElementById('vid-'+row); if(!el) return;
+  if(el.classList.contains('hidden')){
+    if(!el.innerHTML) el.innerHTML='<iframe src="https://drive.google.com/file/d/'+fid+'/preview" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe><p><small>If the preview asks for access, use Watch video instead and tell Edward.</small></p>';
+    el.classList.remove('hidden');
+  } else el.classList.add('hidden');
+}
+function remapLane(row){
+  var item=queueData.filter(function(x){ return x.row===row; })[0];
+  var lane=document.getElementById('lane-'+row).value;
+  if(item && lane===item.page) return msg('Already in '+lane+' — nothing to remap.', true);
+  if(!confirm('Remap "'+(item?item.name:row)+'" from '+(item?item.page:'?')+' to '+lane+'?')) return;
+  api('remapLane', {row:row, lane:lane}).then(function(r){
+    if(!r.ok) return msg(r.error);
+    msg('Remapped: '+r.product+' '+(r.from||'?')+' → '+r.to, true);
+    if(item) item.page=r.to;
+    loadQueue(); loadStatus();
+  }).catch(function(e){ msg('Connection error: '+e); });
+}
 function renderQueue(){
   var lane=document.getElementById('laneFilter').value,
       q=document.getElementById('search').value.toLowerCase();
   var items=queueData.filter(function(x){ return (!lane||x.page===lane) &&
     x.name.toLowerCase().indexOf(q)>=0; }).slice(0,50);
   document.getElementById('queue').innerHTML = items.length ? items.map(function(x){
-    return '<div class="qitem"><div class="lane">'+(x.page||'')+'</div><b>'+x.name+'</b> '+
-      (x.video?'· <a href="'+x.video+'" target="_blank">watch video</a>':'')+
+    var fid=driveFileId(x.video);
+    return '<div class="qitem"><div class="lane">'+esc(x.page||'Unassigned')+'</div><b>'+esc(x.name)+'</b> '+
+      (x.video?'· <a href="'+esc(x.video)+'" target="_blank" rel="noopener">Watch video</a>':'')+
+      (fid?' · <a href="#" onclick="togglePreview('+x.row+',\''+fid+'\');return false">▶ Preview here</a><div class="vidwrap hidden" id="vid-'+x.row+'"></div>':'')+
+      '<div class="remaprow"><label><small>Category / Page:</small></label><select id="lane-'+x.row+'">'+
+        LANES.map(function(l){ return '<option'+(l===x.page?' selected':'')+'>'+l+'</option>'; }).join('')+
+      '</select><button class="ghost" style="flex:0" onclick="remapLane('+x.row+')">Remap</button></div>'+
       '<div class="row"><input id="link-'+x.row+'" placeholder="Paste Shopee link (s.shopee.ph/...)">'+
       '<button style="flex:0" onclick="saveLink('+x.row+')">Save</button></div></div>';
   }).join('') : '<p>No products waiting for links here. 🎉</p>';
