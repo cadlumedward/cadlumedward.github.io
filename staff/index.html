@@ -22,7 +22,7 @@ a{color:#FFC531}.msg{padding:10px;border-radius:8px;margin:8px 0;display:none;ov
 table{width:100%;min-width:560px;border-collapse:collapse;font-size:13px}
 td,th{border-bottom:1px solid #3a2f1f;padding:8px 6px;text-align:left;white-space:nowrap}
 td:nth-child(2){white-space:normal;min-width:140px}
-.hidden{display:none!important}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8;flex:1 1 auto}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}
+.taken{color:#ffb199;font-weight:600}.mine{color:#9fe8a9;font-weight:600}button:disabled{opacity:.45;cursor:not-allowed}input:disabled,select:disabled{opacity:.55}.hidden{display:none!important}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8;flex:1 1 auto}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}
 .pwwrap{position:relative}.pwwrap input{padding-right:56px}
 .vidwrap{margin:8px 0}.vidwrap iframe{display:block;width:min(100%,420px);aspect-ratio:9/16;max-height:70vh;border:0;border-radius:10px;background:#000}
 .remaprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}.remaprow select{flex:1;min-width:min(180px,100%);width:auto}
@@ -83,6 +83,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 <section class="card"><h2>SOP — Standard Operating Procedure (Read Before Working)</h2><ul>
 <li><b>Your role: encoder.</b> Encode/insert Shopee links accurately and monitor status — nothing beyond that.</li>
 <li><b>Exact match only</b> — same product, not a similar one. If unsure, flag it and move on; never guess.</li>
+<li><b>No overlap — claim first:</b> click <b>Start / Claim</b> on a product before inserting. A claimed product is locked to you for <b>2 hours</b> (or until you save, release/skip, or log out); other staff see <b>“Taken by …”</b> and cannot insert or remap it. If a product is taken, pick another one — never work on the same product as another staff. Max 5 claimed products at a time.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
 <li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
 <li>No posting, commenting, messaging, or group joining on any Page/account.</li>
@@ -105,7 +106,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 
 <div id="panel-queue" class="tabpanel hidden">
 <section class="card"><h2>Insert Shopee Links</h2>
-<p><small>Priority: Talyer (Tools) and Regalo (Gifts) first. Paste the exact product's Shopee link, then Save.</small></p>
+<p><small>Priority: Talyer (Tools) and Regalo (Gifts) first. <b>Click Start / Claim first</b> — the product locks to you for 2 hours so no other staff overlaps. Products marked <b>Taken by …</b> are locked; pick another one. Paste the exact product's Shopee link, then Save (saving releases your claim).</small></p>
 <select id="laneFilter" onchange="renderQueue()"><option value="">All Pages</option></select>
 <input id="search" placeholder="Search product..." oninput="renderQueue()">
 <div id="queue"></div></section>
@@ -141,7 +142,7 @@ function enterApp(mustChange){
   document.getElementById('forgotCard').classList.add('hidden');
   if (mustChange) document.getElementById('changeCard').classList.remove('hidden');
   document.getElementById('app').classList.remove('hidden');
-  buildTabs(); startPresence(); if (role==='owner') loadOwner();
+  buildTabs(); startPresence(); startQueueRefresh(); if (role==='owner') loadOwner();
   loadAll();
 }
 function restoreSession(){
@@ -302,7 +303,8 @@ function loadTopProducts(){
         (p.shopeeLink?'<a href="'+p.shopeeLink+'" target="_blank">Shopee</a>':'')+'</td></tr>'; }).join('')+'</table></div>';
   }).catch(function(){});
 }
-function loadQueue(){
+function loadQueue(preserve){
+  var keep=preserve?typedLinks():{};
   api('getQueue').then(function(r){ if(!r.ok) return msg(r.error);
     queueData=r.queue;
     var lanes={}; queueData.forEach(function(q){ lanes[q.page]=1; });
@@ -310,7 +312,9 @@ function loadQueue(){
     sel.innerHTML='<option value="">All Pages</option>'+Object.keys(lanes).map(function(l){
       return '<option>'+l+'</option>'; }).join('');
     renderQueue();
-  });
+    Object.keys(keep).forEach(function(row){ var el=document.getElementById('link-'+row);
+      if(el) el.value=keep[row]; });
+  }).catch(function(){});
 }
 var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
 function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -332,10 +336,38 @@ function remapLane(row){
   if(item && lane===item.page) return msg('Already in '+lane+' — nothing to remap.', true);
   if(!confirm('Remap "'+(item?item.name:row)+'" from '+(item?item.page:'?')+' to '+lane+'?')) return;
   api('remapLane', {row:row, lane:lane}).then(function(r){
-    if(!r.ok) return msg(r.error);
+    if(!r.ok){ msg(r.error); loadQueue(true); return; }
     msg('Remapped: '+r.product+' '+(r.from||'?')+' → '+r.to, true);
     if(item) item.page=r.to;
     loadQueue(); loadStatus();
+  }).catch(function(e){ msg('Connection error: '+e); });
+}
+
+var queueRefreshTimer=null;
+function startQueueRefresh(){
+  if(queueRefreshTimer) clearInterval(queueRefreshTimer);
+  queueRefreshTimer=setInterval(function(){
+    if(!token) return;
+    var panel=document.getElementById('panel-queue');
+    if(panel && !panel.classList.contains('hidden')) loadQueue(true);
+  },60000);
+}
+function typedLinks(){
+  var keep={};
+  queueData.forEach(function(x){ var el=document.getElementById('link-'+x.row);
+    if(el && el.value) keep[x.row]=el.value; });
+  return keep;
+}
+function claimProduct(row){
+  api('claimProduct',{row:row}).then(function(r){
+    if(!r.ok){ msg(/unknown action/i.test(r.error||'')?'Claim system is being activated — please wait a few minutes and try Start / Claim again. Do not insert without claiming.':r.error); loadQueue(true); return; }
+    msg(r.message,true); loadQueue(true);
+  }).catch(function(e){ msg('Connection error: '+e); });
+}
+function releaseClaim(row){
+  if(!confirm('Release this product? Another staff can then claim and insert it.')) return;
+  api('releaseClaim',{row:row,reason:'released in queue'}).then(function(r){
+    msg(r.ok?r.message:r.error,r.ok); loadQueue(true); if(role==='owner') loadOwner();
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 function renderQueue(){
@@ -345,27 +377,43 @@ function renderQueue(){
     x.name.toLowerCase().indexOf(q)>=0; }).slice(0,50);
   document.getElementById('queue').innerHTML = items.length ? items.map(function(x){
     var fid=driveFileId(x.video);
+    var c=x.claim||null, mine=!!(c&&c.mine), taken=!!(c&&!c.mine);
+    var canWork=mine || (!c && role==='owner');
+    var claimHtml = taken
+      ? '<p class="taken">🔒 Taken by '+esc(c.holder)+' until '+esc(c.expiresAt)+' — pick another product.</p>'
+      : mine
+        ? '<p class="mine">✅ Claimed by you until '+esc(c.expiresAt)+' — no other staff can insert this.</p>'
+        : '<p><small>Not claimed yet.</small></p>';
+    var claimBtns = taken
+      ? (role==='owner' ? '<button class="ghost" onclick="releaseClaim('+x.row+')">Release claim (owner)</button>' : '')
+      : mine
+        ? '<button class="ghost" onclick="claimProduct('+x.row+')">Renew claim (+2h)</button> <button class="ghost" onclick="releaseClaim('+x.row+')">Release / Skip</button>'
+        : '<button class="gold" onclick="claimProduct('+x.row+')">▶ Start / Claim</button>';
     return '<div class="qitem"><div class="lane">'+esc(x.page||'Unassigned')+'</div><b>'+esc(x.name)+'</b> '+
       (x.video?'· <a href="'+esc(x.video)+'" target="_blank" rel="noopener">Watch video</a>':'')+
       (fid?' · <a href="#" onclick="togglePreview('+x.row+',\''+fid+'\');return false">▶ Preview here</a><div class="vidwrap hidden" id="vid-'+x.row+'"></div>':'')+
-      '<div class="remaprow"><label><small>Category / Page:</small></label><select id="lane-'+x.row+'">'+
+      claimHtml+'<p>'+claimBtns+'</p>'+
+      '<div class="remaprow"><label><small>Category / Page:</small></label><select id="lane-'+x.row+'"'+(canWork?'':' disabled')+'>'+
         LANES.map(function(l){ return '<option'+(l===x.page?' selected':'')+'>'+l+'</option>'; }).join('')+
-      '</select><button class="ghost" style="flex:0" onclick="remapLane('+x.row+')">Remap</button></div>'+
-      '<div class="row"><input id="link-'+x.row+'" placeholder="Paste Shopee link (s.shopee.ph/...)">'+
-      '<button style="flex:0" onclick="saveLink('+x.row+')">Save</button></div></div>';
+      '</select><button class="ghost" style="flex:0" onclick="remapLane('+x.row+')"'+(canWork?'':' disabled')+'>Remap</button></div>'+
+      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(taken?'Locked — taken by another staff':mine||canWork?'Paste Shopee link (s.shopee.ph/...)':'Claim this product first')+'"'+(canWork?'':' disabled')+'>'+
+      '<button style="flex:0" onclick="saveLink('+x.row+')"'+(canWork?'':' disabled')+'>Save</button></div></div>';
   }).join('') : '<p>No products waiting for links here. 🎉</p>';
 }
 function saveLink(row){
   var link=document.getElementById('link-'+row).value.trim();
   api('saveLink', {row:row, link:link}).then(function(r){
-    if(!r.ok) return msg(r.error);
+    if(!r.ok){ msg(r.error); loadQueue(true); return; }
     msg('Saved + verified in tracker: '+r.product+' (pending Muse verification)', true);
     queueData=queueData.filter(function(x){ return x.row!==row; }); renderQueue(); loadStats(); loadStatus();
   });
 }
 function loadOwner(){
   api('ownerView').then(function(r){ if(!r.ok) return;
-    document.getElementById('owner').innerHTML = r.staff.map(function(s){
+    var claimsHtml='<h3>Active product claims (anti-overlap)</h3>'+((r.activeClaims&&r.activeClaims.length)
+      ? r.activeClaims.map(function(c){ return '<p>🔒 <b>'+esc(c.product)+'</b> — held by '+esc(c.holder)+' ('+esc(c.holderEmail)+') until '+esc(c.expiresAt)+' <button class="ghost" onclick="releaseClaim('+c.row+')">Release</button></p>'; }).join('')
+      : '<p><small>No products claimed right now.</small></p>')+'<hr>';
+    document.getElementById('owner').innerHTML = claimsHtml + r.staff.map(function(s){
       var t=s.stats;
       return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'links today')+stat(t.linksWeek,'links week')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','hours week')+stat('$'+t.payWeek,'pay week')+
