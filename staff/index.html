@@ -9,15 +9,18 @@ header p{margin:0;flex:1 1 260px}#who{word-break:break-all;font-size:14px}
 h1{font-size:19px;margin:0}h1 span{color:#FFC531}h2{font-size:19px;line-height:1.3}h3{word-break:break-all}
 main{max-width:900px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .card{background:#241d14;border:1px solid #3a2f1f;border-radius:12px;padding:16px;margin:14px 0;overflow-wrap:break-word}
-input,select{width:100%;min-height:44px;padding:11px;margin:6px 0;border-radius:8px;border:1px solid #55452c;background:#16130f;color:#fff;font-size:16px}
-button{background:#F0542B;color:#fff;border:0;min-height:44px;padding:11px 18px;border-radius:8px;font-size:15px;cursor:pointer;font-weight:600;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+input,select,textarea{width:100%;height:44px;min-height:44px;max-height:44px;padding:10px 11px;margin:6px 0;border-radius:8px;border:1px solid #55452c;background:#16130f;color:#fff;font-size:16px;line-height:1.2;vertical-align:middle}
+textarea{height:auto;max-height:none;min-height:88px}
+button{background:#F0542B;color:#fff;border:0;min-height:44px;padding:11px 18px;border-radius:8px;font-size:15px;line-height:1.25;cursor:pointer;font-weight:600;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation;vertical-align:middle}
 button.gold{background:#FFC531;color:#16130f}button.ghost{background:#3a2f1f}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}.row>*{flex:1;min-width:0}
-.settingsrow{display:grid;grid-template-columns:repeat(3,minmax(90px,140px)) auto;gap:10px;align-items:end;margin:10px 0 4px}
-.settingsrow label{display:block;font-size:12px;color:#cbbfa8}
-.settingsrow input{height:44px;min-height:44px;width:100%;margin:4px 0 0;padding:10px}
-.settingsrow button{height:44px;min-height:44px;white-space:nowrap;padding:11px 18px}
-@media (max-width:640px){.settingsrow{grid-template-columns:repeat(3,1fr)}.settingsrow button{grid-column:1/-1;width:100%}}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 0;min-width:0}.row>button{flex:0 0 auto}
+.settingsrow{display:grid;grid-template-columns:repeat(3,minmax(0,140px)) auto;gap:10px;align-items:end;margin:10px 0 4px}
+.settingsrow label,.adjrow label{display:block;font-size:12px;color:#cbbfa8;min-width:0}
+.settingsrow input,.adjrow input{height:44px;min-height:44px;max-height:44px;width:100%;margin:4px 0 0;padding:10px}
+.settingsrow button,.adjrow button{height:44px;min-height:44px;white-space:nowrap;padding:11px 18px}
+.adjrow{display:grid;grid-template-columns:minmax(0,160px) minmax(0,120px) minmax(0,120px) auto auto;gap:10px;align-items:end;margin:10px 0 4px}
+@media (max-width:640px){.settingsrow{grid-template-columns:repeat(3,minmax(0,1fr))}.settingsrow button{grid-column:1/-1;width:100%}
+ .adjrow{grid-template-columns:repeat(3,minmax(0,1fr))}.adjrow button{width:100%}.adjrow button:first-of-type{grid-column:1/3}}
 .stat{display:inline-block;vertical-align:top;background:#16130f;border:1px solid #55452c;border-radius:10px;padding:10px 14px;margin:4px;min-width:104px}
 .stat b{color:#FFC531;font-size:20px;display:block}
 .qitem{border-top:1px solid #3a2f1f;padding:12px 0}.lane{color:#FFC531;font-size:12px;text-transform:uppercase}
@@ -30,7 +33,7 @@ td:nth-child(2){white-space:normal;min-width:140px}
 .taken{color:#ffb199;font-weight:600}.mine{color:#9fe8a9;font-weight:600}button:disabled{opacity:.45;cursor:not-allowed}input:disabled,select:disabled{opacity:.55}.hidden{display:none!important}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8;flex:1 1 auto}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}
 .pwwrap{position:relative}.pwwrap input{padding-right:56px}
 .vidwrap{margin:8px 0}.vidwrap iframe{display:block;width:min(100%,420px);aspect-ratio:9/16;max-height:70vh;border:0;border-radius:10px;background:#000}
-.remaprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}.remaprow select{flex:1;min-width:min(180px,100%);width:auto}
+.remaprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}.remaprow select{flex:1 1 180px;min-width:min(180px,100%);width:auto;height:44px}.remaprow button{flex:0 0 auto}
 .eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:44px;height:44px;min-height:44px;background:transparent;border:0;color:#FFC531;font-size:20px;padding:6px;cursor:pointer}
 ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 @media (max-width:640px){
@@ -423,7 +426,7 @@ function renderQueue(){
         ? '<p class="mine">✅ Reserved by you until '+esc(c.expiresAt)+' — yours only.</p>'
         : '<p><small>Unreserved (in the pool).</small></p>';
     var reassignHtml = role==='owner' && queueMeta.staffEmails && queueMeta.staffEmails.length
-      ? ' <select id="reassign-'+x.row+'" style="width:auto;display:inline-block">'+queueMeta.staffEmails.map(function(e){return '<option>'+esc(e)+'</option>';}).join('')+'</select> <button class="ghost" onclick="reassignReservation('+x.row+')">Reassign</button>' : '';
+      ? ' <select id="reassign-'+x.row+'" style="width:auto;max-width:100%;display:inline-block;margin:6px 0">'+queueMeta.staffEmails.map(function(e){return '<option>'+esc(e)+'</option>';}).join('')+'</select> <button class="ghost" onclick="reassignReservation('+x.row+')">Reassign</button>' : '';
     var claimBtns = taken
       ? (role==='owner' ? '<button class="ghost" onclick="releaseClaim('+x.row+')">Release reservation</button>'+reassignHtml : '')
       : mine
@@ -459,7 +462,7 @@ function loadOwner(){
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','hours week (cap)')+stat('$'+t.payWeek,'pay week')+
         (s.cap?stat(Math.floor(s.cap.todayMinutes/60)+'h '+Math.round(s.cap.todayMinutes%60)+'m / '+s.hrsDay+'h','logged today'):'')+
         currentLogsHtml(t, true)+
-        '<div class="settingsrow" style="grid-template-columns:repeat(3,minmax(90px,140px)) auto auto"><label>Date<input id="adjdate-'+s.email+'" type="date" value="'+(s.cap?s.cap.date:'')+'"></label>'+
+        '<div class="adjrow"><label>Date<input id="adjdate-'+s.email+'" type="date" value="'+(s.cap?s.cap.date:'')+'"></label>'+
         '<label>Deduct/add hours<input id="adjh-'+s.email+'" type="number" min="0" step="1" value="0"></label>'+
         '<label>Minutes<input id="adjm-'+s.email+'" type="number" min="0" max="59" step="1" value="30"></label>'+
         '<button class="gold" onclick="adjustLog(\''+s.email+'\',\'deduct\')">Deduct</button>'+
