@@ -1,0 +1,1197 @@
+// Budol Staff Platform — backend (Edward's own platform, no Muse accounts for staff)
+var LOG_ID = '126pVMzoVvrnvfqQtXynao8joBdlbnKGaoAyatm8NhQs';
+var TRACKER_ID = '1zLFFkyasUkeFxQgdT0_eWgI5VKN8bjQPY36p2qVPlso';
+var RENTAL_ID = '1PlmRDj96uA4PMbk3pW-fHC1Hezw4yeno1wSYgWV1e7c';
+var TZ = 'Asia/Manila';
+
+function doPost(e) {
+  var out;
+  try {
+    var req = JSON.parse(e.postData.contents);
+    var fn = {login:login, logout:logout, changePassword:changePassword,
+      getQueue:getQueue, saveLink:saveLink, getStatus:getStatus,
+      ownerView:ownerView, updateSettings:updateSettings, myStats:myStats,
+      forgotPassword:forgotPassword, resetPassword:resetPassword,
+      ownerResetPassword:ownerResetPassword, setupBackups:setupBackups, runBackup:runBackup,
+      ownerPayroll:ownerPayroll, markPaid:markPaid, heartbeat:heartbeat, ownerForceLogout:ownerForceLogout,
+      getTopProducts:getTopProducts, remapLane:remapLane, getPaymentArchive:getPaymentArchive,
+      reserveBatch:reserveBatch, releaseClaim:releaseClaim, reassignReservation:reassignReservation,
+      ownerAdjustLog:ownerAdjustLog, ownerEditSession:ownerEditSession}[req.action];
+    out = fn ? fn(req) : {ok:false, error:'unknown action'};
+  } catch (err) { out = {ok:false, error:String(err)}; }
+  return ContentService.createTextOutput(JSON.stringify(out))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+function nowStr(d){ return Utilities.formatDate(d||new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
+function hashPw(salt, pw){
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + pw);
+  return bytes.map(function(b){ return ('0'+(b<0?b+256:b).toString(16)).slice(-2); }).join('');
+}
+// PERF (Dec 15): openById is one of the slowest Apps Script calls and the
+// old code re-opened the log book on EVERY sheet() call (5x in one
+// reserveBatch). Memoize books/sheets for the execution; semantics same.
+var _books={}, _sheets={};
+function book(id){ if(!_books[id]) _books[id]=SpreadsheetApp.openById(id); return _books[id]; }
+function sheet(name){
+  if(!_sheets[name]) _sheets[name]=book(LOG_ID).getSheetByName(name);
+  return _sheets[name];
+}
+function trackerSheet(name){
+  var k='T:'+name;
+  if(!_sheets[k]) _sheets[k]=book(TRACKER_ID).getSheetByName(name);
+  return _sheets[k];
+}
+var _staffCache=null;
+function staffRows(){
+  if(_staffCache) return _staffCache;
+  var sh=sheet('Staff'), v=sh.getRange(1,1,Math.max(1,sh.getLastRow()),12).getValues(), rows=[];
+  for (var i=1;i<v.length;i++) if (v[i][0]) rows.push({row:i+1,email:String(v[i][0]).toLowerCase(),
+    role:v[i][1],salt:v[i][2],hash:v[i][3],rate:Number(v[i][4]),hrsDay:Number(v[i][5]),
+    hrsWeek:Number(v[i][6]),mustChange:String(v[i][7])==='yes',
+    epoch:Number(v[i][9])||0,failed:Number(v[i][10])||0,
+    lockedUntil:(v[i][11] instanceof Date)?v[i][11]:(v[i][11]?new Date(v[i][11]):null)});
+  _staffCache=rows;
+  return rows;
+}
+function findStaff(email){ var r=staffRows(); for(var i=0;i<r.length;i++)
+  if(r[i].email===String(email||'').toLowerCase()) return r[i]; return null; }
+function auth(req){
+  var val = CacheService.getScriptCache().get('tok_'+req.token);
+  if (!val) throw 'session expired, please log in again';
+  var parts = String(val).split('|'), s = findStaff(parts[0]);
+  if (!s) throw 'unknown user';
+  if (Number(parts[1]||0) !== s.epoch)
+    throw 'session ended by Edward or password changed. Please log in again.';
+  return s;
+}
+function login(req){
+  var s = findStaff(req.email);
+  if (s && s.lockedUntil && s.lockedUntil.getTime() > Date.now())
+    return {ok:false,error:'account locked after failed attempts. Try again in '+
+      Math.ceil((s.lockedUntil.getTime()-Date.now())/60000)+' minute(s), or use Forgot password.'};
+  if (!s || hashPw(s.salt, req.password||'') !== s.hash) {
+    if (s) { var n = s.failed+1;
+      sheet('Staff').getRange(s.row,11).setValue(n);
+      logEvent(s.email,'login_failed','attempt '+n);
+      if (n >= 5) { sheet('Staff').getRange(s.row,12).setValue(new Date(Date.now()+900000));
+        sheet('Staff').getRange(s.row,11).setValue(0);
+        logEvent(s.email,'account_locked','15 minutes after 5 failed logins'); }
+    }
+    return {ok:false,error:'wrong email or password'};
+  }
+  sheet('Staff').getRange(s.row,11,1,2).setValues([[0,'']]);
+  if (s.role === 'staff') {
+    var capBlock = capBlockReason(s, true);
+    if (capBlock) { logEvent(s.email,'login_blocked_cap',capBlock.message);
+      return {ok:false,error:capBlock.message,capReached:true,cap:capBlock.cap}; }
+  }
+  var token = Utilities.getUuid();
+  CacheService.getScriptCache().put('tok_'+token, s.email+'|'+s.epoch, 21600);
+  if (s.role === 'staff') { closeOpenSessions(s.email, 'superseded by new login');
+    sheet('Sessions').appendRow([s.email, new Date(), '', '', s.rate, '']); }
+  setPresence(s.email, 0, new Date());
+  return {ok:true, token:token, email:s.email, role:s.role, mustChange:s.mustChange};
+}
+function logout(req){
+  var s = auth(req);
+  CacheService.getScriptCache().remove('tok_'+req.token);
+  if (s.role !== 'staff') return {ok:true};
+  var closed = closeOpenSession(s.email, 'logout');
+  if (closed) return {ok:true, hours:closed.hours, pay:closed.pay, capped:!!closed.capped};
+  return {ok:true};
+}
+function changePassword(req){
+  var s = auth(req);
+  if (!req.newPassword || String(req.newPassword).length < 8) return {ok:false,error:'password must be 8+ characters'};
+  var salt = Utilities.getUuid().replace(/-/g,'').slice(0,16);
+  sheet('Staff').getRange(s.row,3,1,2).setValues([[salt, hashPw(salt, req.newPassword)]]);
+  sheet('Staff').getRange(s.row,8).setValue('no');
+  return {ok:true};
+}
+var _trackerCache=null;
+function trackerRows(){
+  if(_trackerCache) return _trackerCache;
+  // PERF: read cols A-E only (name/video/link/status/page). getDataRange()
+  // pulled all 14 cols incl. long notes for ~390 rows on every queue call.
+  var sh=trackerSheet('Sheet1');
+  var v=sh.getRange(1,1,Math.max(1,sh.getLastRow()),5).getValues(), rows=[];
+  for (var i=1;i<v.length;i++) if (v[i][0]) rows.push({row:i+1,name:v[i][0],video:v[i][1],
+    link:v[i][2],status:v[i][3],page:v[i][4]});
+  _trackerCache=rows;
+  return rows;
+}
+// PERF: CacheService snapshot of the reservable pool (unlinked, unposted,
+// pre-sorted Talyer>Regalo>Gadget>Bahay, priorityScore first within lane
+// (best-seller-first, Dec 15; NOT first-uploaded/sheet order), 60s TTL.
+// Disjointness does NOT depend on this cache: active claims are always
+// read fresh under the script lock and filtered out. Invalidated on
+// saveLink/remapLane. External tracker edits appear within 60s; a stale
+// entry can never cause a duplicate insert (saveLink re-checks the link
+// fresh) or an overlap (claims are fresh).
+var POOL_CACHE_KEY='queue_pool_v4', POOL_TTL_SEC=60, _poolJson=null;
+var LANE_ORDER={'TalyerBudol PH':0,'RegaloBudol PH':1,'GadgetBudol PH':2,'BahayBudol PH':3};
+// PRIORITY-FIRST STAFF QUEUE (Edward, 2026-12-15): staff link work starts
+// with fast-moving / most-likely-to-sell products, NOT first-uploaded.
+// Lane order preserved (Talyer>Regalo>Gadget>Bahay, starved lanes first);
+// WITHIN a lane, priorityScore (0-100) decides. Basis (experience first):
+// Dec 8-14 first sales - apparel polo/blouse 3/4 items, drill trigger
+// switch (tool part) 1 item; XTRA priority; price sweet spot PHP299-999;
+// Christmas/payday season. Tracker Sheet1 has NO price/XTRA columns, so
+// price/XTRA are parsed from name+notes ONLY when present (never
+// invented; unknown price = small neutral, unknown XTRA = 0). Views come
+// from Sheet1 col I and/or a same-name Post Performance twin. Date Added
+// (col N) is deliberately NOT a ranking input.
+function parsePrice(text){
+  var m=String(text||'').match(/(?:₱|php|peso?s?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i);
+  if(!m) return null;
+  var p=Number(m[1].replace(/,/g,''));
+  return (p>0 && p<100000) ? p : null;
+}
+function priorityScore(item, now){
+  now=now||new Date();
+  var text=(String(item.name||'')+' '+String(item.notes||'')).toLowerCase();
+  var reasons=[], score=0;
+  // 1) Sales-pattern category (0-40)
+  if(/polo|blouse/.test(text)){ score+=40; reasons.push('apparel winner pattern (polo/blouse)'); }
+  else if(/shirt|dress|t-?shirt|tops?\b|skirt|pants|shorts|jacket|hoodie|sando|terno|ukay|fashion|clothing|blouse/.test(text)){ score+=32; reasons.push('apparel/fashion winner pattern'); }
+  else if(/switch|trigger|spare|replacement|repair|carbon brush|bearing|blade|nozzle|filter|gasket|seal kit|parts?\b/.test(text)){ score+=30; reasons.push('tool part/repair winner pattern'); }
+  else if(/clean|organizer|storage|repair|fix|leak|odor|pest|mosquito|waterproof|portable|rechargeable|electric|automatic|foldable|multifunction|multi-function/.test(text)){ score+=10; reasons.push('clear problem-solver'); }
+  // 2) Price band (0-20), sweet spot PHP299-999
+  var price=parsePrice(text);
+  if(price===null) score+=5;
+  else if(price>=299 && price<=999){ score+=20; reasons.push('₱'+price+' sweet spot'); }
+  else if((price>=150 && price<299)||(price>999 && price<=1499)){ score+=12; reasons.push('₱'+price+' near sweet spot'); }
+  else if((price>=100 && price<150)||(price>1499 && price<=2499)){ score+=6; reasons.push('₱'+price); }
+  else { score+=2; reasons.push('₱'+price); }
+  // 3) XTRA / commission (0-15), only when data is present
+  var xtra=/\bxtra\b|commissions?\s*xtra/.test(text);
+  var comm=text.match(/([0-9]+(?:\.[0-9]+)?)\s*%\s*(?:commission|comm\b)/);
+  if(xtra){ score+=15; reasons.push('XTRA commission'); }
+  else if(comm && Number(comm[1])>=10){ score+=10; reasons.push(comm[1]+'% commission'); }
+  else if(comm && Number(comm[1])>=5){ score+=6; reasons.push(comm[1]+'% commission'); }
+  // 4) Views proof (0-10, capped: views never beat sales pattern+XTRA)
+  var views=Number(item.views)||0;
+  if(views>=10000){ score+=10; reasons.push(views.toLocaleString()+' views'); }
+  else if(views>=1000){ score+=8; reasons.push(views.toLocaleString()+' views'); }
+  else if(views>=500){ score+=6; reasons.push(views.toLocaleString()+' views'); }
+  else if(views>=100){ score+=4; reasons.push(views.toLocaleString()+' views'); }
+  else if(views>0){ score+=2; reasons.push(views.toLocaleString()+' views'); }
+  // 5) Season (0-15), Manila date: Christmas + payday windows
+  var md=Utilities.formatDate(now,TZ,'MM-dd'), day=Number(md.slice(3));
+  var seasonal=/christmas|xmas|parol|gift|regalo|pasko|santa|ornament|christmas tree|fairy lights|string lights/.test(text);
+  var inChristmas=(md>='11-15'&&md<='12-25');
+  var inValentine=(md>='01-20'&&md<='02-14');
+  var payday=(day>=13&&day<=16)||day>=28||day<=1;
+  if(seasonal&&inChristmas){ score+=15; reasons.push('Christmas season'); }
+  else if(seasonal&&inValentine){ score+=12; reasons.push('Valentine season'); }
+  else if(item.page==='RegaloBudol PH'&&inChristmas){ score+=8; reasons.push('gift lane, Christmas'); }
+  if(payday&&/polo|blouse|shirt|dress|gift|switch|trigger|parts?\b/.test(text)){
+    score+=5; reasons.push('payday window'); }
+  if(score>100) score=100;
+  return {score:score,reasons:reasons.slice(0,4),price:price,xtra:xtra,views:views};
+}
+function winnerScore(name){ // back-compat shim (old name, new scoring core)
+  return priorityScore({name:name,notes:'',views:0,page:''}).score;
+}
+function poolCompare(a,b){
+  var la=LANE_ORDER[a.page]===undefined?9:LANE_ORDER[a.page];
+  var lb=LANE_ORDER[b.page]===undefined?9:LANE_ORDER[b.page];
+  if(la!==lb) return la-lb; // lane order preserved, never cross-lane
+  var sa=(a.priority&&a.priority.score)||0, sb=(b.priority&&b.priority.score)||0;
+  if(sb!==sa) return sb-sa; // fast-moving first, NOT first-uploaded
+  var pa=a.priority?a.priority.price:null, pb=b.priority?b.priority.price:null;
+  if(pa!==null&&pb!==null&&pa!==pb) return pa-pb; // tie: lower price
+  if(pa!==null&&pb===null) return -1;
+  if(pa===null&&pb!==null) return 1;
+  return a.row-b.row; // final deterministic tiebreak only
+}
+function postedViewsByName(){
+  // Same-name posted twin views = buying-signal proof for an unlinked
+  // twin/re-push candidate. Guarded: missing tab never blocks the queue.
+  var map={};
+  try{
+    var v=trackerSheet('Post Performance').getDataRange().getValues();
+    for(var i=1;i<v.length;i++){
+      var name=String(v[i][2]||'').trim().toLowerCase(); if(!name) continue;
+      map[name]=(map[name]||0)+(Number(v[i][5])||0);
+    }
+  }catch(e){}
+  return map;
+}
+function poolRows(){
+  if(_poolJson) return JSON.parse(_poolJson);
+  var cache=CacheService.getScriptCache(), hit=null;
+  try{ hit=cache.get(POOL_CACHE_KEY); }catch(e){}
+  if(hit){ _poolJson=hit; return JSON.parse(hit); }
+  // Read A-N once per pool rebuild (60s cache): I=Views, M=Notes.
+  var sh=trackerSheet('Sheet1');
+  var v=sh.getRange(1,1,Math.max(1,sh.getLastRow()),14).getValues();
+  var twinViews=postedViewsByName(), now=new Date(), pool=[];
+  for(var i=1;i<v.length;i++){
+    if(!v[i][0]||v[i][2]) continue; // no name or already has a link
+    if(String(v[i][3]).toLowerCase().indexOf('posted')>=0) continue;
+    var item={row:i+1,name:v[i][0],video:v[i][1],page:v[i][4],
+      views:Math.max(Number(v[i][8])||0, twinViews[String(v[i][0]).trim().toLowerCase()]||0),
+      notes:String(v[i][12]||'')};
+    item.priority=priorityScore(item,now);
+    delete item.notes; // notes stay in the tracker, not sent to staff
+    pool.push(item);
+  }
+  pool.sort(poolCompare);
+  _poolJson=JSON.stringify(pool);
+  try{ cache.put(POOL_CACHE_KEY,_poolJson,POOL_TTL_SEC); }catch(e){}
+  return pool;
+}
+function invalidatePool(){
+  _poolJson=null; _trackerCache=null;
+  try{ CacheService.getScriptCache().remove(POOL_CACHE_KEY); }catch(e){}
+}
+// ===== Task reservation, anti-overlap (Edward, Dec 15, 2026) =====
+// Staff clicks Reserve -> next 10 unreserved Needs Link products (queue
+// priority Talyer>Regalo>Gadget>Bahay) are reserved to that staff only.
+// Reserved products are unavailable to other staff. Reservations expire
+// after 24 hours, or on save, staff release, or owner release/reassign.
+// Server-side atomic under a script lock (reserveBatch/saveLink/remapLane),
+// so batches can never overlap even if both staff reserve at the same time.
+var CLAIM_TTL_MS = 24*60*60*1000; // reservation expiry: 24h
+var RESERVE_BATCH = 10;
+var CLAIM_MAX_PER_STAFF = 10;
+function claimsSheet(){
+  return ensureSheet('Reservations',['tracker_row','product','staff_email','claimed_at','expires_at','status','released_at','release_reason']);
+}
+function holderName(email){
+  var local = String(email||'').split('@')[0].replace(/[._-]+/g,' ').trim();
+  return local ? local.replace(/\b\w/g,function(c){return c.toUpperCase();}) : String(email||'');
+}
+function claimRecord(v,i){
+  return {sheetRow:i+1,row:Number(v[i][0]),product:String(v[i][1]||''),
+    email:String(v[i][2]||'').toLowerCase(),holder:holderName(v[i][2]),
+    claimedAt:v[i][3],expiresAt:v[i][4],status:String(v[i][5]||'')};
+}
+var _claimsLastRow=0;
+function activeClaims(){
+  var sh=claimsSheet(), last=Math.max(1,sh.getLastRow());
+  _claimsLastRow=last;
+  var v=sh.getRange(1,1,last,8).getValues(), out=[], now=Date.now(), expired=[];
+  for (var i=1;i<v.length;i++){
+    if (String(v[i][5])!=='reserved') continue;
+    var exp=(v[i][4] instanceof Date)?v[i][4].getTime():new Date(v[i][4]).getTime();
+    if (!(exp>now)) { expired.push(i); continue; } // lazy expiry, batched below
+    out.push(claimRecord(v,i));
+  }
+  if(expired.length){
+    // PERF: one setValues per contiguous run (was 1 write + 1 log append
+    // per expired row). Only expired rows are written, nothing else.
+    var when=new Date(), start=expired[0], prev=expired[0];
+    function flush(a,b){
+      var vals=[]; for(var k=a;k<=b;k++) vals.push(['expired',when,'24h reservation expired']);
+      sh.getRange(a+1,6,vals.length,3).setValues(vals);
+    }
+    for(var j=1;j<expired.length;j++){
+      if(expired[j]===prev+1){ prev=expired[j]; continue; }
+      flush(start,prev); start=prev=expired[j];
+    }
+    flush(start,prev);
+    logEvent('','claim_expired',expired.length+' reservation(s) expired (24h): rows '+
+      expired.map(function(i){return v[i][0];}).join(','));
+  }
+  return out;
+}
+function claimForRow(row, claims){
+  claims = claims || activeClaims();
+  for (var i=0;i<claims.length;i++) if (claims[i].row===Number(row)) return claims[i];
+  return null;
+}
+function publicClaim(c, myEmail){
+  if (!c) return null;
+  return {row:c.row,product:c.product,holder:c.holder,holderEmail:c.email,
+    mine:c.email===String(myEmail||'').toLowerCase(),
+    claimedAt:fmtDT(c.claimedAt),expiresAt:fmtDT(c.expiresAt)};
+}
+function closeClaim(c,status,reason){
+  claimsSheet().getRange(c.sheetRow,6,1,3).setValues([[status,new Date(),reason||'']]);
+}
+function releaseClaimsFor(email, reason){
+  try { activeClaims().forEach(function(c){
+    if (c.email===String(email).toLowerCase()){ closeClaim(c,'released',reason);
+      logEvent(email,'claim_released',c.product+' (row '+c.row+') — '+reason); } });
+  } catch(e) {}
+}
+function withClaimLock(fn){
+  var lock=LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+function reserveBatch(req){
+  var s=auth(req);
+  var capErr=guardCap(s); if (capErr) return capErr;
+  if (s.role!=='staff' && s.role!=='owner') return {ok:false,error:'staff only'};
+  return withClaimLock(function(){
+    var claims=activeClaims();
+    var mine=claims.filter(function(c){return c.email===s.email;});
+    if (mine.length>=RESERVE_BATCH)
+      return {ok:false,error:'You already have '+mine.length+' reserved products. Finish or release some before reserving more.',
+        myReserved:mine.length};
+    var taken={}; claims.forEach(function(c){ taken[c.row]=1; });
+    var pool=poolRows(); // pre-sorted snapshot; claims above are fresh
+    var available=pool.filter(function(r){ return !taken[r.row]; });
+    var need=RESERVE_BATCH-mine.length;
+    var batch=available.slice(0,need);
+    if (!batch.length)
+      return {ok:false,error:'No unreserved products left to reserve right now.',myReserved:mine.length};
+    var now=new Date(), expires=new Date(now.getTime()+CLAIM_TTL_MS), sh=claimsSheet();
+    var rows=batch.map(function(r){ return [r.row,r.name,s.email,now,expires,'reserved','','']; });
+    sh.getRange((_claimsLastRow||sh.getLastRow())+1,1,rows.length,8).setValues(rows);
+    logEvent(s.email,'batch_reserved',batch.length+' product(s) until '+fmtDT(expires)+
+      ' rows '+batch.map(function(r){return r.row;}).join(','));
+    // Return the full reserved queue so the frontend renders immediately
+    // instead of a second getQueue round-trip (was half the perceived wait).
+    var byRow={}; pool.forEach(function(r){ byRow[r.row]=r; });
+    var myQueue=mine.map(function(c){ var r=byRow[c.row]||{row:c.row,name:c.product,video:'',page:''};
+        return {row:r.row,name:r.name,video:r.video,page:r.page,priority:r.priority||null,claim:publicClaim(c,s.email)}; })
+      .concat(batch.map(function(r){ return {row:r.row,name:r.name,video:r.video,page:r.page,priority:r.priority||null,
+        claim:{row:r.row,product:r.name,holder:holderName(s.email),holderEmail:s.email,
+          mine:true,claimedAt:fmtDT(now),expiresAt:fmtDT(expires)}}; }));
+    myQueue.sort(poolCompare); // display in priority order, not claim order
+    return {ok:true,reserved:batch.length,myReserved:mine.length+batch.length,
+      availableCount:available.length-batch.length, queue:myQueue,
+      expiresAt:fmtDT(expires),
+      products:batch.map(function(r){return {row:r.row,name:r.name,page:r.page,priority:r.priority||null};}),
+      message:'Reserved '+batch.length+' product(s) for you until '+fmtDT(expires)+
+        '. These are yours only — no other staff can reserve or insert them.'};
+  });
+}
+function reassignReservation(req){
+  var s=auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var row=Number(req.row), target=findStaff(req.staffEmail);
+  if (!row) return {ok:false,error:'invalid row'};
+  if (!target || target.role!=='staff') return {ok:false,error:'staff not found'};
+  return withClaimLock(function(){
+    var claims=activeClaims(), c=null; // PERF: was 2 full Reservations reads
+    claims.forEach(function(x){ if(x.row===row) c=x; });
+    var cells=trackerSheet('Sheet1').getRange(row,1,1,3).getValues()[0];
+    var name=cells[0];
+    if (!name) return {ok:false,error:'row not found'};
+    if (cells[2]) return {ok:false,error:'this product already has a link'};
+    if (c && c.email===target.email) return {ok:true,message:name+' is already reserved by '+target.email+'.'};
+    var targetCount=claims.filter(function(x){return x.email===target.email;}).length;
+    if (targetCount>=CLAIM_MAX_PER_STAFF)
+      return {ok:false,error:target.email+' already has '+targetCount+' reserved products (max '+CLAIM_MAX_PER_STAFF+').'};
+    if (c) closeClaim(c,'reassigned','owner reassigned to '+target.email);
+    var now=new Date(), expires=new Date(now.getTime()+CLAIM_TTL_MS);
+    claimsSheet().appendRow([row,name,target.email,now,expires,'reserved','','']);
+    logEvent(s.email,'reservation_reassigned',name+' (row '+row+') '+(c?c.email:'unreserved')+' -> '+target.email);
+    return {ok:true,message:'Reassigned: '+name+' is now reserved by '+target.email+' until '+fmtDT(expires)+'.'};
+  });
+}
+function releaseClaim(req){
+  var s=auth(req), row=Number(req.row);
+  if (!row) return {ok:false,error:'invalid row'};
+  return withClaimLock(function(){
+    var c=claimForRow(row);
+    if (!c) return {ok:true,released:false,message:'No active reservation on this product.'};
+    if (c.email!==s.email && s.role!=='owner')
+      return {ok:false,error:'Reserved by '+c.holder+' — only they or Edward can release it.',
+        claim:publicClaim(c,s.email)};
+    closeClaim(c, s.role==='owner'&&c.email!==s.email?'owner_released':'released',
+      String(req.reason||'released'));
+    logEvent(s.email,'claim_released',c.product+' (row '+row+') holder was '+c.email);
+    return {ok:true,released:true,message:'Released: '+c.product+' is back in the pool for another staff to reserve.'};
+  });
+}
+function getQueue(req){
+  var s=auth(req);
+  var claims=activeClaims(), byRow={};
+  claims.forEach(function(c){ byRow[c.row]=publicClaim(c,s.email); });
+  var all = poolRows(); // pre-sorted snapshot (60s), claims fresh above
+  var availableCount=all.filter(function(r){return !byRow[r.row];}).length;
+  var mine=claims.filter(function(c){return c.email===s.email;});
+  var visible = s.role==='owner' ? all.slice(0,300)
+    : all.filter(function(r){ return byRow[r.row] && byRow[r.row].mine; });
+  visible=visible.map(function(r){ r.claim=byRow[r.row]||null; return r; });
+  return {ok:true, queue:visible, reserveBatchSize:RESERVE_BATCH,
+    reservationTtlHours:CLAIM_TTL_MS/3600000, availableCount:availableCount,
+    myReserved:mine.length,
+    myClaims:mine.map(function(c){return publicClaim(c,s.email);}),
+    staffEmails: s.role==='owner' ? staffRows().filter(function(x){return x.role==='staff';})
+      .map(function(x){return x.email;}) : []};
+}
+function insertedByForRow(row){
+  var ins=sheet('Insertions').getDataRange().getValues(), found=null;
+  for (var i=1;i<ins.length;i++)
+    if (Number(ins[i][3])===Number(row) && /^https?:\/\//.test(String(ins[i][4]||'')))
+      found={email:String(ins[i][0]||''),datetime:fmtDT(ins[i][1])};
+  return found;
+}
+function saveLink(req){
+  var s = auth(req), link = String(req.link||'').trim();
+  var capErr=guardCap(s); if (capErr) return capErr;
+  if (!/^https:\/\/(s\.shopee\.ph|shopee\.ph)\//.test(link))
+    return {ok:false,error:'link must be a Shopee link (s.shopee.ph or shopee.ph)'};
+  var row = Number(req.row);
+  if (!row || row<2 || Math.floor(row)!==row) return {ok:false,error:'invalid row'};
+  return withClaimLock(function(){
+    var sh = trackerSheet('Sheet1');
+    var cells = sh.getRange(row,1,1,13).getValues()[0]; // PERF: 1 read, was 3 getValue
+    var name = cells[0];
+    if (!name) return {ok:false,error:'row not found'};
+    var existingLink = cells[2];
+    if (existingLink){
+      var by=insertedByForRow(row);
+      return {ok:false,error:'this product already has a link'+
+        (by?' (inserted by '+holderName(by.email)+' '+by.datetime+')':'')+
+        ' — duplicate insert blocked.'};
+    }
+    var c=claimForRow(row);
+    if (c && c.email!==s.email)
+      return {ok:false,error:'Reserved by '+c.holder+' until '+fmtDT(c.expiresAt)+
+        ' — you cannot insert this product. It is in their reserved batch.',
+        claim:publicClaim(c,s.email)};
+    if (!c && s.role!=='owner')
+      return {ok:false,error:'This product is not reserved by you. Click Reserve to get your batch of '+RESERVE_BATCH+' products — you can only insert your own reserved products.'};
+    sh.getRange(row,3).setValue(link);
+    var note = cells[12];
+    sh.getRange(row,13).setValue((note?note+' | ':'')+'link added by '+s.email+' '+nowStr()+', pending verification');
+    var readBack = sh.getRange(row,3).getValue();
+    sheet('Insertions').appendRow([s.email, new Date(), name, row, link]);
+    if (c) closeClaim(c,'saved','link saved');
+    invalidatePool(); // product leaves the reservable pool immediately
+    logEvent(s.email,'link_saved_claim_closed',name+' (row '+row+')');
+    return {ok:readBack===link, product:name, verified:readBack===link};
+  });
+}
+function getStatus(req){
+  auth(req);
+  var counts = {};
+  trackerRows().forEach(function(r){
+    var p = r.page || 'Unassigned';
+    counts[p] = counts[p] || {ready:0,needsLink:0,posted:0,total:0};
+    counts[p].total++;
+    var st = String(r.status).toLowerCase();
+    if (st.indexOf('posted')>=0) counts[p].posted++;
+    else if (r.link) counts[p].ready++; else counts[p].needsLink++;
+  });
+  var rental = {owners:0,renters:0,visits:0};
+  try {
+    var ss = book(RENTAL_ID);
+    ['Owners','Renters','Visits'].forEach(function(t){
+      var sh = ss.getSheetByName(t);
+      if (sh) rental[t.toLowerCase()] = Math.max(0, sh.getLastRow()-1);
+    });
+  } catch(e) {}
+  var weekly={};
+  try{ var w=trackerSheet('Weekly Page Comparison').getDataRange().getValues();
+    for(var i=1;i<w.length;i++){ if(w[i][1]) weekly[w[i][1]]={followers:Number(w[i][3])||Number(w[i][2])||0,posts:Number(w[i][5])||0,views:Number(w[i][6])||0,week:String(w[i][0])}; }
+  }catch(e){}
+  return {ok:true, pages:counts, rental:rental, weekly:weekly};
+}
+function lastPaymentTime(email){
+  var pays=paymentsFor(email);
+  return pays.length ? new Date(pays[pays.length-1].datetime).getTime() : 0;
+}
+function periodStats(email){
+  // CURRENT unpaid period only: logs after the last Mark as Paid.
+  // Hours/pay are CAPPED per Manila day at the staff's hours/day setting
+  // (and per Mon-Sun week at hours/week) and include owner log adjustments.
+  var staff=findStaff(email) || {email:email,rate:0,hrsDay:2,hrsWeek:10};
+  var since = lastPaymentTime(email);
+  var today = manilaDateStr(new Date());
+  var weekStart = weekStartStr(today);
+  var ins = sheet('Insertions').getDataRange().getValues();
+  var st = {linksToday:0,linksWeek:0,hoursToday:0,hoursWeek:0,payToday:0,payWeek:0,
+            sessions:[], insertions:[], adjustments:[],
+            currentPeriodSince: since?fmtDT(new Date(since)):'start'};
+  for (var i=1;i<ins.length;i++) if (String(ins[i][0]).toLowerCase()===email && /^https?:\/\//.test(String(ins[i][4]||''))) {
+    var it = (ins[i][1] instanceof Date) ? ins[i][1].getTime() : new Date(ins[i][1]).getTime();
+    if (!(it > since)) continue;
+    var d = manilaDateStr(new Date(it));
+    if (d===today) st.linksToday++; if (d>=weekStart) st.linksWeek++;
+    st.insertions.push({datetime:fmtDT(ins[i][1]), product:String(ins[i][2]||''),
+                        row:Number(ins[i][3])||'', link:String(ins[i][4]||'')});
+  }
+  st.insertions = st.insertions.slice(-20).reverse();
+  var daily = dailyPaid(staff, since, true); // incl. open session live minutes
+  Object.keys(daily.days).forEach(function(date){
+    var day=daily.days[date];
+    if (date===today){ st.hoursToday=day.paidMinutes/60; st.payToday=day.pay; }
+    if (date>=weekStart && date<=addDaysStr(weekStart,6)){
+      st.hoursWeek+=day.paidMinutes/60; st.payWeek+=day.pay; }
+  });
+  var ses = sheet('Sessions').getDataRange().getValues(), openIdx=-1;
+  for (var j=1;j<ses.length;j++) if (String(ses[j][0]).toLowerCase()===email) {
+    var isOpen = !ses[j][2];
+    var outT = isOpen ? 0 : ((ses[j][2] instanceof Date) ? ses[j][2].getTime() : new Date(ses[j][2]).getTime());
+    if (!isOpen && !(outT > since)) continue;
+    var alloc = daily.sessionPaid[j+1] || {paidMinutes:0,pay:0};
+    var rec = {sheetRow:j+1, login:fmtDT(ses[j][1]),
+      logout:isOpen?'(still logged in)':fmtDT(ses[j][2]),
+      hours:Math.round((Number(ses[j][3])||0)*100)/100,
+      paidHours:Math.round(alloc.paidMinutes/60*100)/100,
+      pay:Math.round(alloc.pay*100)/100, open:isOpen};
+    if (isOpen) {
+      if (openIdx>=0) st.sessions[openIdx]=rec;
+      else { openIdx=st.sessions.length; st.sessions.push(rec); }
+    } else st.sessions.push(rec);
+  }
+  st.sessions = st.sessions.slice(-20).reverse();
+  st.adjustments = adjustmentsFor(email, since).slice(-20).reverse().map(function(a){
+    return {datetime:fmtDT(a.datetime), date:a.date, minutes:a.minutes,
+            reason:a.reason, by:a.by}; });
+  ['hoursToday','hoursWeek','payToday','payWeek'].forEach(function(k){ st[k]=Math.round(st[k]*100)/100; });
+  return st;
+}
+function myStats(req){ var s=auth(req);
+  return {ok:true, email:s.email, rate:s.rate, hrsDay:s.hrsDay, hrsWeek:s.hrsWeek, cap:capInfo(s), stats:periodStats(s.email), payroll:payrollFor(s)}; }
+function ownerView(req){
+  var s = auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var staff = staffRows().filter(function(x){return x.role==='staff';}).map(function(x){
+    return {email:x.email, rate:x.rate, hrsDay:x.hrsDay, hrsWeek:x.hrsWeek, cap:capInfo(x), stats:periodStats(x.email), payroll:payrollFor(x), presence:presenceFor(x)}; });
+  return {ok:true, staff:staff, activeClaims:activeClaims().map(function(c){return publicClaim(c,s.email);})};
+}
+function updateSettings(req){
+  var s = auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var t = findStaff(req.staffEmail); if (!t) return {ok:false,error:'staff not found'};
+  var fields = {rate:[5,'rate_usd'], hrsDay:[6,'hrs_per_day'], hrsWeek:[7,'hrs_per_week']};
+  for (var k in fields) if (req[k]!==undefined && req[k]!=='' && Number(req[k])>=0) {
+    var old = sheet('Staff').getRange(t.row, fields[k][0]).getValue();
+    sheet('Staff').getRange(t.row, fields[k][0]).setValue(Number(req[k]));
+    sheet('SettingsHistory').appendRow([nowStr(), s.email, t.email, fields[k][1], old, Number(req[k])]);
+  }
+  _staffCache=null; // cap/settings take effect immediately
+  return {ok:true};
+}
+
+// ===== Password recovery + safety backups (added Dec 14, 2026) =====
+// Staff extra cols: J token_epoch, K failed_count, L locked_until
+function ensureSheet(name, headers){
+  if(_sheets[name]) return _sheets[name];
+  var ss = book(LOG_ID), sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.appendRow(headers); }
+  _sheets[name]=sh;
+  return sh;
+}
+function logEvent(email, event, detail){
+  try { ensureSheet('SecurityEvents',['datetime','email','event','detail'])
+    .appendRow([new Date(), email||'', event, detail||'']); } catch(e) {}
+}
+function staffExtra(row){
+  var v = sheet('Staff').getRange(row,10,1,3).getValues()[0];
+  return {epoch:Number(v[0])||0, failed:Number(v[1])||0,
+          lockedUntil:(v[2] instanceof Date)?v[2]:(v[2]?new Date(v[2]):null)};
+}
+function invalidateSessions(s){
+  var ex = staffExtra(s.row);
+  sheet('Staff').getRange(s.row,10).setValue(ex.epoch+1);
+  _staffCache=null;
+}
+function setPassword(s, pw, mustChange){
+  var salt = Utilities.getUuid().replace(/-/g,'').slice(0,16);
+  sheet('Staff').getRange(s.row,3,1,2).setValues([[salt, hashPw(salt, pw)]]);
+  sheet('Staff').getRange(s.row,8).setValue(mustChange?'yes':'no');
+  sheet('Staff').getRange(s.row,11,1,2).setValues([[0,'']]);
+  invalidateSessions(s);
+}
+function forgotPassword(req){
+  var generic = {ok:true, message:'If that email has an account, a 6-digit code was sent. It expires in 15 minutes.'};
+  var s = findStaff(req.email);
+  if (!s) { logEvent(String(req.email||''),'forgot_unknown_email',''); return generic; }
+  var sh = ensureSheet('ResetCodes',['email','salt','hash','created','expires','attempts','used']);
+  var v = sh.getDataRange().getValues(), hourAgo = Date.now()-3600000, recent = 0;
+  for (var i=1;i<v.length;i++) if (v[i][0]===s.email && new Date(v[i][3]).getTime()>hourAgo) recent++;
+  if (recent >= 3) { logEvent(s.email,'forgot_rate_limited',recent+' codes/hour'); return generic; }
+  var code = String(Math.floor(100000 + Math.random()*900000));
+  var salt = Utilities.getUuid().replace(/-/g,'').slice(0,16), now = new Date();
+  sh.appendRow([s.email, salt, hashPw(salt, code), now, new Date(now.getTime()+900000), 0, 'no']);
+  MailApp.sendEmail(s.email, 'Budol Staff Platform — password reset code',
+    'Your password reset code is: ' + code + '\n\nIt expires in 15 minutes. ' +
+    'If you did not request this, ignore this email and tell Edward.');
+  logEvent(s.email,'forgot_code_sent','');
+  return generic;
+}
+function resetPassword(req){
+  if (!req.newPassword || String(req.newPassword).length < 8)
+    return {ok:false,error:'password must be 8+ characters'};
+  var s = findStaff(req.email);
+  if (!s) return {ok:false,error:'invalid or expired code'};
+  var sh = ensureSheet('ResetCodes',['email','salt','hash','created','expires','attempts','used']);
+  var v = sh.getDataRange().getValues(), idx = -1;
+  for (var i=v.length-1;i>=1;i--) if (v[i][0]===s.email && String(v[i][6])!=='yes') { idx=i; break; }
+  if (idx<0 || new Date(v[idx][4]).getTime() < Date.now())
+    return {ok:false,error:'invalid or expired code'};
+  if (Number(v[idx][5]) >= 3) { sh.getRange(idx+1,7).setValue('yes');
+    logEvent(s.email,'reset_code_burned','3 attempts'); return {ok:false,error:'invalid or expired code'}; }
+  if (hashPw(v[idx][1], String(req.code||'').trim()) !== v[idx][2]) {
+    sh.getRange(idx+1,6).setValue(Number(v[idx][5])+1);
+    logEvent(s.email,'reset_wrong_code','attempt '+(Number(v[idx][5])+1));
+    return {ok:false,error:'invalid or expired code'};
+  }
+  sh.getRange(idx+1,7).setValue('yes');
+  setPassword(s, req.newPassword, false);
+  logEvent(s.email,'password_reset_via_code','sessions invalidated');
+  return {ok:true, message:'Password reset. Please log in with your new password.'};
+}
+function ownerResetPassword(req){
+  var s = auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var t = findStaff(req.staffEmail); if (!t) return {ok:false,error:'staff not found'};
+  var chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789', temp='';
+  for (var i=0;i<10;i++) temp += chars[Math.floor(Math.random()*chars.length)];
+  setPassword(t, temp, true);
+  logEvent(t.email,'owner_reset','by '+s.email+'; sessions invalidated');
+  return {ok:true, staffEmail:t.email, tempPassword:temp,
+          message:'Shown once. Staff must change it on next login.'};
+}
+function dailyBackup(){
+  var folders = DriveApp.getFoldersByName('Budol Staff Backups'), folder;
+  folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('Budol Staff Backups');
+  var stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  DriveApp.getFileById(LOG_ID).makeCopy('Staff Logs backup '+stamp, folder);
+  DriveApp.getFileById(TRACKER_ID).makeCopy('Product Tracker backup '+stamp, folder);
+  var files = folder.getFiles(), cutoff = Date.now()-14*86400000;
+  while (files.hasNext()) { var f = files.next();
+    if (f.getDateCreated().getTime() < cutoff) f.setTrashed(true); }
+  logEvent('','daily_backup','log sheet + tracker copied, >14d pruned');
+  return {ok:true, message:'Backup done: log sheet + tracker copied to "Budol Staff Backups" ('+stamp+').'};
+}
+function setupBackups(req){
+  var s = auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  ScriptApp.getProjectTriggers().forEach(function(t){
+    if (t.getHandlerFunction()==='dailyBackup') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(2).create();
+  logEvent(s.email,'backup_trigger_created','daily ~02:00');
+  return {ok:true, message:'Daily backup trigger set (~2:00 AM).'};
+}
+function runBackup(req){
+  var s = auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  return dailyBackup();
+}
+
+
+// ===== Payroll: cutoff Saturday 00:01 Asia/Manila, payday Saturday =====
+function cutoffInfo(){
+  var now = new Date();
+  var parts = Utilities.formatDate(now, TZ, 'yyyy-MM-dd-HH-mm').split('-');
+  var y=+parts[0], mo=+parts[1]-1, d=+parts[2], hh=+parts[3], mm=+parts[4];
+  // Manila wall-clock as UTC-anchored date for weekday math
+  var wall = new Date(Date.UTC(y,mo,d,hh,mm));
+  var dow = wall.getUTCDay(); // 0 Sun .. 6 Sat
+  var daysSinceSat = (dow+1)%7;
+  var startWall = new Date(Date.UTC(y,mo,d-daysSinceSat,0,1));
+  if (wall < startWall) startWall = new Date(startWall.getTime()-7*86400000);
+  var endWall = new Date(startWall.getTime()+7*86400000);
+  function toReal(w){ return new Date(w.getTime()-8*3600000); } // Manila = UTC+8
+  return {periodStart:toReal(startWall), periodEnd:toReal(endWall),
+          periodStartStr:Utilities.formatDate(toReal(startWall),TZ,'yyyy-MM-dd HH:mm'),
+          periodEndStr:Utilities.formatDate(toReal(endWall),TZ,'yyyy-MM-dd HH:mm'),
+          paydayStr:Utilities.formatDate(toReal(endWall),TZ,'EEEE, MMM d, yyyy')};
+}
+function paymentsFor(email){
+  var sh = ensureSheet('Payments',['datetime','staffEmail','periodStart','periodEnd','hours','rate','amount','paidBy','paymentId']);
+  var v = sh.getDataRange().getValues(), out=[];
+  for (var i=1;i<v.length;i++) if (String(v[i][1]).toLowerCase()===email)
+    out.push({row:i+1, datetime:v[i][0], periodStart:v[i][2], periodEnd:v[i][3],
+              hours:Number(v[i][4])||0, rate:Number(v[i][5])||0, amount:Number(v[i][6])||0, paidBy:v[i][7],
+              paymentId:String(v[i][8]||'')});
+  return out;
+}
+function payrollFor(staff){
+  var pays = paymentsFor(staff.email);
+  var last = pays.length ? pays[pays.length-1] : null;
+  var lastTime = last ? new Date(last.datetime).getTime() : 0;
+  // Closed sessions only, capped per day/week + owner adjustments.
+  var daily = dailyPaid(staff, lastTime, false);
+  var hours=daily.totalPaidMinutes/60, amount=daily.totalPay;
+  var c = cutoffInfo();
+  return {unpaidHours:Math.round(hours*100)/100, amountDue:Math.round(amount*100)/100,
+    periodStart:c.periodStartStr, periodEnd:c.periodEndStr, nextPayday:c.paydayStr,
+    lastPaid: last ? {datetime:Utilities.formatDate(new Date(last.datetime),TZ,'yyyy-MM-dd HH:mm'),
+                      amount:last.amount, hours:last.hours} : null,
+    history: pays.slice(-8).reverse().map(function(p){
+      return {paymentId:p.paymentId||'',
+              datetime:Utilities.formatDate(new Date(p.datetime),TZ,'yyyy-MM-dd HH:mm'),
+              periodStart:String(p.periodStart), periodEnd:String(p.periodEnd),
+              hours:p.hours, rate:p.rate, amount:p.amount}; })};
+}
+function ownerPayroll(req){
+  var s = auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var c = cutoffInfo();
+  return {ok:true, periodStart:c.periodStartStr, periodEnd:c.periodEndStr, nextPayday:c.paydayStr,
+    staff: staffRows().filter(function(x){return x.role==='staff';}).map(function(x){
+      return {email:x.email, rate:x.rate, payroll:payrollFor(x)}; })};
+}
+function archiveSheet(){
+  return ensureSheet('Archive',['paymentId','archivedAt','staffEmail','type','detail']);
+}
+function paidPeriodLogs(email, since, until){
+  // Snapshot of exactly what this payment covers: closed sessions whose
+  // logout is after the previous payment, + link insertions in the window.
+  var ses = sheet('Sessions').getDataRange().getValues(), sessions=[];
+  for (var i=1;i<ses.length;i++){
+    if (String(ses[i][0]).toLowerCase()!==email || !ses[i][2]) continue;
+    var outT=(ses[i][2] instanceof Date)?ses[i][2].getTime():new Date(ses[i][2]).getTime();
+    if (outT>since && outT<=until) sessions.push({login:fmtDT(ses[i][1]),logout:fmtDT(ses[i][2]),
+      hours:Number(ses[i][3])||0, rate:Number(ses[i][4])||0, pay:Number(ses[i][5])||0});
+  }
+  var ins = sheet('Insertions').getDataRange().getValues(), insertions=[];
+  for (var j=1;j<ins.length;j++){
+    if (String(ins[j][0]).toLowerCase()!==email || !/^https?:\/\//.test(String(ins[j][4]||''))) continue;
+    var it=(ins[j][1] instanceof Date)?ins[j][1].getTime():new Date(ins[j][1]).getTime();
+    if (it>since && it<=until) insertions.push({datetime:fmtDT(ins[j][1]),
+      product:String(ins[j][2]||''), row:Number(ins[j][3])||'', link:String(ins[j][4]||'')});
+  }
+  return {sessions:sessions, insertions:insertions};
+}
+function markPaid(req){
+  var s = auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var t = findStaff(req.staffEmail); if (!t) return {ok:false,error:'staff not found'};
+  var since = lastPaymentTime(t.email), now = new Date();
+  var logs = paidPeriodLogs(t.email, since, now.getTime());
+  var p = payrollFor(t), c = cutoffInfo();
+  var paymentId = Utilities.getUuid();
+  var sh = ensureSheet('Payments',['datetime','staffEmail','periodStart','periodEnd','hours','rate','amount','paidBy','paymentId']);
+  sh.appendRow([now, t.email, c.periodStartStr, c.periodEndStr,
+                p.unpaidHours, t.rate, p.amountDue, s.email, paymentId]);
+  var arch = archiveSheet(), rows=[];
+  logs.sessions.forEach(function(x){ rows.push([paymentId, now, t.email, 'session', JSON.stringify(x)]); });
+  logs.insertions.forEach(function(x){ rows.push([paymentId, now, t.email, 'insertion', JSON.stringify(x)]); });
+  if (rows.length) arch.getRange(arch.getLastRow()+1, 1, rows.length, 5).setValues(rows);
+  logEvent(t.email,'marked_paid','$'+p.amountDue+' for '+p.unpaidHours+'h by '+s.email+
+    ' paymentId='+paymentId+' archived '+logs.sessions.length+' session(s), '+
+    logs.insertions.length+' insertion(s)');
+  return {ok:true, staffEmail:t.email, hours:p.unpaidHours, amount:p.amountDue,
+          paymentId:paymentId, archivedSessions:logs.sessions.length,
+          archivedInsertions:logs.insertions.length,
+          message:'Marked paid: $'+p.amountDue+' ('+p.unpaidHours+'h) for '+t.email+
+            '. Previous logs archived ('+logs.sessions.length+' sessions, '+
+            logs.insertions.length+' links); new period logs start now.'};
+}
+function getPaymentArchive(req){
+  var s = auth(req);
+  var paymentId = String(req.paymentId||'').trim();
+  if (!paymentId) return {ok:false,error:'paymentId required'};
+  var pay = null;
+  staffRows().forEach(function(x){ paymentsFor(x.email).forEach(function(p){
+    if (p.paymentId===paymentId) pay = {staffEmail:x.email, p:p}; }); });
+  if (!pay) return {ok:false,error:'payment not found'};
+  if (s.role!=='owner' && s.email!==pay.staffEmail) return {ok:false,error:'not your payment'};
+  var v = archiveSheet().getDataRange().getValues(), sessions=[], insertions=[];
+  for (var i=1;i<v.length;i++) if (String(v[i][0])===paymentId){
+    var detail; try { detail = JSON.parse(String(v[i][4]||'{}')); } catch(e){ detail = {raw:String(v[i][4]||'')}; }
+    if (v[i][3]==='session') sessions.push(detail);
+    else if (v[i][3]==='insertion') insertions.push(detail);
+  }
+  return {ok:true, paymentId:paymentId, staffEmail:pay.staffEmail,
+    paidAt:Utilities.formatDate(new Date(pay.p.datetime),TZ,'yyyy-MM-dd HH:mm'),
+    hours:pay.p.hours, amount:pay.p.amount, sessions:sessions, insertions:insertions};
+}
+
+// ===== Presence / idle / force-logout =====
+function presenceSheet(){ return ensureSheet('Presence',['email','last_seen','idle_seconds','session_start']); }
+function setPresence(email, idleSeconds, sessionStart){
+  var sh=presenceSheet(), v=sh.getDataRange().getValues();
+  for (var i=1;i<v.length;i++) if (String(v[i][0]).toLowerCase()===email){
+    sh.getRange(i+1,2,1,2).setValues([[new Date(), idleSeconds||0]]);
+    if (sessionStart) sh.getRange(i+1,4).setValue(sessionStart);
+    return;
+  }
+  sh.appendRow([email, new Date(), idleSeconds||0, sessionStart||'']);
+}
+function getPresence(email){
+  var v=presenceSheet().getDataRange().getValues();
+  for (var i=1;i<v.length;i++) if (String(v[i][0]).toLowerCase()===email)
+    return {lastSeen:v[i][1], idleSeconds:Number(v[i][2])||0, sessionStart:v[i][3]};
+  return null;
+}
+function openSession(email){
+  var v=sheet('Sessions').getDataRange().getValues();
+  for (var i=v.length-1;i>=1;i--) if (String(v[i][0]).toLowerCase()===email && !v[i][2])
+    return {row:i+1, login:v[i][1], rate:Number(v[i][4])};
+  return null;
+}
+function fmtDT(v){
+  if (!v) return '';
+  var d = (v instanceof Date) ? v : new Date(v);
+  return isNaN(d.getTime()) ? String(v) : Utilities.formatDate(d, TZ, 'yyyy-MM-dd HH:mm');
+}
+function closeOpenSessions(email, reason){
+  var sh=sheet('Sessions'), v=sh.getDataRange().getValues(), closed=0;
+  for (var i=1;i<v.length;i++){
+    if (String(v[i][0]).toLowerCase()!==email || v[i][2]) continue;
+    closeSessionRow(i+1, new Date(), reason);
+    closed++;
+  }
+  if (closed) logEvent(email,'sessions_closed',reason+': '+closed+' open session(s)');
+  return closed;
+}
+function closeOpenSession(email, reason){
+  var o=openSession(email); if(!o) return null;
+  var r=closeSessionRow(o.row, new Date(), reason);
+  logEvent(email,'session_closed',reason+' '+r.hours+'h $'+r.pay+(r.capped?' (capped)':''));
+  return r;
+}
+function heartbeat(req){
+  var s=auth(req);
+  var idle=Number(req.idleSeconds)||0;
+  // No idle auto-logout (Edward, Dec 14). BUT daily/weekly cap (Edward,
+  // Dec 15): at the staff's configured hours/day (or hours/week) the log
+  // STOPS — session auto-closes at the cap and the token is invalidated.
+  if (s.role==='staff'){
+    var block=capBlockReason(s, true);
+    if (block){
+      logEvent(s.email,'cap_auto_stop',block.message);
+      invalidateSessions(s);
+      return {ok:false,error:block.message,capReached:true,cap:block.cap};
+    }
+  }
+  setPresence(s.email, idle, null);
+  return {ok:true, cap:s.role==='staff'?capInfo(s):null};
+}
+function presenceFor(staff){
+  var p=getPresence(staff.email), o=openSession(staff.email);
+  var now=Date.now(), status='Offline', lastSeenStr='', elapsed=null, startStr='';
+  if (p && p.lastSeen){
+    var ls=new Date(p.lastSeen).getTime();
+    lastSeenStr=Utilities.formatDate(new Date(ls),TZ,'yyyy-MM-dd HH:mm:ss');
+    if (o && now-ls < 180000) status = p.idleSeconds>=120 ? 'Idle ('+Math.floor(p.idleSeconds/60)+' min)' : 'Online';
+    else if (o) status='Idle ('+Math.floor((now-ls)/60000)+' min)';
+  }
+  if (o){ var lt=(o.login instanceof Date)?o.login:new Date(o.login);
+    startStr=Utilities.formatDate(lt,TZ,'yyyy-MM-dd HH:mm:ss');
+    elapsed=Math.round((now-lt.getTime())/36000)/100; }
+  return {status:status, lastSeen:lastSeenStr, sessionStart:startStr, elapsedHours:elapsed};
+}
+function ownerForceLogout(req){
+  var s=auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var t=findStaff(req.staffEmail); if (!t) return {ok:false,error:'staff not found'};
+  var closed=closeOpenSession(t.email,'force-logout by '+s.email);
+  invalidateSessions(t);
+  logEvent(t.email,'owner_force_logout','by '+s.email);
+  return {ok:true, staffEmail:t.email, closed:closed,
+          message:t.email+' logged out'+(closed?' — session closed '+closed.hours+'h, $'+closed.pay:' (no open session)')};
+}
+
+// ===== Top Performing Products (Edward, Dec 14) =====
+function getTopProducts(req){
+  auth(req);
+  var v = trackerSheet('Post Performance').getDataRange().getValues();
+  var links = {};
+  trackerRows().forEach(function(r){ if (r.link) links[String(r.name).toLowerCase()] = r.link; });
+  var byKey = {};
+  for (var i=1;i<v.length;i++){
+    var product = String(v[i][2]||'').trim(); if (!product) continue;
+    var page = String(v[i][1]||''), key = product.toLowerCase()+'|'+page;
+    var p = byKey[key] || (byKey[key] = {product:product, page:page, views:0, reactions:0,
+      comments:0, shares:0, posts:0, postLink:'', datePosted:'',
+      shopeeLink: links[product.toLowerCase()]||''});
+    p.views += Number(v[i][5])||0; p.reactions += Number(v[i][6])||0;
+    p.comments += Number(v[i][7])||0; p.shares += Number(v[i][8])||0; p.posts++;
+    var d = (v[i][0] instanceof Date) ? Utilities.formatDate(v[i][0], TZ, 'yyyy-MM-dd') : String(v[i][0]||'');
+    if (d >= p.datePosted) { p.datePosted = d; if (v[i][4]) p.postLink = String(v[i][4]); }
+  }
+  var top = Object.keys(byKey).map(function(k){ return byKey[k]; })
+    .sort(function(a,b){ return b.views-a.views || b.reactions-a.reactions; }).slice(0,10);
+  return {ok:true, top:top};
+}
+
+// ===== Video category/lane remap (Edward, Dec 14) =====
+var LANES = ['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
+function remapLane(req){
+  var s = auth(req); // staff + owner
+  var capErr=guardCap(s); if (capErr) return capErr;
+  var lane = String(req.lane||'').trim();
+  if (LANES.indexOf(lane) < 0) return {ok:false,error:'invalid category/lane'};
+  var row = Number(req.row);
+  if (!row || row < 2 || Math.floor(row) !== row) return {ok:false,error:'invalid row'};
+  return withClaimLock(function(){
+  var sh = trackerSheet('Sheet1');
+  var cells = sh.getRange(row,1,1,13).getValues()[0]; // PERF: 1 read, was 3 getValue
+  var name = cells[0];
+  if (!name) return {ok:false,error:'row not found'};
+  var claim=claimForRow(row);
+  if (claim && claim.email!==s.email)
+    return {ok:false,error:'Reserved by '+claim.holder+' until '+fmtDT(claim.expiresAt)+' — cannot remap while they work on it.',claim:publicClaim(claim,s.email)};
+  if (!claim && s.role!=='owner')
+    return {ok:false,error:'This product is not reserved by you. Reserve your batch first — you can only remap your own reserved products.'};
+  var from = String(cells[4]||'');
+  if (from === lane) return {ok:true, product:name, from:from, to:lane, unchanged:true};
+  sh.getRange(row,5).setValue(lane);
+  var note = cells[12];
+  sh.getRange(row,13).setValue((note?note+' | ':'')+'remapped by '+s.email+' '+(from||'Unassigned')+'→'+lane+' '+nowStr());
+  var readBack = String(sh.getRange(row,5).getValue()||'');
+  sheet('Insertions').appendRow([s.email, new Date(), name, row, 'remap: '+(from||'Unassigned')+'→'+lane]);
+  logEvent(s.email,'lane_remap',name+' (row '+row+') '+(from||'Unassigned')+'→'+lane);
+  invalidatePool(); // lane order in the pool snapshot changed
+  return {ok:readBack===lane, product:name, from:from, to:lane, verified:readBack===lane};
+  });
+}
+
+
+// ===== Daily/weekly cap + owner log edits (Edward, Dec 15, 2026) =====
+// Cap follows the OWNER DASHBOARD settings per staff: daily log max =
+// hours/day, weekly max = hours/week (Mon-Sun, Asia/Manila). At the cap
+// the log STOPS: session auto-closes, token invalidated, login/insert/
+// reserve blocked. Next daily hours start after 12:01 AM next day Manila;
+// next weekly hours after 12:01 AM next Monday. Owner can edit logs:
+// deduct/add minutes per staff per day (reason required, audited) and
+// edit a session's duration. Pay = clamp(min(raw,dailyCap)+adjustment,
+// 0, dailyCap), then allocated within the weekly cap chronologically.
+function dailyCapMinutes(staff){
+  var h=Number(staff && staff.hrsDay);
+  return isNaN(h) ? 120 : Math.max(0, Math.round(h*60));
+}
+function weeklyCapMinutes(staff){
+  var h=Number(staff && staff.hrsWeek);
+  return isNaN(h) ? 600 : Math.max(0, Math.round(h*60));
+}
+function manilaDateStr(d){ return Utilities.formatDate(d, TZ, 'yyyy-MM-dd'); }
+function manilaTimeStr(d){ return Utilities.formatDate(d, TZ, 'HH:mm:ss'); }
+function dateStrToUTCms(ds){ var p=ds.split('-'); return Date.UTC(+p[0],+p[1]-1,+p[2]); }
+function addDaysStr(ds,n){
+  var d=new Date(dateStrToUTCms(ds)+n*86400000), p=function(x){return ('0'+x).slice(-2);};
+  return d.getUTCFullYear()+'-'+p(d.getUTCMonth()+1)+'-'+p(d.getUTCDate());
+}
+function weekStartStr(ds){ // Monday of the week containing ds
+  var dow=new Date(dateStrToUTCms(ds)).getUTCDay(); // 0 Sun..6 Sat
+  return addDaysStr(ds, -((dow+6)%7));
+}
+function manilaDayStartMs(ds){ return dateStrToUTCms(ds)-8*3600000; } // Manila=UTC+8
+function sessionSegments(loginD, endD, storedMinutes){
+  // Split [login,end] into Manila-day segments. Closed sessions whose
+  // stored hours were edited/capped scale proportionally.
+  var totalMin=Math.max(0,(endD-loginD)/60000), segs=[];
+  if (!(totalMin>0)) return segs;
+  var scale=(storedMinutes===null||storedMinutes===undefined)?1:
+    Math.max(0,storedMinutes)/totalMin;
+  var cur=loginD.getTime();
+  while (cur<endD.getTime()){
+    var ds=manilaDateStr(new Date(cur));
+    var nextMidnight=manilaDayStartMs(addDaysStr(ds,1));
+    var segEnd=Math.min(endD.getTime(), nextMidnight);
+    segs.push({date:ds, minutes:(segEnd-cur)/60000*scale, startMs:cur, endMs:segEnd});
+    cur=segEnd;
+  }
+  return segs;
+}
+function sessionRows(email){
+  var sh=sheet('Sessions');
+  var v=sh.getRange(1,1,Math.max(1,sh.getLastRow()),6).getValues(), out=[];
+  for (var i=1;i<v.length;i++) if (String(v[i][0]).toLowerCase()===email){
+    var login=(v[i][1] instanceof Date)?v[i][1]:new Date(v[i][1]);
+    var open=!v[i][2];
+    var logout=open?null:((v[i][2] instanceof Date)?v[i][2]:new Date(v[i][2]));
+    out.push({sheetRow:i+1,email:email,login:login,logout:logout,open:open,
+      hours:Number(v[i][3])||0,rate:Number(v[i][4])||0,pay:Number(v[i][5])||0});
+  }
+  return out;
+}
+function rawMinutesByDay(email, includeOpen, now){
+  now=now||new Date();
+  var map={};
+  sessionRows(email).forEach(function(sr){
+    if (sr.open && !includeOpen) return;
+    var end=sr.open?now:sr.logout;
+    var stored=sr.open?null:sr.hours*60;
+    sessionSegments(sr.login,end,stored).forEach(function(seg){
+      map[seg.date]=(map[seg.date]||0)+seg.minutes; });
+  });
+  return map;
+}
+function adjustmentsSheet(){
+  return ensureSheet('LogAdjustments',['datetime','staffEmail','date','minutes','reason','adjustedBy','id']);
+}
+function adjustmentsFor(email, sinceMs){
+  var sh=adjustmentsSheet();
+  var v=sh.getRange(1,1,Math.max(1,sh.getLastRow()),7).getValues(), out=[];
+  for (var i=1;i<v.length;i++) if (String(v[i][1]).toLowerCase()===email){
+    var dt=(v[i][0] instanceof Date)?v[i][0]:new Date(v[i][0]);
+    if (sinceMs && !(dt.getTime()>sinceMs)) continue;
+    out.push({datetime:dt,date:String(v[i][2]).slice(0,10),
+      minutes:Number(v[i][3])||0,reason:String(v[i][4]||''),by:String(v[i][5]||'')});
+  }
+  return out;
+}
+function dailyPaid(staff, sinceMs, includeOpen){
+  // Paid minutes/pay per Manila day for sessions in the unpaid window
+  // (closed logout > sinceMs; open included only when includeOpen).
+  // Adjustment applies only if recorded after sinceMs (before payday).
+  var capD=dailyCapMinutes(staff), capW=weeklyCapMinutes(staff), now=new Date();
+  var days={}, sessionPaid={};
+  function dayRec(date){ return days[date]||(days[date]={date:date,rawMinutes:0,
+    adjMinutes:0,paidMinutes:0,pay:0,rateMin:0,rateWeighted:0,parts:[]}); }
+  sessionRows(staff.email).forEach(function(sr){
+    if (sr.open && !includeOpen) return;
+    if (!sr.open && sinceMs && !(sr.logout.getTime()>sinceMs)) return;
+    var end=sr.open?now:sr.logout, stored=sr.open?null:sr.hours*60;
+    var rate=sr.rate||staff.rate||0;
+    sessionSegments(sr.login,end,stored).forEach(function(seg){
+      var d=dayRec(seg.date);
+      d.rawMinutes+=seg.minutes;
+      d.parts.push({sheetRow:sr.sheetRow,minutes:seg.minutes,rate:rate,open:sr.open});
+    });
+  });
+  adjustmentsFor(staff.email, sinceMs||0).forEach(function(a){
+    if (days[a.date]) days[a.date].adjMinutes+=a.minutes;
+    else if (a.minutes>0){ var d=dayRec(a.date); d.adjMinutes+=a.minutes;
+      d.parts.push({sheetRow:0,minutes:0,rate:staff.rate||0,open:false}); }
+    // negative adjustment on a day with no unpaid sessions: no-op here
+    // (already-paid day); it is still in the audit log.
+  });
+  var dates=Object.keys(days).sort(), weekUsed={};
+  dates.forEach(function(date){
+    var d=days[date];
+    var paid=Math.max(0,Math.min(capD, Math.min(d.rawMinutes,capD)+d.adjMinutes));
+    var wk=weekStartStr(date), used=weekUsed[wk]||0;
+    paid=Math.max(0,Math.min(paid, capW-used));
+    weekUsed[wk]=used+paid;
+    d.paidMinutes=paid;
+    // Allocate paid minutes to session parts proportionally (rate-weighted pay).
+    var rawTotal=d.parts.reduce(function(a,p){return a+p.minutes;},0);
+    d.parts.forEach(function(p){
+      var share=rawTotal>0 ? paid*(p.minutes/rawTotal)
+        : (p.sheetRow===0?paid:0);
+      if (p.sheetRow){
+        var sp=sessionPaid[p.sheetRow]||(sessionPaid[p.sheetRow]={paidMinutes:0,pay:0});
+        sp.paidMinutes+=share; sp.pay+=share/60*p.rate;
+      }
+      d.pay+=share/60*p.rate;
+    });
+    d.pay=Math.round(d.pay*100)/100;
+  });
+  var totalPaid=0,totalPay=0;
+  dates.forEach(function(date){ totalPaid+=days[date].paidMinutes; totalPay+=days[date].pay; });
+  return {days:days,sessionPaid:sessionPaid,
+    totalPaidMinutes:Math.round(totalPaid*100)/100,
+    totalPay:Math.round(totalPay*100)/100};
+}
+function capInfo(staff){
+  var now=new Date(), today=manilaDateStr(now), wk=weekStartStr(today);
+  var raw=rawMinutesByDay(staff.email,true,now);
+  var todayRaw=Math.round((raw[today]||0)*10)/10, weekRaw=0;
+  for (var i=0;i<7;i++) weekRaw+=raw[addDaysStr(wk,i)]||0;
+  weekRaw=Math.round(weekRaw*10)/10;
+  var capD=dailyCapMinutes(staff), capW=weeklyCapMinutes(staff);
+  return {date:today,weekStart:wk,dailyCapMinutes:capD,weeklyCapMinutes:capW,
+    todayMinutes:todayRaw,weekMinutes:weekRaw,
+    remainingTodayMinutes:Math.max(0,Math.round((capD-todayRaw)*10)/10),
+    remainingWeekMinutes:Math.max(0,Math.round((capW-weekRaw)*10)/10),
+    dailyReached:todayRaw>=capD,weeklyReached:weekRaw>=capW};
+}
+function capMessage(staff, kind, cap){
+  var today=manilaDateStr(new Date());
+  if (kind==='weekly')
+    return 'Weekly limit reached ('+(cap.weeklyCapMinutes/60)+'h this week). Your log has stopped. '+
+      'Next hours can start after 12:01 AM on Monday '+addDaysStr(cap.weekStart,7)+' (Philippine time).';
+  return 'Daily limit reached ('+(cap.dailyCapMinutes/60)+'h today). Your log has stopped. '+
+    'Next hours can start after 12:01 AM tomorrow '+addDaysStr(today,1)+' (Philippine time).';
+}
+function capBlockReason(staff, autoClose){
+  // Returns {message,cap} if staff may not work now; auto-closes an open
+  // session at the cap moment when autoClose is true.
+  var now=new Date(), cap=capInfo(staff), today=cap.date;
+  var earlyMorning = manilaTimeStr(now) < '00:01:00';
+  if (earlyMorning && !cap.dailyReached){
+    // Yesterday capped: next hours only after 12:01 AM today.
+    var raw=rawMinutesByDay(staff.email,true,now);
+    if ((raw[addDaysStr(today,-1)]||0) >= cap.dailyCapMinutes)
+      return {message:'Daily limit was reached yesterday. Next hours can start after 12:01 AM today (Philippine time).',cap:cap};
+  }
+  if (!cap.dailyReached && !cap.weeklyReached) return null;
+  if (autoClose){
+    var o=openSession(staff.email);
+    if (o) closeSessionRow(o.row, now, 'daily/weekly cap reached — log stopped');
+  }
+  return {message:capMessage(staff, cap.weeklyReached&&!cap.dailyReached?'weekly':'daily', cap),
+          cap:capInfo(staff)};
+}
+function guardCap(s){
+  if (s.role!=='staff') return null;
+  var block=capBlockReason(s,true);
+  if (!block) return null;
+  logEvent(s.email,'cap_blocked_action',block.message);
+  invalidateSessions(s);
+  return {ok:false,error:block.message,capReached:true,cap:block.cap};
+}
+function closeSessionRow(sheetRow, outDate, reason){
+  var sh=sheet('Sessions');
+  var v=sh.getRange(sheetRow,1,1,6).getValues()[0];
+  var email=String(v[0]).toLowerCase();
+  var login=(v[1] instanceof Date)?v[1]:new Date(v[1]);
+  var staff=findStaff(email)||{email:email,rate:Number(v[4])||0,hrsDay:2,hrsWeek:10};
+  var rate=Number(v[4])||staff.rate||0;
+  var capD=dailyCapMinutes(staff), capW=weeklyCapMinutes(staff);
+  // Other sessions' raw minutes per day/week (this row excluded).
+  var otherDay={}, otherWeek={};
+  sessionRows(email).forEach(function(sr){
+    if (sr.sheetRow===sheetRow || sr.open) return;
+    sessionSegments(sr.login,sr.logout,sr.hours*60).forEach(function(seg){
+      otherDay[seg.date]=(otherDay[seg.date]||0)+seg.minutes;
+      var wk=weekStartStr(seg.date);
+      otherWeek[wk]=(otherWeek[wk]||0)+seg.minutes;
+    });
+  });
+  var allowed=0, capped=false, capMoment=null, usedDay={}, usedWeek={};
+  sessionSegments(login,outDate,null).forEach(function(seg){
+    var wk=weekStartStr(seg.date);
+    var roomD=capD-(otherDay[seg.date]||0)-(usedDay[seg.date]||0);
+    var roomW=capW-(otherWeek[wk]||0)-(usedWeek[wk]||0);
+    var allow=Math.max(0,Math.min(seg.minutes,roomD,roomW));
+    if (allow<seg.minutes-0.001 && !capMoment)
+      capMoment=new Date(seg.startMs+allow*60000);
+    if (allow<seg.minutes-0.001) capped=true;
+    usedDay[seg.date]=(usedDay[seg.date]||0)+allow;
+    usedWeek[wk]=(usedWeek[wk]||0)+allow;
+    allowed+=allow;
+  });
+  var hours=Math.round(allowed/60*100)/100;
+  var pay=Math.round(hours*rate*100)/100;
+  var logoutAt=capped&&capMoment?capMoment:outDate;
+  sh.getRange(sheetRow,3,1,4).setValues([[logoutAt,hours,rate,pay]]);
+  if (capped) logEvent(email,'session_capped',(reason||'')+' stored '+hours+'h (cap '+
+    (capD/60)+'h/day, '+(capW/60)+'h/week)');
+  return {hours:hours,pay:pay,capped:capped,logout:fmtDT(logoutAt)};
+}
+function ownerAdjustLog(req){
+  var s=auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var t=findStaff(req.staffEmail);
+  if (!t||t.role!=='staff') return {ok:false,error:'staff not found'};
+  var date=String(req.date||manilaDateStr(new Date())).slice(0,10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return {ok:false,error:'invalid date (yyyy-MM-dd)'};
+  var minutes;
+  if (req.minutes!==undefined && req.minutes!=='') minutes=Math.round(Number(req.minutes));
+  else minutes=(req.mode==='add'?1:-1)*
+    (Math.round(Number(req.hours)||0)*60+Math.round(Number(req.mins)||0));
+  if (!minutes || isNaN(minutes) || Math.abs(minutes)>480)
+    return {ok:false,error:'enter hours/minutes to deduct or add (max 8h per adjustment)'};
+  var reason=String(req.reason||'').trim();
+  if (!reason) return {ok:false,error:'reason is required for log edits'};
+  var id=Utilities.getUuid();
+  adjustmentsSheet().appendRow([new Date(),t.email,date,minutes,reason,s.email,id]);
+  logEvent(t.email,'log_adjusted',(minutes<0?'deducted ':'added ')+Math.abs(minutes)+
+    ' min for '+date+' by '+s.email+': '+reason);
+  var staff=findStaff(t.email);
+  return {ok:true,staffEmail:t.email,date:date,minutes:minutes,
+    payroll:payrollFor(staff),cap:capInfo(staff),
+    message:(minutes<0?'Deducted ':'Added ')+Math.abs(minutes)+' minute(s) '+
+      (minutes<0?'from ':'to ')+t.email+' log for '+date+'. Pay updated.'};
+}
+function ownerEditSession(req){
+  var s=auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var row=Number(req.sessionRow);
+  if (!row||row<2) return {ok:false,error:'invalid session row'};
+  var reason=String(req.reason||'').trim();
+  if (!reason) return {ok:false,error:'reason is required for log edits'};
+  var minutes=Math.round(Number(req.hours)||0)*60+Math.round(Number(req.mins)||0);
+  if (req.minutes!==undefined&&req.minutes!=='') minutes=Math.round(Number(req.minutes));
+  if (isNaN(minutes)||minutes<0||minutes>720)
+    return {ok:false,error:'session duration must be 0 to 12 hours'};
+  var sh=sheet('Sessions'), v=sh.getRange(row,1,1,6).getValues()[0];
+  var email=String(v[0]).toLowerCase(), t=findStaff(email);
+  if (!t) return {ok:false,error:'session staff not found'};
+  if (!v[2]) return {ok:false,error:'session is still open — log them out first, then edit'};
+  var oldHours=Number(v[3])||0, rate=Number(v[4])||t.rate||0;
+  var hours=Math.round(minutes/60*100)/100, pay=Math.round(hours*rate*100)/100;
+  sh.getRange(row,4,1,3).setValues([[hours,rate,pay]]);
+  logEvent(email,'session_edited','row '+row+' '+oldHours+'h -> '+hours+'h by '+s.email+': '+reason);
+  return {ok:true,staffEmail:email,sessionRow:row,oldHours:oldHours,hours:hours,pay:pay,
+    payroll:payrollFor(t),
+    message:'Session edited: '+email+' '+oldHours+'h → '+hours+'h (pay capped per day/week settings).'};
+}
