@@ -12,7 +12,12 @@ main{max-width:900px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-rig
 input,select{width:100%;min-height:44px;padding:11px;margin:6px 0;border-radius:8px;border:1px solid #55452c;background:#16130f;color:#fff;font-size:16px}
 button{background:#F0542B;color:#fff;border:0;min-height:44px;padding:11px 18px;border-radius:8px;font-size:15px;cursor:pointer;font-weight:600;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button.gold{background:#FFC531;color:#16130f}button.ghost{background:#3a2f1f}
-.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}.row>*{flex:1;min-width:0}
+.settingsrow{display:grid;grid-template-columns:repeat(3,minmax(90px,140px)) auto;gap:10px;align-items:end;margin:10px 0 4px}
+.settingsrow label{display:block;font-size:12px;color:#cbbfa8}
+.settingsrow input{height:44px;min-height:44px;width:100%;margin:4px 0 0;padding:10px}
+.settingsrow button{height:44px;min-height:44px;white-space:nowrap;padding:11px 18px}
+@media (max-width:640px){.settingsrow{grid-template-columns:repeat(3,1fr)}.settingsrow button{grid-column:1/-1;width:100%}}
 .stat{display:inline-block;vertical-align:top;background:#16130f;border:1px solid #55452c;border-radius:10px;padding:10px 14px;margin:4px;min-width:104px}
 .stat b{color:#FFC531;font-size:20px;display:block}
 .qitem{border-top:1px solid #3a2f1f;padding:12px 0}.lane{color:#FFC531;font-size:12px;text-transform:uppercase}
@@ -229,7 +234,7 @@ function logout(){
     setTimeout(function(){ location.reload(); }, 1500);
   });
 }
-function loadAll(){ loadStats(); loadStatus(); loadQueue(); }
+function loadAll(){ loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); } // queue first: reserve must not wait behind stats/status
 function sessionsTable(sessions){
   if(!sessions||!sessions.length) return '<p><small>No sessions in this period yet.</small></p>';
   return '<div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Hours</th><th>Pay</th></tr>'+
@@ -322,7 +327,7 @@ function renderReserveBar(){
   var el=document.getElementById('reserveBar'); if(!el) return;
   if(role==='owner'){ el.innerHTML='<p><small>Owner view: all unlinked products. Reserved items show who holds them; you can release or reassign. Unreserved pool: '+(queueMeta.availableCount||0)+'.</small></p>'; return; }
   var mine=queueMeta.myReserved||0;
-  el.innerHTML='<p>'+stat(mine+' / 10','my reserved batch')+stat(queueMeta.availableCount||0,'available to reserve')+'</p>'+(mine<10?'<p><button class="gold" onclick="reserveBatch()">📦 Reserve '+(mine?'more products (top up to 10)':'10 products')+'</button></p>':'<p><small>Batch full (10). Finish or release products, then reserve more.</small></p>');
+  el.innerHTML='<p>'+stat(mine+' / 10','my reserved batch')+stat(queueMeta.availableCount||0,'available to reserve')+'</p>'+(mine<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">📦 Reserve '+(mine?'more products (top up to 10)':'10 products')+'</button></p>':'<p><small>Batch full (10). Finish or release products, then reserve more.</small></p>');
 }
 var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
 function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -367,10 +372,17 @@ function typedLinks(){
   return keep;
 }
 function reserveBatch(){
+  var btn=document.getElementById('reserveBtn');
+  if(btn){ if(btn.disabled) return; btn.disabled=true; btn.textContent='⏳ Reserving your 10 products…'; }
   api('reserveBatch').then(function(r){
     if(!r.ok){ msg(/unknown action/i.test(r.error||'')?'Reservation system is being activated — please wait a few minutes and try Reserve again.':r.error); loadQueue(true); return; }
-    msg(r.message,true); loadQueue(true);
-  }).catch(function(e){ msg('Connection error: '+e); });
+    msg(r.message,true);
+    if(r.queue){ // backend returns the reserved queue: render now, no reload round-trip
+      queueData=r.queue; queueMeta.myReserved=r.myReserved;
+      if(r.availableCount!==undefined) queueMeta.availableCount=r.availableCount;
+      renderReserveBar(); renderQueue();
+    } else loadQueue(true);
+  }).catch(function(e){ msg('Connection error: '+e); loadQueue(true); });
 }
 function reassignReservation(row){
   var sel=document.getElementById('reassign-'+row); if(!sel||!sel.value) return;
@@ -438,11 +450,10 @@ function loadOwner(){
         (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · period '+s.payroll.periodStart+' → '+s.payroll.periodEnd+' (cutoff Sat 12:01 AM, payday '+s.payroll.nextPayday+')'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
         '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
         paymentHistoryHtml(s.payroll):'')+
-        '<div class="row"><input id="rate-'+s.email+'" type="number" step="0.01" value="'+s.rate+'" title="Rate $/hr">'+
-        '<input id="hd-'+s.email+'" type="number" step="0.5" value="'+s.hrsDay+'" title="Hours/day">'+
-        '<input id="hw-'+s.email+'" type="number" step="0.5" value="'+s.hrsWeek+'" title="Hours/week">'+
-        '<button class="gold" style="flex:0" onclick="saveSettings(\''+s.email+'\')">Save rate/hours</button></div>'+
-        '<p><small>Rate $/hr · hours/day · hours/week</small></p>'+
+        '<div class="settingsrow"><label>Rate $/hr<input id="rate-'+s.email+'" type="number" step="0.01" value="'+s.rate+'"></label>'+
+        '<label>Hours/day<input id="hd-'+s.email+'" type="number" step="0.5" value="'+s.hrsDay+'"></label>'+
+        '<label>Hours/week<input id="hw-'+s.email+'" type="number" step="0.5" value="'+s.hrsWeek+'"></label>'+
+        '<button class="gold" onclick="saveSettings(\''+s.email+'\')">Save rate/hours</button></div>'+
         (s.presence?'<p><b>Status:</b> '+s.presence.status+(s.presence.sessionStart?' · session since '+s.presence.sessionStart+' ('+s.presence.elapsedHours+'h elapsed)':'')+(s.presence.lastSeen?' · last seen '+s.presence.lastSeen:'')+'</p>':'')+
         '<p><button class="ghost" onclick="forceLogout(\''+s.email+'\')">Log out staff</button> '+
         '<button class="ghost" onclick="ownerReset(\''+s.email+'\')">Reset password</button></p>';
