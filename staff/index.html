@@ -83,7 +83,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 <section class="card"><h2>SOP — Standard Operating Procedure (Read Before Working)</h2><ul>
 <li><b>Your role: encoder.</b> Encode/insert Shopee links accurately and monitor status — nothing beyond that.</li>
 <li><b>Exact match only</b> — same product, not a similar one. If unsure, flag it and move on; never guess.</li>
-<li><b>No overlap — claim first:</b> click <b>Start / Claim</b> on a product before inserting. A claimed product is locked to you for <b>2 hours</b> (or until you save, release/skip, or log out); other staff see <b>“Taken by …”</b> and cannot insert or remap it. If a product is taken, pick another one — never work on the same product as another staff. Max 5 claimed products at a time.</li>
+<li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay priority). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
 <li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
 <li>No posting, commenting, messaging, or group joining on any Page/account.</li>
@@ -106,7 +106,8 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 
 <div id="panel-queue" class="tabpanel hidden">
 <section class="card"><h2>Insert Shopee Links</h2>
-<p><small>Priority: Talyer (Tools) and Regalo (Gifts) first. <b>Click Start / Claim first</b> — the product locks to you for 2 hours so no other staff overlaps. Products marked <b>Taken by …</b> are locked; pick another one. Paste the exact product's Shopee link, then Save (saving releases your claim).</small></p>
+<p><small>Click <b>Reserve 10 products</b> to get your own batch (Talyer → Regalo → Gadget → Bahay priority). Your queue shows only your reserved products — no other staff can reserve or insert them. Reservations expire after <b>24 hours</b>. Paste the exact product's Shopee link, then Save.</small></p>
+<div id="reserveBar"></div>
 <select id="laneFilter" onchange="renderQueue()"><option value="">All Pages</option></select>
 <input id="search" placeholder="Search product..." oninput="renderQueue()">
 <div id="queue"></div></section>
@@ -306,7 +307,7 @@ function loadTopProducts(){
 function loadQueue(preserve){
   var keep=preserve?typedLinks():{};
   api('getQueue').then(function(r){ if(!r.ok) return msg(r.error);
-    queueData=r.queue;
+    queueData=r.queue; queueMeta=r; renderReserveBar();
     var lanes={}; queueData.forEach(function(q){ lanes[q.page]=1; });
     var sel=document.getElementById('laneFilter');
     sel.innerHTML='<option value="">All Pages</option>'+Object.keys(lanes).map(function(l){
@@ -315,6 +316,13 @@ function loadQueue(preserve){
     Object.keys(keep).forEach(function(row){ var el=document.getElementById('link-'+row);
       if(el) el.value=keep[row]; });
   }).catch(function(){});
+}
+var queueMeta={};
+function renderReserveBar(){
+  var el=document.getElementById('reserveBar'); if(!el) return;
+  if(role==='owner'){ el.innerHTML='<p><small>Owner view: all unlinked products. Reserved items show who holds them; you can release or reassign. Unreserved pool: '+(queueMeta.availableCount||0)+'.</small></p>'; return; }
+  var mine=queueMeta.myReserved||0;
+  el.innerHTML='<p>'+stat(mine+' / 10','my reserved batch')+stat(queueMeta.availableCount||0,'available to reserve')+'</p>'+(mine<10?'<p><button class="gold" onclick="reserveBatch()">📦 Reserve '+(mine?'more products (top up to 10)':'10 products')+'</button></p>':'<p><small>Batch full (10). Finish or release products, then reserve more.</small></p>');
 }
 var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
 function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -358,14 +366,21 @@ function typedLinks(){
     if(el && el.value) keep[x.row]=el.value; });
   return keep;
 }
-function claimProduct(row){
-  api('claimProduct',{row:row}).then(function(r){
-    if(!r.ok){ msg(/unknown action/i.test(r.error||'')?'Claim system is being activated — please wait a few minutes and try Start / Claim again. Do not insert without claiming.':r.error); loadQueue(true); return; }
+function reserveBatch(){
+  api('reserveBatch').then(function(r){
+    if(!r.ok){ msg(/unknown action/i.test(r.error||'')?'Reservation system is being activated — please wait a few minutes and try Reserve again.':r.error); loadQueue(true); return; }
     msg(r.message,true); loadQueue(true);
   }).catch(function(e){ msg('Connection error: '+e); });
 }
+function reassignReservation(row){
+  var sel=document.getElementById('reassign-'+row); if(!sel||!sel.value) return;
+  if(!confirm('Reassign this product to '+sel.value+'?')) return;
+  api('reassignReservation',{row:row,staffEmail:sel.value}).then(function(r){
+    msg(r.ok?r.message:r.error,r.ok); loadQueue(true); if(role==='owner') loadOwner();
+  }).catch(function(e){ msg('Connection error: '+e); });
+}
 function releaseClaim(row){
-  if(!confirm('Release this product? Another staff can then claim and insert it.')) return;
+  if(!confirm('Release this product? It goes back to the pool for another staff to reserve.')) return;
   api('releaseClaim',{row:row,reason:'released in queue'}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); loadQueue(true); if(role==='owner') loadOwner();
   }).catch(function(e){ msg('Connection error: '+e); });
@@ -380,15 +395,17 @@ function renderQueue(){
     var c=x.claim||null, mine=!!(c&&c.mine), taken=!!(c&&!c.mine);
     var canWork=mine || (!c && role==='owner');
     var claimHtml = taken
-      ? '<p class="taken">🔒 Taken by '+esc(c.holder)+' until '+esc(c.expiresAt)+' — pick another product.</p>'
+      ? '<p class="taken">🔒 Reserved by '+esc(c.holder)+' until '+esc(c.expiresAt)+'.</p>'
       : mine
-        ? '<p class="mine">✅ Claimed by you until '+esc(c.expiresAt)+' — no other staff can insert this.</p>'
-        : '<p><small>Not claimed yet.</small></p>';
+        ? '<p class="mine">✅ Reserved by you until '+esc(c.expiresAt)+' — yours only.</p>'
+        : '<p><small>Unreserved (in the pool).</small></p>';
+    var reassignHtml = role==='owner' && queueMeta.staffEmails && queueMeta.staffEmails.length
+      ? ' <select id="reassign-'+x.row+'" style="width:auto;display:inline-block">'+queueMeta.staffEmails.map(function(e){return '<option>'+esc(e)+'</option>';}).join('')+'</select> <button class="ghost" onclick="reassignReservation('+x.row+')">Reassign</button>' : '';
     var claimBtns = taken
-      ? (role==='owner' ? '<button class="ghost" onclick="releaseClaim('+x.row+')">Release claim (owner)</button>' : '')
+      ? (role==='owner' ? '<button class="ghost" onclick="releaseClaim('+x.row+')">Release reservation</button>'+reassignHtml : '')
       : mine
-        ? '<button class="ghost" onclick="claimProduct('+x.row+')">Renew claim (+2h)</button> <button class="ghost" onclick="releaseClaim('+x.row+')">Release / Skip</button>'
-        : '<button class="gold" onclick="claimProduct('+x.row+')">▶ Start / Claim</button>';
+        ? '<button class="ghost" onclick="releaseClaim('+x.row+')">Release / Skip</button>'+reassignHtml
+        : (role==='owner' ? reassignHtml : '');
     return '<div class="qitem"><div class="lane">'+esc(x.page||'Unassigned')+'</div><b>'+esc(x.name)+'</b> '+
       (x.video?'· <a href="'+esc(x.video)+'" target="_blank" rel="noopener">Watch video</a>':'')+
       (fid?' · <a href="#" onclick="togglePreview('+x.row+',\''+fid+'\');return false">▶ Preview here</a><div class="vidwrap hidden" id="vid-'+x.row+'"></div>':'')+
@@ -396,9 +413,9 @@ function renderQueue(){
       '<div class="remaprow"><label><small>Category / Page:</small></label><select id="lane-'+x.row+'"'+(canWork?'':' disabled')+'>'+
         LANES.map(function(l){ return '<option'+(l===x.page?' selected':'')+'>'+l+'</option>'; }).join('')+
       '</select><button class="ghost" style="flex:0" onclick="remapLane('+x.row+')"'+(canWork?'':' disabled')+'>Remap</button></div>'+
-      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(taken?'Locked — taken by another staff':mine||canWork?'Paste Shopee link (s.shopee.ph/...)':'Claim this product first')+'"'+(canWork?'':' disabled')+'>'+
+      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(taken?'Locked — reserved by another staff':mine||canWork?'Paste Shopee link (s.shopee.ph/...)':'Reserve your batch first')+'"'+(canWork?'':' disabled')+'>'+
       '<button style="flex:0" onclick="saveLink('+x.row+')"'+(canWork?'':' disabled')+'>Save</button></div></div>';
-  }).join('') : '<p>No products waiting for links here. 🎉</p>';
+  }).join('') : (role==='owner'?'<p>No products waiting for links here. 🎉</p>':'<p>No reserved products yet — click <b>Reserve 10 products</b> above to get your batch.</p>');
 }
 function saveLink(row){
   var link=document.getElementById('link-'+row).value.trim();
@@ -410,9 +427,9 @@ function saveLink(row){
 }
 function loadOwner(){
   api('ownerView').then(function(r){ if(!r.ok) return;
-    var claimsHtml='<h3>Active product claims (anti-overlap)</h3>'+((r.activeClaims&&r.activeClaims.length)
+    var claimsHtml='<h3>Active reservations — who reserved what (anti-overlap, 24h expiry)</h3>'+((r.activeClaims&&r.activeClaims.length)
       ? r.activeClaims.map(function(c){ return '<p>🔒 <b>'+esc(c.product)+'</b> — held by '+esc(c.holder)+' ('+esc(c.holderEmail)+') until '+esc(c.expiresAt)+' <button class="ghost" onclick="releaseClaim('+c.row+')">Release</button></p>'; }).join('')
-      : '<p><small>No products claimed right now.</small></p>')+'<hr>';
+      : '<p><small>No products reserved right now.</small></p>')+'<hr>';
     document.getElementById('owner').innerHTML = claimsHtml + r.staff.map(function(s){
       var t=s.stats;
       return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'links today')+stat(t.linksWeek,'links week')+
