@@ -53,7 +53,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 <input id="email" type="email" placeholder="Email" autocomplete="username">
 <div class="pwwrap"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('password',this)">👁</button></div>
 <button onclick="login()">Log in</button>
-<p><small>Your login time starts your shift. Log out when your shift ends.</small></p>
+<p><small>Your login time starts your shift. Log stops automatically at your daily hours limit; next shift after 12:01 AM next day (PH time).</small></p>
 <p><a href="#" onclick="toggleForgot();return false">Forgot password?</a></p></section>
 
 <section id="forgotCard" class="card hidden"><h2>Reset your password</h2>
@@ -99,6 +99,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 <li><b>No idle logout:</b> you stay logged in until you log out yourself (or Edward logs you out). Always log out at shift end so your hours/pay stop correctly.</li>
 <li><b>Payroll:</b> cutoff every <b>Saturday 12:01 AM</b>; payday is Saturday. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
+<li><b>Daily limit:</b> your log stops automatically at your set hours/day (currently 2h/day, 10h/week unless Edward changes it). At the limit you are logged out and cannot insert/reserve until after <b>12:01 AM next day</b> (Philippine time). Edward can edit/deduct log time with a reason; pay follows the capped, adjusted log.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
 </ul></section>
 </div>
@@ -208,6 +209,8 @@ function startPresence(){
     if (!token) return;
     var idle=Math.floor((Date.now()-lastActivity)/1000);
     api('heartbeat',{idleSeconds:idle}).then(function(r){
+      if (r.capReached){ msg(r.error,false); clearSession();
+        setTimeout(function(){ location.reload(); }, 4000); return; }
       // Only explicit auth errors end the session; transient errors do not.
       if (isAuthError(r)){
         msg(r.error, false); clearSession();
@@ -235,19 +238,26 @@ function logout(){
   });
 }
 function loadAll(){ loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); } // queue first: reserve must not wait behind stats/status
-function sessionsTable(sessions){
+function sessionsTable(sessions, editable){
   if(!sessions||!sessions.length) return '<p><small>No sessions in this period yet.</small></p>';
-  return '<div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Hours</th><th>Pay</th></tr>'+
-    sessions.map(function(x){ return '<tr><td>'+fmtDT(x.login)+'</td><td>'+fmtDT(x.logout)+'</td><td>'+x.hours+'h</td><td>$'+x.pay+'</td></tr>'; }).join('')+'</table></div>';
+  return '<div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Logged</th><th>Paid (capped)</th><th>Pay</th>'+(editable?'<th>Edit</th>':'')+'</tr>'+
+    sessions.map(function(x){ return '<tr><td>'+fmtDT(x.login)+'</td><td>'+fmtDT(x.logout)+'</td><td>'+x.hours+'h</td><td>'+(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+x.pay+'</td>'+
+      (editable&&x.sheetRow&&!x.open?'<td><button class="ghost" onclick="editSession('+x.sheetRow+','+x.hours+')">Edit</button></td>':editable?'<td></td>':'')+'</tr>'; }).join('')+'</table></div>';
+}
+function adjustmentsHtml(stats){
+  if(!stats.adjustments||!stats.adjustments.length) return '';
+  return '<p><small><b>Log adjustments by Edward:</b><br>'+stats.adjustments.map(function(a){
+    return (a.minutes<0?'−':'+')+Math.abs(a.minutes)+' min · '+a.date+' · '+esc(a.reason)+' ('+a.datetime+')';
+  }).join('<br>')+'</small></p>';
 }
 function insertionsTable(ins){
   if(!ins||!ins.length) return '<p><small>No links inserted in this period yet.</small></p>';
   return '<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Link</th></tr>'+
     ins.map(function(x){ return '<tr><td>'+fmtDT(x.datetime)+'</td><td>'+esc(x.product)+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td></tr>'; }).join('')+'</table></div>';
 }
-function currentLogsHtml(stats){
+function currentLogsHtml(stats, editable){
   return '<p><small><b>Current period logs</b> (since last payment'+(stats.currentPeriodSince&&stats.currentPeriodSince!=='start'?' · '+stats.currentPeriodSince:'')+') — paid logs are archived under payment history below.</small></p>'+
-    sessionsTable(stats.sessions)+insertionsTable(stats.insertions);
+    sessionsTable(stats.sessions, editable)+adjustmentsHtml(stats)+insertionsTable(stats.insertions);
 }
 function paymentHistoryHtml(payroll){
   if(!payroll||!payroll.history||!payroll.history.length) return '<p><small>No payment history yet.</small></p>';
@@ -275,7 +285,8 @@ function loadStats(){
     var s=r.stats;
     document.getElementById('mystats').innerHTML =
       stat(s.linksToday,'links today')+stat(s.linksWeek,'links this week')+
-      stat(s.hoursToday+'h / '+r.hrsDay+'h','hours today')+
+      stat(s.hoursToday+'h / '+r.hrsDay+'h','hours today (cap)')+
+      (r.cap?stat(Math.floor(r.cap.remainingTodayMinutes/60)+'h '+(Math.round(r.cap.remainingTodayMinutes%60))+'m','left today before log stops'):'')+
       stat(s.hoursWeek+'h / '+r.hrsWeek+'h','hours this week')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
       (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
@@ -445,8 +456,15 @@ function loadOwner(){
     document.getElementById('owner').innerHTML = claimsHtml + r.staff.map(function(s){
       var t=s.stats;
       return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'links today')+stat(t.linksWeek,'links week')+
-        stat(t.hoursWeek+'h / '+s.hrsWeek+'h','hours week')+stat('$'+t.payWeek,'pay week')+
-        currentLogsHtml(t)+
+        stat(t.hoursWeek+'h / '+s.hrsWeek+'h','hours week (cap)')+stat('$'+t.payWeek,'pay week')+
+        (s.cap?stat(Math.floor(s.cap.todayMinutes/60)+'h '+Math.round(s.cap.todayMinutes%60)+'m / '+s.hrsDay+'h','logged today'):'')+
+        currentLogsHtml(t, true)+
+        '<div class="settingsrow" style="grid-template-columns:repeat(3,minmax(90px,140px)) auto auto"><label>Date<input id="adjdate-'+s.email+'" type="date" value="'+(s.cap?s.cap.date:'')+'"></label>'+
+        '<label>Deduct/add hours<input id="adjh-'+s.email+'" type="number" min="0" step="1" value="0"></label>'+
+        '<label>Minutes<input id="adjm-'+s.email+'" type="number" min="0" max="59" step="1" value="30"></label>'+
+        '<button class="gold" onclick="adjustLog(\''+s.email+'\',\'deduct\')">Deduct</button>'+
+        '<button class="ghost" onclick="adjustLog(\''+s.email+'\',\'add\')">Add</button></div>'+
+        '<input id="adjreason-'+s.email+'" placeholder="Reason for log edit (required)">'+
         (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · period '+s.payroll.periodStart+' → '+s.payroll.periodEnd+' (cutoff Sat 12:01 AM, payday '+s.payroll.nextPayday+')'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
         '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
         paymentHistoryHtml(s.payroll):'')+
@@ -488,6 +506,28 @@ function markPaid(email, amount, hours){
   api('markPaid', {staffEmail:email}).then(function(r){
     msg(r.ok?r.message:r.error, r.ok); loadOwner();
   });
+}
+function adjustLog(email, mode){
+  var reason=document.getElementById('adjreason-'+email).value.trim();
+  if(!reason) return msg('Reason is required for log edits.');
+  var h=Number(document.getElementById('adjh-'+email).value)||0,
+      m=Number(document.getElementById('adjm-'+email).value)||0,
+      date=document.getElementById('adjdate-'+email).value;
+  if(!confirm((mode==='deduct'?'Deduct ':'Add ')+h+'h '+m+'m '+(mode==='deduct'?'from ':'to ')+email+' log for '+date+'? Reason: '+reason)) return;
+  api('ownerAdjustLog',{staffEmail:email,date:date,hours:h,mins:m,mode:mode,reason:reason}).then(function(r){
+    msg(r.ok?r.message:r.error,r.ok); if(r.ok) loadOwner();
+  }).catch(function(e){ msg('Connection error: '+e); });
+}
+function editSession(sheetRow, oldHours){
+  var v=prompt('Edit session duration (currently '+oldHours+'h). Enter as H:MM, e.g. 1:30', oldHours+':00');
+  if(v===null) return;
+  var m=String(v).trim().match(/^(\d+)(?::([0-5]?\d))?$/);
+  if(!m) return msg('Enter duration as H:MM, e.g. 1:30');
+  var reason=prompt('Reason for editing this log (required):');
+  if(!reason||!reason.trim()) return msg('Reason is required for log edits.');
+  api('ownerEditSession',{sessionRow:sheetRow,hours:Number(m[1]),mins:Number(m[2]||0),reason:reason.trim()}).then(function(r){
+    msg(r.ok?r.message:r.error,r.ok); if(r.ok) loadOwner();
+  }).catch(function(e){ msg('Connection error: '+e); });
 }
 function saveSettings(email){
   api('updateSettings', {staffEmail:email,
