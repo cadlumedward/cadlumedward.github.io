@@ -1072,7 +1072,7 @@ function periodStats(email){
   // incorrect work deducts (counts 0), pending/resubmitted counts 0 until
   // verified Ready. Unique product row+link, so resubmits never double.
   var trackerByRow2={}; trackerRows().forEach(function(r){trackerByRow2[r.row]=r;});
-  var corrByRow={}; allCorrections().forEach(function(c){corrByRow[c.row]=c;});
+  var allCorr=allCorrections(); var corrByRow={}; allCorr.forEach(function(c){corrByRow[c.row]=c;});
   var countedVerified={}, returnedRows={}, resubmittedRows={};
   Object.keys(corrByRow).forEach(function(rw){ var cc=corrByRow[rw];
     if(cc.assignee!==email) return;
@@ -1085,6 +1085,21 @@ function periodStats(email){
   // pending / returned. Net output = verified only.
   st.submittedEvents=0; st.submittedUnique=0; st.pendingVerification=0;
   st.verifiedTotal=0; st.netOutput=0; st.skips=0;
+  // OWNER DASHBOARD TODAY (Edward Dec 16 redesign): done today,
+  // incorrect returned today, fixed (verified_ready) today — exact,
+  // not truncated to last-20 lists.
+  st.today=today; st.submittedToday=0; st.doneTodayList=[];
+  st.incorrectToday=0; st.fixedToday=0; st.resubmittedToday=0;
+  st.incorrectTodayList=[]; st.fixedTodayList=[];
+  function _dstr(v){ if(!v) return ''; var dd=(v instanceof Date)?v:new Date(v);
+    return isNaN(dd.getTime())?'':manilaDateStr(dd); }
+  allCorr.forEach(function(c){ if(c.assignee!==email) return;
+    if(_dstr(c.returnedAt)===today){ st.incorrectToday++;
+      st.incorrectTodayList.push(publicCorrection(c)); }
+    if(_dstr(c.resubmittedAt)===today) st.resubmittedToday++;
+    if(c.status==='verified_ready'&&_dstr(c.resolvedAt)===today){
+      st.fixedToday++; st.fixedTodayList.push(publicCorrection(c)); } });
+  st.incorrectTodayList.reverse(); st.fixedTodayList.reverse();
   allSkips().forEach(function(k){ if(k.staff===email&&
     k.status!=='requeued') st.skips++; });
   var latestByRow={};
@@ -1110,6 +1125,22 @@ function periodStats(email){
                           corrSt==='resubmitted_pending_verification'?'resubmitted_pending':
                           (tRow&&String(tRow.link)===String(ins[i][4]))?'pending_verification':'superseded'});
   }
+  // Done today = all link insertions today (Manila), even if a payment
+  // archived earlier-today logs — today must never undercount.
+  for (var q=1;q<ins.length;q++) if (String(ins[q][0]).toLowerCase()===email &&
+      /^https?:\/\//.test(String(ins[q][4]||''))) {
+    var qt=(ins[q][1] instanceof Date)?ins[q][1].getTime():new Date(ins[q][1]).getTime();
+    if (manilaDateStr(new Date(qt))!==today) continue;
+    var qRow=trackerByRow2[Number(ins[q][3])];
+    var qVer=!!(qRow&&String(qRow.link)===String(ins[q][4])&&/ready|posted/i.test(String(qRow.status)));
+    var qCorr=corrByRow[Number(ins[q][3])]?corrByRow[Number(ins[q][3])].status:'';
+    st.doneTodayList.push({datetime:fmtDT(ins[q][1]),product:String(ins[q][2]||''),
+      row:Number(ins[q][3])||'',link:String(ins[q][4]||''),
+      outputStatus:qVer?'verified_ready':
+        (qCorr==='returned'||qCorr==='returned_disputed')?'returned_deducted':
+        qCorr==='resubmitted_pending_verification'?'resubmitted_pending':
+        (qRow&&String(qRow.link)===String(ins[q][4]))?'pending_verification':'superseded'}); }
+  st.doneTodayList.reverse(); st.submittedToday=st.doneTodayList.length;
   st.linksVerifiedToday=st.linksToday; st.linksVerifiedWeek=st.linksWeek;
   Object.keys(latestByRow).forEach(function(rw){ st.submittedUnique++;
     if(latestByRow[rw].verified) st.verifiedTotal++;
@@ -1157,7 +1188,7 @@ function myStats(req){ var s=auth(req);
 function ownerView(req){
   var s = auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
   var staff = staffRows().filter(function(x){return x.role==='staff';}).map(function(x){
-    return {email:x.email, rate:x.rate, hrsDay:x.hrsDay, hrsWeek:x.hrsWeek, cap:capInfo(x), stats:periodStats(x.email), payroll:payrollFor(x), presence:presenceFor(x)}; });
+    return {email:x.email, name:holderName(x.email), rate:x.rate, hrsDay:x.hrsDay, hrsWeek:x.hrsWeek, cap:capInfo(x), stats:periodStats(x.email), payroll:payrollFor(x), presence:presenceFor(x)}; });
   return {ok:true, staff:staff, activeClaims:activeClaims().map(function(c){return publicClaim(c,s.email);}),
     corrections:allCorrections().filter(function(c){return c.status==='returned'||c.status==='returned_disputed'||
       c.status==='resubmitted_pending_verification';}).map(publicCorrection),
