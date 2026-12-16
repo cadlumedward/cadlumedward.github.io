@@ -77,7 +77,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 
 <div id="panel-owner" class="tabpanel hidden">
 <section id="ownerCard" class="card"><h2>Owner Dashboard — Staff Activity &amp; Salary</h2>
-<div id="owner"></div><button class="ghost" onclick="loadOwner()">Refresh</button>
+<div id="owner"></div><p><small id="ownerAsOf"></small></p><button class="ghost" onclick="loadOwner()">Refresh</button>
 <p><button class="ghost" onclick="setupBackups()">Enable daily backups (~2 AM)</button>
 <button class="ghost" onclick="runBackup()">Run backup now</button></p></section>
 </div>
@@ -94,6 +94,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
 <li><b>↩ Returned work:</b> if your link is incorrect, it comes back to <b>you</b> (same staff) at the top of your queue with a red <b>RETURNED FOR CORRECTION</b> label showing <b>why</b> + <b>advice what correct product/link to find</b> (exact title/material/feature). Your previous link <b>stays visible</b> — if you believe you are correct, use <b>Contest / dispute</b> with a note and we re-check (we can be wrong). Incorrect/returned work <b>does not count</b> in your output — only verified Ready links count. Fix it first — paste the corrected exact-product link and Save; it goes back to pending verification. It stays yours only, does not expire, and cannot be released/skipped or given to another staff. The same rejected link cannot be resubmitted.</li>
+<li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>TOTAL net output</b> (verified Ready links only; this is your real output), <b>submitted products</b> (unique products; resubmitting does not inflate it), <b>pending verification</b> (waiting for our check; counts 0 until verified), <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: only exact-match links that pass verification raise your total.</li>
 <li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. <b>⛔ 'No commission on Shopee' is PERMANENT:</b> the product is removed forever and will never be given to anyone to reserve again — choose it only when Shopee truly shows no commission. Returned corrections cannot be skipped — fix or dispute them.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
 <li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
@@ -315,8 +316,9 @@ function loadStatus(){
     var h='<div class="tablewrap"><table><tr><th>Page</th><th>Followers</th><th>Views (wk)</th><th>Ready</th><th>Needs Link</th><th>Posted</th><th>Total</th></tr>';
     Object.keys(r.pages).forEach(function(p){ var c=r.pages[p];
       var wk=(r.weekly&&r.weekly[p])||{}; h+='<tr><td>'+p+'</td><td>'+(wk.followers||'-')+'</td><td>'+(wk.views||'-')+'</td><td>'+c.ready+'</td><td>'+c.needsLink+'</td><td>'+c.posted+'</td><td>'+c.total+'</td></tr>'; });
-    if(r.corrections) h+='<p>↩ <b>Corrections:</b> '+r.corrections.returned+' returned (waiting fix) · '+
+    if(r.corrections) h+='<p>↩ <b>Corrections:</b> '+r.corrections.returned+' returned (waiting fix) · '+(r.corrections.disputed||0)+' disputed (owner re-check) · '+
       r.corrections.resubmitted+' resubmitted pending verification · '+r.corrections.verified+' verified Ready</p>';
+    if(r.skips) h+='<p>⏭ <b>Skips:</b> '+r.skips.pendingReview+' pending review · '+r.skips.confirmed+' confirmed · '+r.skips.permanentNoCommission+' permanent no-commission</p>';
     h+='</table></div><p><small>Rental Partner (counts only): owners '+r.rental.owners+
        ' · renters '+r.rental.renters+' · landing visits '+r.rental.visits+'</small></p>';
     document.getElementById('status').innerHTML=h;
@@ -489,7 +491,10 @@ function saveLink(row){
     renderQueue(); loadQueue(true); loadStats(); loadStatus();
   });
 }
+var ownerTimer=null;
 function loadOwner(){
+  if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){if(role==='owner')loadOwner();},60000);
+  var a=document.getElementById('ownerAsOf'); if(a)a.textContent='As of '+new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false})+' PH · auto-refresh 60s';
   api('ownerView').then(function(r){ if(!r.ok) return;
     var claimsHtml='<h3>Active reservations — who reserved what (anti-overlap, 24h expiry)</h3>'+((r.activeClaims&&r.activeClaims.length)
       ? r.activeClaims.map(function(c){ return '<p>🔒 <b>'+esc(c.product)+'</b> — held by '+esc(c.holder)+' ('+esc(c.holderEmail)+') until '+esc(c.expiresAt)+' <button class="ghost" onclick="releaseClaim('+c.row+')">Release</button></p>'; }).join('')
