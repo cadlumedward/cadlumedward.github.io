@@ -123,7 +123,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
 <li><b>↩ Returned work:</b> if your link is incorrect, it comes back to <b>you</b> (same staff) at the top of your queue with a red <b>RETURNED FOR CORRECTION</b> label showing <b>why</b> + <b>advice what correct product/link to find</b> (exact title/material/feature). Your previous link <b>stays visible</b> — if you believe you are correct, use <b>Contest / dispute</b> with a note and we re-check (we can be wrong). Incorrect/returned work <b>does not count</b> in your output — only verified Ready links count. Fix it first — paste the corrected exact-product link and Save. <b>⛔ 5-incorrect rule: if you reach 5 returned corrections waiting for your fix, Reserve is blocked — you must finish/resubmit corrections (below 5) before reserving any new task/product.</b> it goes back to pending verification. It stays yours only, does not expire, and cannot be released/skipped or given to another staff. The same rejected link cannot be resubmitted.</li>
-<li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>TOTAL net output</b> (verified Ready links only; this is your real output), <b>submitted products</b> (unique products; resubmitting does not inflate it), <b>pending verification</b> (waiting for our check; counts 0 until verified), <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: only exact-match links that pass verification raise your total.</li>
+<li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>✅ TOTAL tasks done (all-time)</b> = unique products ever submitted (resubmitting does not inflate it), <b>🏆 Verified Ready TOTAL</b> = verified Ready links only, your real output (formerly “net output”), <b>pending verification</b> (waiting for our check; counts 0 until verified), <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: only exact-match links that pass verification raise your total.</li>
 <li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. <b>⛔ 'No commission on Shopee' is PERMANENT:</b> the product is removed forever and will never be given to anyone to reserve again — choose it only when Shopee truly shows no commission. Returned corrections cannot be skipped — fix or dispute them.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
 <li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
@@ -363,13 +363,13 @@ function loadStats(){
     if(r.cap) applyCap(r.cap,r.cap.capReached,'');
     var s=r.stats;
     document.getElementById('mystats').innerHTML =
-      stat(s.netOutput,'TOTAL net output (verified Ready)')+stat(s.submittedUnique,'submitted products')+stat(s.pendingVerification,'pending verification')+stat(s.correctionsReturned+s.correctionsResubmitted,'↩ returned/resubmitted (deducted)')+stat(s.skips,'skips (not output)')+stat(s.linksToday,'verified today')+
+      stat(s.submittedUnique,'✅ TOTAL tasks done (all-time, unique products)')+stat(s.netOutput,'🏆 Verified Ready TOTAL (all-time)')+stat(s.linksToday,'Verified Ready today')+stat(s.pendingVerification,'⏳ Pending verification')+stat(s.correctionsReturned+' / 5','↩ Incorrect OPEN — fix first'+(s.correctionsReturned>=5?' ⛔ RESERVE BLOCKED':''))+stat(s.correctionsResubmitted,'↩ Fixed/resubmitted (waiting verification)')+stat(s.skips,'skips (not output)')+
       stat(s.hoursToday+'h / '+r.hrsDay+'h','paid timer today (assigned cap)')+
       (r.cap?(r.cap.timerStopped?stat('⏸ stopped','timer at cap — still logged in, actions paused'):stat(Math.floor(r.cap.remainingMinutes/60)+'h '+(Math.round(r.cap.remainingMinutes%60))+'m','timer left before cap')):'')+
       stat(s.hoursWeek+'h / '+r.hrsWeek+'h','hours this week')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
       (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
-      '<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Next payday: '+(r.payroll?r.payroll.nextPayday:'Saturday')+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
+      '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, exact-match links verified Ready/Posted (your real output — formerly called “net output”). Pending = submitted, waiting verification. Incorrect OPEN = returned to you to fix (at 5, Reserve blocks).</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Next payday: '+(r.payroll?r.payroll.nextPayday:'Saturday')+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
       currentLogsHtml(s)+paymentHistoryHtml(r.payroll);
   });
 }
@@ -617,7 +617,7 @@ function refreshPresenceDetails(){
 function loadOwner(){
   if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){if(role==='owner')loadOwner();},60000);
   var a=document.getElementById('ownerAsOf'); if(a)a.textContent='As of '+new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false})+' PH · auto-refresh 60s';
-  api('ownerView').then(function(r){ if(!r.ok) return;
+  Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok) return; var totalsAll={}; if(res[1]&&res[1].ok)(res[1].staff||[]).forEach(function(x){totalsAll[String(x.staff).toLowerCase()]=x;});
     var today=manilaToday();
     // Dedupe corrections (open + history) for today counts fallback.
     var corrById={}; (r.corrections||[]).concat(r.correctionHistory||[]).forEach(function(c){ corrById[c.id]=c; });
@@ -635,13 +635,19 @@ function loadOwner(){
       var doneToday=(t.submittedToday!==undefined?t.submittedToday:doneList.length);
       var incorrectToday=(t.incorrectToday!==undefined?t.incorrectToday:incorrectList.length);
       var fixedToday=(t.fixedToday!==undefined?t.fixedToday:fixedList.length);
+      var tot=totalsAll[String(s.email).toLowerCase()]||null;
+      var totalDone=tot?tot.products:t.submittedUnique;
+      var verifiedTotal=tot?tot.ready:t.netOutput;
+      var pendingTotal=tot?tot.pending:t.pendingVerification;
+      var incorrectOpen=openCorr.filter(function(c){return c.status==='returned';}).length;
+      var fixedTotal=tot?tot.correctionsVerified:allCorr.filter(function(c){return c.assignee===s.email&&c.status==='verified_ready';}).length;
       var presence=s.presence?s.presence.status:'';
       var online=/online/i.test(presence);
       var name=s.name||s.email.split('@')[0].replace(/[._-]+/g,' ');
       var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
       var detail=
       '<div class="staffdetail'+(openStaffDetail===s.email?'':' hidden')+'" data-email="'+esc(s.email)+'">'+
-        '<h4>✅ Done tasks today ('+doneToday+') · verified today '+t.linksToday+'</h4>'+
+        '<h4>✅ TOTAL tasks done all-time: '+totalDone+' · Done today: '+doneToday+' · 🏆 Verified Ready total: '+verifiedTotal+' · Verified today: '+t.linksToday+'</h4>'+
         (doneList.length?'<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Status</th><th>Link</th></tr>'+
           doneList.map(function(x){return '<tr><td>'+esc(String(x.datetime).slice(11,16))+'</td><td>'+esc(x.product)+'</td><td>'+esc((x.outputStatus||'').replace(/_/g,' '))+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td></tr>';}).join('')+'</table></div>'
           :'<p><small>No links inserted today yet.</small></p>')+
@@ -653,7 +659,7 @@ function loadOwner(){
         (fixedList.length?'<p><b>Fixed today:</b></p>'+fixedList.map(corrCardHtml).join(''):'')+
         (openCorr.length?'<h4>Open corrections ('+openCorr.length+')</h4>'+openCorr.filter(function(c){return incorrectList.indexOf(c)<0;}).map(corrCardHtml).join(''):'')+
         '<details class="ops"><summary>Payroll · logs · settings · account</summary>'+
-        stat(t.submittedUnique,'submitted (period)')+stat(t.pendingVerification,'pending verification')+stat(t.skips,'skips')+
+        stat(totalDone,'✅ TOTAL tasks done (all-time)')+stat(verifiedTotal,'🏆 Verified Ready TOTAL')+stat(pendingTotal,'⏳ pending verification')+stat(incorrectOpen+' / 5','↩ incorrect OPEN'+(incorrectOpen>=5?' ⛔ RESERVE BLOCKED':''))+stat(fixedTotal,'↩ fixed total (verified)')+stat(t.skips,'skips')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','paid timer week')+stat('$'+t.payWeek,'pay week')+
         (s.cap?stat(Math.floor(s.cap.timerTodayMinutes/60)+'h '+Math.round(s.cap.timerTodayMinutes%60)+'m / '+s.hrsDay+'h',s.cap.timerStopped?'⏸ timer stopped at cap (still logged in)':'paid timer today'):'')+
         currentLogsHtml(t,true)+
@@ -677,14 +683,16 @@ function loadOwner(){
         '<div class="staffhead"><div><h3>'+esc(name)+'</h3><small>'+esc(s.email)+'</small></div>'+
         '<div id="'+presenceId(s.email)+'" style="text-align:right"><span class="presence-main presence '+(online?'on':'off')+'">'+(online?'● ':'○ ')+esc(presence||'Offline')+'</span><br><small class="presence-detail">'+esc(presenceDetailHtml(s.presence))+'</small></div></div>'+
         '<div class="bigstats">'+
-          big(doneToday,'done today')+big(t.linksToday,'verified today','good')+
-          big(reserved.length+'/10','reserved now')+
-          big(incorrectToday,'incorrect today',incorrectToday?'bad':'')+
-          big(fixedToday,'fixed today','good')+
-          big(t.netOutput,'TOTAL net output','gold')+
-          big(t.pendingVerification,'pending')+
-          big(s.payroll?'$'+s.payroll.amountDue:'-','unpaid')+
+          big(totalDone,'✅ TOTAL tasks done (all-time)','gold')+big(doneToday,'Done today')+
+          big(verifiedTotal,'🏆 Verified Ready TOTAL','good')+big(t.linksToday,'Verified today','good')+
+          big(pendingTotal,'⏳ Pending verification')+
+          big(incorrectOpen+' / 5','↩ Incorrect OPEN'+(incorrectOpen>=5?' ⛔ BLOCKED':''),incorrectOpen?'bad':'')+
+          big(incorrectToday,'Incorrect today',incorrectToday?'bad':'')+
+          big(fixedToday+' / '+fixedTotal,'Fixed today / total','good')+
+          big(reserved.length+'/10','Reserved now')+
+          big(s.payroll?'$'+s.payroll.amountDue:'-','💵 Unpaid')+
         '</div>'+
+        '<p><small>Total = all-time unique products submitted. Verified Ready TOTAL = exact-match verified (real output, formerly “net output”). Incorrect OPEN = returned waiting staff fix; at 5/5 Reserve blocks.</small></p>'+
         '<button class="gold stafftoggle" data-email="'+esc(s.email)+'" aria-expanded="'+(openStaffDetail===s.email)+'" onclick="toggleStaffDetail(\''+s.email+'\')">'+
           (openStaffDetail===s.email?'Hide details ▴':'View done · reserved · incorrect ▾')+'</button>'+
         detail+'</div>';
