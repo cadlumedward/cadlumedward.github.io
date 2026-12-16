@@ -18,7 +18,8 @@ function doPost(e) {
       reserveBatch:reserveBatch, releaseClaim:releaseClaim, reassignReservation:reassignReservation,
       ownerAdjustLog:ownerAdjustLog, ownerEditSession:ownerEditSession,
       rejectLink:rejectLink, verifyCorrection:verifyCorrection, cancelCorrection:cancelCorrection,
-      disputeCorrection:disputeCorrection, resolveDispute:resolveDispute}[req.action];
+      disputeCorrection:disputeCorrection, resolveDispute:resolveDispute,
+      skipProduct:skipProduct, reviewSkip:reviewSkip}[req.action];
     out = fn ? fn(req) : {ok:false, error:'unknown action'};
   } catch (err) { out = {ok:false, error:String(err)}; }
   return ContentService.createTextOutput(JSON.stringify(out))
@@ -229,8 +230,12 @@ function poolRows(){
   var sh=trackerSheet('Sheet1');
   var v=sh.getRange(1,1,Math.max(1,sh.getLastRow()),14).getValues();
   var twinViews=postedViewsByName(), now=new Date(), pool=[];
+  var skippedRows={}; try{ allSkips().forEach(function(k){
+    if(k.status==='skipped_pending_review'||k.status==='confirmed_skip')
+      skippedRows[k.row]=1; }); }catch(e){}
   for(var i=1;i<v.length;i++){
     if(!v[i][0]||v[i][2]) continue; // no name or already has a link
+    if(skippedRows[i+1]) continue; // skipped+flagged: never requeue blindly
     if(String(v[i][3]).toLowerCase().indexOf('posted')>=0) continue;
     var item={row:i+1,name:v[i][0],video:v[i][1],page:v[i][4],
       views:Math.max(Number(v[i][8])||0, twinViews[String(v[i][0]).trim().toLowerCase()]||0),
@@ -679,6 +684,122 @@ function resolveDispute(req){
       message:accept?'Staff upheld — link accepted and Ready.':'Return upheld — staff must correct it. Reason + advice remain labeled.'};
   });
 }
+// ===== Staff Skip with reason (Edward, Dec 16, 2026) =====
+// Staff may Skip a reserved product ONLY with a reason label + note
+// (no commission / not found / wrong category / duplicate / watermark /
+// other). Skip releases the reservation, is logged + synced (Skips tab ->
+// tracker Notes label -> staff/owner platform -> dashboard skips[]),
+// does NOT count as output, and the product is flagged so it is NOT
+// requeued blindly: pool excludes skipped rows until Edward reviews and
+// requeues (or confirms the skip). Corrections cannot be skipped.
+var SKIP_REASONS=['No commission on Shopee','Product not found on Shopee',
+  'Wrong category','Duplicate product','Watermarked video',
+  'Video/product mismatch','Other'];
+var SKIP_HEADERS=['skip_id','tracker_row','product','page','staff_email',
+  'reason_label','note','status','skipped_at','reviewed_at','reviewed_by',
+  'review_note'];
+function skipsSheet(){ return ensureSheet('Skips',SKIP_HEADERS); }
+function skipRecord(v,i){
+  return {sheetRow:i+1,id:String(v[i][0]||''),row:Number(v[i][1]),
+    product:String(v[i][2]||''),page:String(v[i][3]||''),
+    staff:String(v[i][4]||'').toLowerCase(),reasonLabel:String(v[i][5]||''),
+    note:String(v[i][6]||''),status:String(v[i][7]||''),
+    skippedAt:v[i][8],reviewedAt:v[i][9],reviewedBy:String(v[i][10]||''),
+    reviewNote:String(v[i][11]||'')};
+}
+function allSkips(){
+  var sh=skipsSheet(), last=Math.max(1,sh.getLastRow());
+  var v=sh.getRange(1,1,last,SKIP_HEADERS.length).getValues(), out=[];
+  for(var i=1;i<v.length;i++) if(v[i][0]) out.push(skipRecord(v,i));
+  return out;
+}
+function activeSkipForRow(row){
+  var found=null;
+  allSkips().forEach(function(k){ if(k.row===Number(row)&&
+    (k.status==='skipped_pending_review'||k.status==='confirmed_skip')) found=k; });
+  return found;
+}
+function publicSkip(k){
+  if(!k) return null;
+  return {id:k.id,row:k.row,product:k.product,page:k.page,staff:k.staff,
+    reasonLabel:k.reasonLabel,note:k.note,status:k.status,
+    skippedAt:fmtDT(k.skippedAt),reviewedAt:fmtDT(k.reviewedAt),
+    reviewedBy:k.reviewedBy,reviewNote:k.reviewNote};
+}
+function skipSyncLine(k){
+  var head=k.status==='confirmed_skip'?'⏭ SKIPPED — CONFIRMED BY EDWARD'
+    :k.status==='requeued'?'⏭ SKIP REVIEWED — REQUEUED BY EDWARD'
+    :'⏭ SKIPPED — PENDING OWNER REVIEW — DO NOT REQUEUE';
+  return head+' | status: '+k.status+' | reason: '+k.reasonLabel+
+    ' | note: '+k.note+' | staff: '+k.staff+
+    ' | skipped: '+fmtDT(k.skippedAt)+
+    (k.reviewedAt?' | reviewed: '+fmtDT(k.reviewedAt)+' by '+k.reviewedBy+
+      (k.reviewNote?' — '+k.reviewNote:''):'')+' | skip: '+k.id;
+}
+function syncSkipToTracker(k){
+  var sh=trackerSheet('Sheet1');
+  var cells=sh.getRange(k.row,1,1,13).getValues()[0];
+  var kept=String(cells[12]||'').split('\n').filter(function(line){
+    return line.indexOf('⏭ SKIPPED')<0&&line.indexOf('⏭ SKIP REVIEWED')<0;
+  }).join('\n').trim();
+  sh.getRange(k.row,13).setValue((kept?kept+'\n':'')+skipSyncLine(k));
+  invalidatePool();
+}
+function skipProduct(req){
+  var s=auth(req), row=Number(req.row);
+  var label=String(req.reasonLabel||'').trim();
+  var note=String(req.note||'').trim();
+  if(SKIP_REASONS.indexOf(label)<0)
+    return {ok:false,error:'skip reason required — one of: '+SKIP_REASONS.join(' / ')};
+  if(!note) return {ok:false,error:'skip note required — explain briefly (e.g. searched Shopee, no commission shown)'};
+  if(!row||row<2) return {ok:false,error:'invalid row'};
+  return withClaimLock(function(){
+    var cells=trackerSheet('Sheet1').getRange(row,1,1,13).getValues()[0];
+    var name=cells[0]; if(!name) return {ok:false,error:'row not found'};
+    var c=claimForRow(row);
+    if(c&&c.kind==='correction')
+      return {ok:false,error:'Returned correction cannot be skipped — fix it or dispute it with a note.'};
+    if(c&&c.email!==s.email)
+      return {ok:false,error:'Reserved by '+c.holder+' — only they can skip it.'};
+    if(!c&&s.role!=='owner')
+      return {ok:false,error:'This product is not reserved by you — you can only skip your own reserved products.'};
+    if(activeSkipForRow(row)) return {ok:false,error:'already skipped and flagged for owner review'};
+    var k={id:'SKIP-'+Utilities.getUuid().slice(0,8),row:row,product:String(name),
+      page:String(cells[4]||''),staff:s.email,reasonLabel:label,note:note,
+      status:'skipped_pending_review',skippedAt:new Date(),reviewedAt:'',
+      reviewedBy:'',reviewNote:''};
+    skipsSheet().appendRow([k.id,k.row,k.product,k.page,k.staff,k.reasonLabel,
+      k.note,k.status,k.skippedAt,'','','']);
+    k.sheetRow=skipsSheet().getLastRow();
+    if(c) closeClaim(c,'skipped',label+': '+note);
+    syncSkipToTracker(k); // flagged: pool excludes until owner requeues
+    logEvent(s.email,'product_skipped',name+' (row '+row+') '+k.id+
+      ' reason: '+label+' | note: '+note+' | not counted as output');
+    return {ok:true,skip:publicSkip(k),
+      message:'Skipped + flagged for Edward review — '+label+'. Reservation released; not counted as output; will not be requeued blindly.'};
+  });
+}
+function reviewSkip(req){
+  var s=auth(req); if(s.role!=='owner') return {ok:false,error:'owner only'};
+  var row=Number(req.row), requeue=!!req.requeue;
+  var note=String(req.note||'').trim();
+  return withClaimLock(function(){
+    var k=activeSkipForRow(row);
+    if(!k) return {ok:false,error:'no active skip on this row'};
+    k.status=requeue?'requeued':'confirmed_skip';
+    k.reviewedAt=new Date(); k.reviewedBy=s.email; k.reviewNote=note;
+    // columns H-L: status, skipped_at(keep), reviewed_at, reviewed_by, note
+    skipsSheet().getRange(k.sheetRow,8).setValue(k.status);
+    skipsSheet().getRange(k.sheetRow,10,1,3).setValues([[k.reviewedAt,k.reviewedBy,k.reviewNote]]);
+    syncSkipToTracker(k);
+    logEvent(k.staff,requeue?'skip_requeued':'skip_confirmed',
+      k.product+' (row '+row+') '+k.id+' reason was: '+k.reasonLabel+
+      (note?' | review: '+note:''));
+    return {ok:true,skip:publicSkip(k),
+      message:requeue?'Requeued — product back in the pool with skip history labeled.'
+        :'Skip confirmed — product stays flagged out of the queue.'};
+  });
+}
 function getQueue(req){
   var s=auth(req);
   var claims=activeClaims(), byRow={};
@@ -718,6 +839,9 @@ function getQueue(req){
           c.status==='resubmitted_pending_verification';}).map(publicCorrection)
       : myCorrections,
     myCorrections:myCorrections, correctionReasons:CORRECTION_REASONS,
+    skips:allSkips().filter(function(k){return k.status==='skipped_pending_review';})
+      .filter(function(k){return s.role==='owner'||k.staff===s.email;}).map(publicSkip),
+    skipReasons:SKIP_REASONS,
     reservationTtlHours:CLAIM_TTL_MS/3600000, availableCount:availableCount,
     myReserved:mine.length,
     myClaims:mine.map(function(c){return publicClaim(c,s.email);}),
@@ -816,7 +940,10 @@ function getStatus(req){
     else if(c.status==='verified_ready')corrSummary.verified++;
     if(c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification')
       corrSummary.byAssignee[c.assignee]=(corrSummary.byAssignee[c.assignee]||0)+1; });
-  return {ok:true, pages:counts, rental:rental, weekly:weekly, corrections:corrSummary};
+  var sk=allSkips();
+  return {ok:true, pages:counts, rental:rental, weekly:weekly, corrections:corrSummary,
+    skips:{pendingReview:sk.filter(function(k){return k.status==='skipped_pending_review';}).length,
+      confirmed:sk.filter(function(k){return k.status==='confirmed_skip';}).length}};
 }
 function lastPaymentTime(email){
   var pays=paymentsFor(email);
@@ -902,6 +1029,8 @@ function ownerView(req){
     corrections:allCorrections().filter(function(c){return c.status==='returned'||
       c.status==='resubmitted_pending_verification';}).map(publicCorrection),
     correctionHistory:allCorrections().slice(-20).reverse().map(publicCorrection),
+    skips:allSkips().filter(function(k){return k.status==='skipped_pending_review';}).map(publicSkip),
+    skipHistory:allSkips().slice(-20).reverse().map(publicSkip), skipReasons:SKIP_REASONS,
     correctionReasons:CORRECTION_REASONS};
 }
 function updateSettings(req){
