@@ -60,7 +60,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 .stafftoggle{width:100%}
 .staffdetail{margin-top:14px;border-top:1px solid #3a2f1f;padding-top:6px}
 .staffdetail h4{margin:16px 0 6px;color:#FFC531}
-.logedit{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.logedit input{width:auto;height:38px;min-height:38px;margin:0;padding:6px 8px;font-size:14px}.logedit input.dur{width:76px}.logedit input.rsn{width:150px}.logedit button{min-height:38px;padding:7px 12px}details.ops{margin:12px 0;border:1px solid #3a2f1f;border-radius:10px;padding:10px 12px}
+.logedit{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.logedit input{width:auto;height:38px;min-height:38px;margin:0;padding:6px 8px;font-size:14px}.logedit input.dur{width:76px}.logedit input.rsn{width:150px}.logedit input.dt{width:196px}.logedit label{font-size:11px;color:#cbbfa8;display:block}.logedit button{min-height:38px;padding:7px 12px}details.ops{margin:12px 0;border:1px solid #3a2f1f;border-radius:10px;padding:10px 12px}
 details.ops summary{cursor:pointer;font-weight:700;min-height:32px}
 @media (max-width:640px){.bigstats{grid-template-columns:repeat(2,1fr)}.bigstat b{font-size:24px}}
 </style></head><body>
@@ -267,11 +267,25 @@ function logout(){
 }
 function loadAll(){ loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); } // queue first: reserve must not wait behind stats/status
 function fmtDurH(h){ var m=Math.round((Number(h)||0)*60); return Math.floor(m/60)+':'+('0'+(m%60)).slice(-2); }
+function dtLocal(v){ if(!v) return ''; var t=String(v).trim(), m;
+  if(t.indexOf('T')>=0 && /Z$|[+-]\d{2}:?\d{2}$/.test(t)){ var d=new Date(t); if(!isNaN(d)) return d.toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(',','').slice(0,16).replace(' ','T'); }
+  m=t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); if(m) return m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5];
+  m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/); if(m) return m[3]+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2)+'T'+('0'+m[4]).slice(-2)+':'+m[5];
+  return ''; }
+function dtSheet(v){ return String(v||'').replace('T',' ')+':00'; }
+function sessionMins(sheetRow){ var a=document.getElementById('start-'+sheetRow), b=document.getElementById('end-'+sheetRow);
+  if(!a||!b||!a.value||!b.value) return null; var d=(new Date(b.value)-new Date(a.value))/60000; return isNaN(d)?null:d; }
+function syncSessionDur(sheetRow){ var mins=sessionMins(sheetRow), dur=document.getElementById('dur-'+sheetRow), act=document.getElementById('actual-'+sheetRow);
+  if(mins===null) return; if(act) act.textContent=(mins<0?'⚠ end before start':(Math.round(mins/60*100)/100)+'h');
+  if(dur&&mins>=0) dur.value=fmtDurH(mins/60); }
 function sessionsTable(sessions, editable){
   if(!sessions||!sessions.length) return '<p><small>No sessions in this period yet.</small></p>';
-  return '<div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Logged in (actual)</th><th>Paid timer (capped)</th><th>Pay</th>'+(editable?'<th>Edit PAID duration H:MM (= Paid timer) · reason · Save / Delete</th>':'')+'</tr>'+
-    sessions.map(function(x){ return '<tr><td>'+fmtDT(x.login)+'</td><td>'+fmtDT(x.logout)+(x.timerStopped?' <small>(timer stopped at cap)</small>':'')+'</td><td>'+(x.actualHours!==undefined?x.actualHours:x.hours)+'h</td><td>'+(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+x.pay+'</td>'+
-      (editable&&x.sheetRow&&!x.open?'<td><div class="logedit"><input class="dur" id="dur-'+x.sheetRow+'" value="'+fmtDurH(x.paidHours!==undefined?x.paidHours:x.hours)+'" placeholder="1:30" pattern="[0-9]+:[0-5][0-9]" aria-label="Paid duration H:MM" title="Paid duration H:MM — same as Paid timer column"><input class="rsn" id="rsn-'+x.sheetRow+'" placeholder="Reason (required)" aria-label="Reason"><button class="gold" onclick="saveSessionInline('+x.sheetRow+')">Save</button><button class="ghost" onclick="deleteLogRow(\'Sessions\','+x.sheetRow+')">Delete</button></div></td>':editable?'<td><small>open session</small></td>':'')+'</tr>'; }).join('')+'</table></div>';
+  return '<div class="tablewrap"><table><tr><th>Start / Login</th><th>End / Logout</th><th>Logged in (actual)</th><th>Paid timer (capped)</th><th>Pay</th>'+(editable?'<th>Edit start/end + PAID duration H:MM · reason · Save / Delete</th>':'')+'</tr>'+
+    sessions.map(function(x){ var canEdit=editable&&x.sheetRow&&!x.open;
+      var startCell=canEdit?'<div class="logedit"><label>Start<input class="dt" type="datetime-local" id="start-'+x.sheetRow+'" value="'+dtLocal(x.login)+'" aria-label="Start date and time" oninput="syncSessionDur('+x.sheetRow+')"></label></div>':fmtDT(x.login);
+      var endCell=canEdit?'<div class="logedit"><label>End<input class="dt" type="datetime-local" id="end-'+x.sheetRow+'" value="'+dtLocal(x.logout)+'" aria-label="End date and time" oninput="syncSessionDur('+x.sheetRow+')"></label></div>':fmtDT(x.logout)+(x.timerStopped?' <small>(timer stopped at cap)</small>':'');
+      return '<tr><td>'+startCell+'</td><td>'+endCell+'</td><td id="actual-'+x.sheetRow+'">'+(x.actualHours!==undefined?x.actualHours:x.hours)+'h</td><td>'+(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+x.pay+'</td>'+
+      (canEdit?'<td><div class="logedit"><label>Paid H:MM<input class="dur" id="dur-'+x.sheetRow+'" value="'+fmtDurH(x.paidHours!==undefined?x.paidHours:x.hours)+'" placeholder="1:30" pattern="[0-9]+:[0-5][0-9]" aria-label="Paid duration H:MM" title="Paid duration H:MM — auto-syncs to End minus Start; lower it only to deduct idle inside the session"></label><input class="rsn" id="rsn-'+x.sheetRow+'" placeholder="Reason (required)" aria-label="Reason"><button class="gold" onclick="saveSessionInline('+x.sheetRow+')">Save</button><button class="ghost" onclick="deleteLogRow(\'Sessions\','+x.sheetRow+')">Delete</button></div><small>Changing start/end auto-fills Paid = actual; daily cap may lower paid/pay after Save.</small></td>':editable?'<td><small>open session</small></td>':'')+'</tr>'; }).join('')+'</table></div>';
 }
 function adjustmentsHtml(stats){
   if(!stats.adjustments||!stats.adjustments.length) return '';
@@ -732,14 +746,23 @@ function adjustLog(email, mode){
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 function saveSessionInline(sheetRow){
+  var start=document.getElementById('start-'+sheetRow).value;
+  var end=document.getElementById('end-'+sheetRow).value;
   var v=document.getElementById('dur-'+sheetRow).value.trim();
   var reason=document.getElementById('rsn-'+sheetRow).value.trim();
+  if(!start||!end) return msg('Set both Start and End date/time directly in this row.');
+  var mins=sessionMins(sheetRow);
+  if(mins===null) return msg('Start/End date/time is invalid.');
+  if(mins<0) return msg('End must be the same as or after Start. Nothing saved.');
   var m=v.match(/^(\d+):([0-5]\d)$/);
-  if(!m) return msg('Enter duration directly in this row as H:MM, e.g. 1:30');
+  if(!m) return msg('Enter paid duration directly in this row as H:MM, e.g. 1:30');
+  var paidMins=Number(m[1])*60+Number(m[2]);
+  if(paidMins>mins+0.5) return msg('Paid duration cannot be longer than End minus Start ('+fmtDurH(mins/60)+'). Nothing saved.');
   if(!reason) return msg('Reason is required — type it in this row.');
-  if(!confirm('Save session row '+sheetRow+' duration '+v+'? Reason: '+reason)) return;
-  api('ownerEditSession',{sessionRow:sheetRow,hours:Number(m[1]),mins:Number(m[2]),reason:reason}).then(function(r){
-    msg(r.ok?(r.message||'Session log saved.'):r.error,r.ok); if(r.ok) loadOwner();
+  if(!confirm('Save session row '+sheetRow+'?\nStart: '+start.replace('T',' ')+'\nEnd: '+end.replace('T',' ')+'\nActual: '+fmtDurH(mins/60)+' · Paid duration: '+v+' (daily cap may lower paid/pay)\nReason: '+reason)) return;
+  api('updateLog',{tab:'Sessions',sheetRow:sheetRow,fields:{login:dtSheet(start),logout:dtSheet(end)},duration:v,reason:reason}).then(function(r){
+    if(!r.ok&&/unknown action/i.test(r.error||'')) return msg('Start/end backend not deployed yet. Nothing saved.');
+    msg(r.ok?'Session start/end saved — actual/paid/pay recalculated.':r.error,r.ok); if(r.ok){ loadOwner(); if(window.renderOwnerLogs) renderOwnerLogs(); }
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 function deleteLogRow(tab, sheetRow){
@@ -785,6 +808,17 @@ function saveSettings(email){
     return m ? (+m[1]) * 60 + (+m[2]) : null; }
   function fmtDur(min) { min = Math.round(min);
     return Math.floor(min / 60) + ':' + ('0' + (min % 60)).slice(-2); }
+  function dtLocal(v) { if (!v) return ''; var t = String(v).trim(), m;
+    if (t.indexOf('T') >= 0 && /Z$|[+-]\d{2}:?\d{2}$/.test(t)) { var d = new Date(t);
+      if (!isNaN(d)) return d.toLocaleString('en-CA', {timeZone:'Asia/Manila', hour12:false}).replace(',','').slice(0,16).replace(' ','T'); }
+    m = t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    if (m) return m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5];
+    m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);
+    if (m) return m[3]+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2)+'T'+('0'+m[4]).slice(-2)+':'+m[5];
+    return ''; }
+  function dtSheet(v) { return String(v || '').replace('T', ' ') + ':00'; }
+  function spanMins(v) { if (!v.login || !v.logout) return null;
+    var d = (new Date(v.logout) - new Date(v.login)) / 60000; return isNaN(d) ? null : d; }
 
   window.renderOwnerLogs = function () {
     var host = document.getElementById('ownerLogs'); if (!host) return;
@@ -808,7 +842,7 @@ function saveSettings(email){
 
   function cols() {
     return state.tab === 'Sessions'
-      ? [['staff','Staff'],['login','Login'],['logout','Logout'],['duration','Duration H:MM'],['rate_usd','Rate $/hr'],['pay_usd','Pay $']]
+      ? [['staff','Staff'],['login','Start / Login'],['logout','End / Logout'],['duration','Paid duration H:MM'],['rate_usd','Rate $/hr'],['pay_usd','Pay $']]
       : [['time','Time (PH)'],['staff','Staff'],['product','Product'],['tracker_row','Row'],['status','Status']];
   }
   function draw() {
@@ -819,8 +853,10 @@ function saveSettings(email){
         var ed = state.editing === i;
         return '<tr>' + C.map(function (c) {
           var v = c[0] === 'status' ? (r.status || r.link || '') : r[c[0]];
+          var isDT = state.tab === 'Sessions' && (c[0] === 'login' || c[0] === 'logout');
           return '<td>' + (ed
-            ? '<input data-f="' + c[0] + '" value="' + esc(v) + '"' +
+            ? '<input data-f="' + c[0] + '"' + (isDT ? ' type="datetime-local"' : '') +
+              ' value="' + esc(isDT ? dtLocal(v) : v) + '"' +
               (c[0] === 'duration' ? ' placeholder="2:30" pattern="[0-9]+:[0-5][0-9]"' : '') + '>'
             : esc(v)) + '</td>';
         }).join('') + '<td>' + (ed
@@ -841,11 +877,19 @@ function saveSettings(email){
   function inputs() { var o = {};
     document.querySelectorAll('#ownerLogsBody input[data-f]').forEach(function (i) { o[i.getAttribute('data-f')] = i.value.trim(); });
     return o; }
-  function wireRecalc() { // live pay recalc while typing duration/rate
+  function wireRecalc() { // start/end -> actual duration -> pay, live while editing
     if (state.tab !== 'Sessions') return;
-    ['duration', 'rate_usd'].forEach(function (f) {
+    ['login', 'logout', 'duration', 'rate_usd'].forEach(function (f) {
       var el = document.querySelector('#ownerLogsBody input[data-f="' + f + '"]');
-      if (el) el.oninput = function () { var v = inputs(), min = parseDur(v.duration);
+      if (!el) return;
+      el.oninput = function () { var v = inputs();
+        if (f === 'login' || f === 'logout') { var span = spanMins(v);
+          var dur = document.querySelector('#ownerLogsBody input[data-f="duration"]');
+          if (span !== null && span < 0) { msg('End must be the same as or after Start.'); return; }
+          if (span !== null && dur) { dur.value = fmtDur(span); v.duration = dur.value; }
+          msg(span !== null ? 'Actual (End-Start): ' + fmtDur(span) + ' · Paid duration auto-filled; lower it only to deduct idle.' : '');
+        }
+        var min = parseDur(v.duration);
         var pay = document.querySelector('#ownerLogsBody input[data-f="pay_usd"]');
         if (min != null && pay) pay.value = (Math.round(min / 60 * (parseFloat(v.rate_usd) || 0) * 100) / 100).toFixed(2); };
     });
@@ -853,10 +897,15 @@ function saveSettings(email){
   function save(i, btn) {
     var r = state.rows[i], v = inputs(), fields = {}, payload;
     if (state.tab === 'Sessions') {
+      if (!v.login || !v.logout) { msg('Set both Start and End date/time.'); return; }
+      var span = spanMins(v);
+      if (span === null) { msg('Start/End date/time is invalid.'); return; }
+      if (span < 0) { msg('End must be the same as or after Start. Nothing saved.'); return; }
       var min = parseDur(v.duration);
-      if (min == null) { msg('Duration must be H:MM, e.g. 2:30'); return; }
+      if (min == null) { msg('Paid duration must be H:MM, e.g. 2:30'); return; }
+      if (min > span + 0.5) { msg('Paid duration cannot be longer than End minus Start (' + fmtDur(span) + '). Nothing saved.'); return; }
       var autoPay = Math.round(min / 60 * (parseFloat(v.rate_usd) || 0) * 100) / 100;
-      fields = { staff: v.staff, login: v.login, logout: v.logout,
+      fields = { staff: v.staff, login: dtSheet(v.login), logout: dtSheet(v.logout),
                  rate_usd: v.rate_usd, pay_usd: v.pay_usd };
       payload = { tab: state.tab, sheetRow: r.sheetRow, fingerprint: r.fingerprint,
                   fields: fields, duration: fmtDur(min),
