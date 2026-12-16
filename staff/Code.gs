@@ -17,7 +17,8 @@ function doPost(e) {
       getTopProducts:getTopProducts, remapLane:remapLane, getPaymentArchive:getPaymentArchive,
       reserveBatch:reserveBatch, releaseClaim:releaseClaim, reassignReservation:reassignReservation,
       ownerAdjustLog:ownerAdjustLog, ownerEditSession:ownerEditSession,
-      rejectLink:rejectLink, verifyCorrection:verifyCorrection, cancelCorrection:cancelCorrection}[req.action];
+      rejectLink:rejectLink, verifyCorrection:verifyCorrection, cancelCorrection:cancelCorrection,
+      disputeCorrection:disputeCorrection, resolveDispute:resolveDispute}[req.action];
     out = fn ? fn(req) : {ok:false, error:'unknown action'};
   } catch (err) { out = {ok:false, error:String(err)}; }
   return ContentService.createTextOutput(JSON.stringify(out))
@@ -433,8 +434,13 @@ var CORRECTION_REASONS=['Wrong product','Material/spec mismatch',
 var CORRECTION_HEADERS=['correction_id','tracker_row','product','page',
   'assignee_email','rejected_link','reason_label','reason_detail','status',
   'returned_at','returned_by','resubmitted_link','resubmitted_at','attempts',
-  'resolved_at','resolved_by','resolution'];
-function correctionsSheet(){ return ensureSheet('Corrections',CORRECTION_HEADERS); }
+  'resolved_at','resolved_by','resolution','advice','dispute_note','disputed_at','dispute_resolution'];
+function correctionsSheet(){
+  var sh=ensureSheet('Corrections',CORRECTION_HEADERS);
+  if(!sh.getRange(1,18).getValue())
+    sh.getRange(1,18,1,4).setValues([['advice','dispute_note','disputed_at','dispute_resolution']]);
+  return sh;
+}
 function correctionRecord(v,i){
   return {sheetRow:i+1,id:String(v[i][0]||''),row:Number(v[i][1]),
     product:String(v[i][2]||''),page:String(v[i][3]||''),
@@ -444,7 +450,9 @@ function correctionRecord(v,i){
     returnedAt:v[i][9],returnedBy:String(v[i][10]||''),
     resubmittedLink:String(v[i][11]||''),resubmittedAt:v[i][12],
     attempts:Number(v[i][13])||1,resolvedAt:v[i][14],
-    resolvedBy:String(v[i][15]||''),resolution:String(v[i][16]||'')};
+    resolvedBy:String(v[i][15]||''),resolution:String(v[i][16]||''),
+    advice:String(v[i][17]||''),disputeNote:String(v[i][18]||''),
+    disputedAt:v[i][19],disputeResolution:String(v[i][20]||'')};
 }
 function allCorrections(){
   var sh=correctionsSheet(), last=Math.max(1,sh.getLastRow());
@@ -455,7 +463,7 @@ function allCorrections(){
 function openCorrectionForRow(row){
   var all=allCorrections(), found=null;
   all.forEach(function(c){ if(c.row===Number(row)&&
-    (c.status==='returned'||c.status==='resubmitted_pending_verification')) found=c; });
+    (c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification')) found=c; });
   return found;
 }
 function publicCorrection(c){
@@ -467,7 +475,9 @@ function publicCorrection(c){
     returnedAt:fmtDT(c.returnedAt),returnedBy:c.returnedBy,
     resubmittedLink:c.resubmittedLink,resubmittedAt:fmtDT(c.resubmittedAt),
     attempts:c.attempts,resolvedAt:fmtDT(c.resolvedAt),
-    resolvedBy:c.resolvedBy,resolution:c.resolution};
+    resolvedBy:c.resolvedBy,resolution:c.resolution,advice:c.advice||'',
+    disputeNote:c.disputeNote||'',disputedAt:fmtDT(c.disputedAt),
+    disputeResolution:c.disputeResolution||''};
 }
 function correctionSyncLine(c){
   // The exact label mirrored into tracker Notes (dashboard reads Notes +
@@ -475,6 +485,7 @@ function correctionSyncLine(c){
   var head=c.status==='verified_ready'?'✅ CORRECTION VERIFIED — READY'
     :c.status==='resubmitted_pending_verification'
       ?'↩ CORRECTION RESUBMITTED — PENDING VERIFICATION'
+    :c.status==='returned_disputed'?'↩ RETURNED FOR CORRECTION — DISPUTED BY STAFF — DO NOT POST'
     :c.status==='cancelled'?'↩ CORRECTION CANCELLED BY EDWARD'
     :'↩ RETURNED FOR CORRECTION — DO NOT POST';
   return head+' | status: '+c.status+' | reason: '+c.reasonLabel+
@@ -483,7 +494,9 @@ function correctionSyncLine(c){
     (c.resubmittedAt?' | resubmitted: '+fmtDT(c.resubmittedAt):'')+
     (c.resolvedAt?' | resolved: '+fmtDT(c.resolvedAt):'')+
     ' | attempts: '+c.attempts+' | correction: '+c.id+
-    (c.rejectedLink?' | rejected link: '+c.rejectedLink:'');
+    (c.advice?' | advice: '+c.advice:'')+
+    (c.rejectedLink?' | previous link KEPT visible for dispute: '+c.rejectedLink:'')+
+    (c.disputeNote?' | staff dispute: '+c.disputeNote+' ('+fmtDT(c.disputedAt)+')':'');
 }
 function syncCorrectionToTracker(c){
   var sh=trackerSheet('Sheet1');
@@ -496,7 +509,7 @@ function syncCorrectionToTracker(c){
       line.indexOf('CORRECTION VERIFIED')<0 &&
       line.indexOf('CORRECTION CANCELLED')<0; }).join('\n').trim();
   sh.getRange(c.row,13).setValue((kept?kept+'\n':'')+correctionSyncLine(c));
-  if(c.status==='returned'||c.status==='resubmitted_pending_verification')
+  if(c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification')
     sh.getRange(c.row,4).setValue('Needs Link');
   if(c.status==='verified_ready') sh.getRange(c.row,4).setValue('Ready');
   invalidatePool();
@@ -518,6 +531,8 @@ function rejectLink(req){
     return {ok:false,error:'reason label required — one of: '+CORRECTION_REASONS.join(' / ')};
   var detail=String(req.reasonDetail||'').trim();
   if(!detail) return {ok:false,error:'reason detail required — staff must see WHY it was returned'};
+  var advice=String(req.advice||'').trim();
+  if(!advice) return {ok:false,error:'advice required — tell staff exactly what correct product/link to find (exact title/material/feature)'};
   return withClaimLock(function(){
     var sh=trackerSheet('Sheet1');
     var cells=sh.getRange(row,1,1,13).getValues()[0];
@@ -535,26 +550,30 @@ function rejectLink(req){
       // Re-return after a wrong resubmit: same correction, attempts+1.
       c=existing; c.assignee=assignee; c.assigneeName=holderName(assignee);
       c.rejectedLink=rejected; c.reasonLabel=label; c.reasonDetail=detail;
-      c.status='returned'; c.returnedAt=now; c.returnedBy=s.email;
+      c.status='returned'; c.returnedAt=now; c.returnedBy=s.email; c.advice=advice;
+      c.disputeNote=''; c.disputedAt=''; c.disputeResolution='';
       c.resubmittedLink=''; c.resubmittedAt=''; c.attempts+=1;
       correctionsSheet().getRange(c.sheetRow,1,1,CORRECTION_HEADERS.length)
         .setValues([[c.id,c.row,c.product,c.page,c.assignee,c.rejectedLink,
           c.reasonLabel,c.reasonDetail,c.status,c.returnedAt,c.returnedBy,
-          '','',c.attempts,'','','']]);
+          '','',c.attempts,'','','',c.advice,'','','']]);
     } else {
       c={id:'COR-'+Utilities.getUuid().slice(0,8),row:row,product:String(name),
         page:String(cells[4]||''),assignee:assignee,
         assigneeName:holderName(assignee),rejectedLink:rejected,
         reasonLabel:label,reasonDetail:detail,status:'returned',
         returnedAt:now,returnedBy:s.email,resubmittedLink:'',
-        resubmittedAt:'',attempts:1,resolvedAt:'',resolvedBy:'',resolution:''};
+        resubmittedAt:'',attempts:1,resolvedAt:'',resolvedBy:'',resolution:'',
+        advice:advice,disputeNote:'',disputedAt:'',disputeResolution:''};
       correctionsSheet().appendRow([c.id,c.row,c.product,c.page,c.assignee,
         c.rejectedLink,c.reasonLabel,c.reasonDetail,c.status,c.returnedAt,
-        c.returnedBy,'','',1,'','','']);
+        c.returnedBy,'','',1,'','','',c.advice,'','','']);
       c.sheetRow=correctionsSheet().getLastRow();
     }
-    // Remove the wrong link so it can never post; status back to Needs Link.
-    if(cells[2]) sh.getRange(row,3).setValue('');
+    // Edward Dec 16: DO NOT remove the previous link — keep it visible in
+    // tracker/platform for dispute (staff may be right / we may be wrong).
+    // Status Needs Link + correction claim = it can never post as-is.
+    if(rejected && !cells[2]) sh.getRange(row,3).setValue(rejected);
     // Exclusive claim for the original staff (never expires).
     var claim=claimForRow(row);
     if(claim) closeClaim(claim,'correction_returned','returned to '+assignee+': '+label);
@@ -562,10 +581,10 @@ function rejectLink(req){
       new Date('2099-12-31T00:00:00Z'),'reserved','','','correction',c.id,label,detail]);
     syncCorrectionToTracker(c);
     logEvent(assignee,'correction_returned',name+' (row '+row+') '+c.id+
-      ' reason: '+label+' — '+detail+' | rejected: '+rejected+
+      ' reason: '+label+' — '+detail+' | advice: '+advice+' | previous link kept: '+rejected+
       ' | attempts '+c.attempts+' | by '+s.email);
     return {ok:true,correction:publicCorrection(c),
-      message:'Returned to '+assignee+' for correction — '+label+': '+detail};
+      message:'Returned to '+assignee+' for correction — '+label+': '+detail+' Advice: '+advice};
   });
 }
 function verifyCorrection(req){
@@ -581,9 +600,10 @@ function verifyCorrection(req){
       return {ok:false,error:'tracker link does not match resubmitted link — strict verify first'};
     c.status='verified_ready'; c.resolvedAt=new Date(); c.resolvedBy=s.email;
     c.resolution='corrected link verified exact match';
-    correctionsSheet().getRange(c.sheetRow,9,1,9).setValues([[c.status,
+    correctionsSheet().getRange(c.sheetRow,9,1,13).setValues([[c.status,
       c.returnedAt,c.returnedBy,c.resubmittedLink,c.resubmittedAt,c.attempts,
-      c.resolvedAt,c.resolvedBy,c.resolution]]);
+      c.resolvedAt,c.resolvedBy,c.resolution,c.advice||'',c.disputeNote||'',
+      c.disputedAt||'',c.disputeResolution||'']]);
     syncCorrectionToTracker(c);
     logEvent(c.assignee,'correction_verified',c.product+' (row '+row+') '+c.id+' -> Ready by '+s.email);
     return {ok:true,correction:publicCorrection(c),
@@ -600,13 +620,63 @@ function cancelCorrection(req){
     if(claim&&claim.kind==='correction') closeClaim(claim,'correction_cancelled',reason);
     c.status='cancelled'; c.resolvedAt=new Date(); c.resolvedBy=s.email;
     c.resolution=reason;
-    correctionsSheet().getRange(c.sheetRow,9,1,9).setValues([[c.status,
+    correctionsSheet().getRange(c.sheetRow,9,1,13).setValues([[c.status,
       c.returnedAt,c.returnedBy,c.resubmittedLink,c.resubmittedAt,c.attempts,
-      c.resolvedAt,c.resolvedBy,c.resolution]]);
+      c.resolvedAt,c.resolvedBy,c.resolution,c.advice||'',c.disputeNote||'',
+      c.disputedAt||'',c.disputeResolution||'']]);
     syncCorrectionToTracker(c);
     logEvent(c.assignee,'correction_cancelled',c.product+' (row '+row+') '+c.id+': '+reason);
     return {ok:true,correction:publicCorrection(c),
       message:'Correction cancelled — product back in the pool.'};
+  });
+}
+function disputeCorrection(req){
+  var s=auth(req), row=Number(req.row), note=String(req.note||'').trim();
+  if(!note) return {ok:false,error:'dispute note required — explain why your link is correct'};
+  return withClaimLock(function(){
+    var c=openCorrectionForRow(row);
+    if(!c) return {ok:false,error:'no open correction on this row'};
+    if(c.assignee!==s.email) return {ok:false,error:'only the assigned staff can dispute this correction'};
+    if(c.status!=='returned') return {ok:false,error:'correction is '+c.status+' — dispute only while returned'};
+    c.status='returned_disputed'; c.disputeNote=note; c.disputedAt=new Date();
+    correctionsSheet().getRange(c.sheetRow,9).setValue(c.status);
+    correctionsSheet().getRange(c.sheetRow,19,1,2).setValues([[note,c.disputedAt]]);
+    syncCorrectionToTracker(c); // previous link stays visible throughout
+    logEvent(s.email,'correction_disputed',c.product+' (row '+row+') '+c.id+
+      ' staff says: '+note+' | kept link: '+c.rejectedLink);
+    return {ok:true,correction:publicCorrection(c),
+      message:'Dispute sent — Edward/Muse will re-check. Your previous link stays visible; do not resubmit until resolved.'};
+  });
+}
+function resolveDispute(req){
+  var s=auth(req); if(s.role!=='owner') return {ok:false,error:'owner only'};
+  var row=Number(req.row), accept=!!req.acceptStaff;
+  var note=String(req.note||'').trim();
+  return withClaimLock(function(){
+    var c=openCorrectionForRow(row);
+    if(!c||c.status!=='returned_disputed')
+      return {ok:false,error:'no disputed correction on this row'};
+    c.disputeResolution=(accept?'staff upheld — link accepted':'return upheld — staff must correct')+
+      (note?': '+note:'');
+    if(accept){
+      // Staff was right / we were wrong: kept link becomes Ready, counts.
+      var claim=claimForRow(row);
+      if(claim&&claim.kind==='correction') closeClaim(claim,'dispute_staff_upheld',c.disputeResolution);
+      c.status='verified_ready'; c.resolvedAt=new Date(); c.resolvedBy=s.email;
+      c.resolution='dispute resolved: '+c.disputeResolution;
+      if(c.rejectedLink) trackerSheet('Sheet1').getRange(row,3).setValue(c.rejectedLink);
+    } else {
+      c.status='returned'; // back to staff to fix, reason+advice still labeled
+    }
+    correctionsSheet().getRange(c.sheetRow,9,1,13).setValues([[c.status,
+      c.returnedAt,c.returnedBy,c.resubmittedLink,c.resubmittedAt,c.attempts,
+      c.resolvedAt||'',c.resolvedBy||'',c.resolution||'',c.advice||'',
+      c.disputeNote||'',c.disputedAt||'',c.disputeResolution]]);
+    syncCorrectionToTracker(c);
+    logEvent(c.assignee,accept?'correction_dispute_staff_upheld':'correction_dispute_return_upheld',
+      c.product+' (row '+row+') '+c.id+' '+c.disputeResolution);
+    return {ok:true,correction:publicCorrection(c),
+      message:accept?'Staff upheld — link accepted and Ready.':'Return upheld — staff must correct it. Reason + advice remain labeled.'};
   });
 }
 function getQueue(req){
@@ -620,14 +690,27 @@ function getQueue(req){
     : all.filter(function(r){ return byRow[r.row] && byRow[r.row].mine; });
   var corrections=allCorrections();
   var openByRow={}; corrections.forEach(function(c){
-    if(c.status==='returned'||c.status==='resubmitted_pending_verification')
+    if(c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification')
       openByRow[c.row]=publicCorrection(c); });
   visible=visible.map(function(r){ r.claim=byRow[r.row]||null;
     r.correction=openByRow[r.row]||null; return r; });
+  // Returned corrections keep their previous link visible, so they are not
+  // in the unlinked pool — synthesize queue items from tracker+Corrections.
+  var seen={}; visible.forEach(function(r){seen[r.row]=1;});
+  var trackerByRow={}; trackerRows().forEach(function(r){trackerByRow[r.row]=r;});
+  corrections.forEach(function(c){
+    if(!(c.status==='returned'||c.status==='returned_disputed')) return;
+    if(seen[c.row]) return;
+    if(s.role!=='owner'&&c.assignee!==s.email) return;
+    var t=trackerByRow[c.row]||{};
+    visible.push({row:c.row,name:c.product,video:t.video||'',page:c.page,
+      link:t.link||c.rejectedLink,priority:null,
+      claim:byRow[c.row]||null,correction:publicCorrection(c)});
+  });
   if(s.role!=='owner') visible.sort(function(a,b){
     return ((b.correction?1:0)-(a.correction?1:0))||poolCompare(a,b); });
   var myCorrections=corrections.filter(function(c){return c.assignee===s.email&&
-    (c.status==='returned'||c.status==='resubmitted_pending_verification');})
+    (c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification');})
     .map(publicCorrection);
   return {ok:true, queue:visible, reserveBatchSize:RESERVE_BATCH,
     corrections: s.role==='owner'
@@ -661,7 +744,11 @@ function saveLink(req){
     var name = cells[0];
     if (!name) return {ok:false,error:'row not found'};
     var existingLink = cells[2];
-    if (existingLink){
+    var preClaim=claimForRow(row);
+    var preCorr=(preClaim&&preClaim.kind==='correction')?openCorrectionForRow(row):null;
+    if(preCorr&&preCorr.status==='returned_disputed')
+      return {ok:false,error:'Dispute pending — Edward/Muse is re-checking your kept link. Wait for the resolution before resubmitting.'};
+    if (existingLink && !preCorr){
       var by=insertedByForRow(row);
       return {ok:false,error:'this product already has a link'+
         (by?' (inserted by '+holderName(by.email)+' '+by.datetime+')':'')+
@@ -727,7 +814,7 @@ function getStatus(req){
   corr.forEach(function(c){ if(c.status==='returned')corrSummary.returned++;
     else if(c.status==='resubmitted_pending_verification')corrSummary.resubmitted++;
     else if(c.status==='verified_ready')corrSummary.verified++;
-    if(c.status==='returned'||c.status==='resubmitted_pending_verification')
+    if(c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification')
       corrSummary.byAssignee[c.assignee]=(corrSummary.byAssignee[c.assignee]||0)+1; });
   return {ok:true, pages:counts, rental:rental, weekly:weekly, corrections:corrSummary};
 }
@@ -747,14 +834,31 @@ function periodStats(email){
   var st = {linksToday:0,linksWeek:0,hoursToday:0,hoursWeek:0,payToday:0,payWeek:0,
             sessions:[], insertions:[], adjustments:[],
             currentPeriodSince: since?fmtDT(new Date(since)):'start'};
+  // OUTPUT COUNT (Edward Dec 16): only VERIFIED links count. Returned/
+  // incorrect work deducts (counts 0), pending/resubmitted counts 0 until
+  // verified Ready. Unique product row+link, so resubmits never double.
+  var trackerByRow2={}; trackerRows().forEach(function(r){trackerByRow2[r.row]=r;});
+  var corrByRow={}; allCorrections().forEach(function(c){corrByRow[c.row]=c;});
+  var countedVerified={}, returnedRows={};
+  Object.keys(corrByRow).forEach(function(rw){ var cc=corrByRow[rw];
+    if(cc.assignee===email&&(cc.status==='returned'||cc.status==='returned_disputed'))
+      returnedRows[rw]=cc; });
+  st.correctionsReturned=Object.keys(returnedRows).length;
+  st.linksVerifiedToday=0; st.linksVerifiedWeek=0;
   for (var i=1;i<ins.length;i++) if (String(ins[i][0]).toLowerCase()===email && /^https?:\/\//.test(String(ins[i][4]||''))) {
     var it = (ins[i][1] instanceof Date) ? ins[i][1].getTime() : new Date(ins[i][1]).getTime();
     if (!(it > since)) continue;
     var d = manilaDateStr(new Date(it));
-    if (d===today) st.linksToday++; if (d>=weekStart) st.linksWeek++;
+    var tRow=trackerByRow2[Number(ins[i][3])];
+    var isVerified=!!(tRow&&String(tRow.link)===String(ins[i][4])&&
+      /ready|posted/i.test(String(tRow.status)));
+    var vKey=ins[i][3]+'|'+ins[i][4];
+    if(isVerified&&!countedVerified[vKey]){ countedVerified[vKey]=1;
+      if (d===today) st.linksToday++; if (d>=weekStart) st.linksWeek++; }
     st.insertions.push({datetime:fmtDT(ins[i][1]), product:String(ins[i][2]||''),
                         row:Number(ins[i][3])||'', link:String(ins[i][4]||'')});
   }
+  st.linksVerifiedToday=st.linksToday; st.linksVerifiedWeek=st.linksWeek;
   st.insertions = st.insertions.slice(-20).reverse();
   var daily = dailyPaid(staff, since, true); // incl. open session live minutes
   Object.keys(daily.days).forEach(function(date){
@@ -789,7 +893,7 @@ function periodStats(email){
 function myStats(req){ var s=auth(req);
   return {ok:true, email:s.email, rate:s.rate, hrsDay:s.hrsDay, hrsWeek:s.hrsWeek, cap:capInfo(s), stats:periodStats(s.email), payroll:payrollFor(s),
     corrections:allCorrections().filter(function(c){return c.assignee===s.email&&
-      (c.status==='returned'||c.status==='resubmitted_pending_verification');}).map(publicCorrection)}; }
+      (c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification');}).map(publicCorrection)}; }
 function ownerView(req){
   var s = auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
   var staff = staffRows().filter(function(x){return x.role==='staff';}).map(function(x){

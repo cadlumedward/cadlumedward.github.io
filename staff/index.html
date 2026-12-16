@@ -93,7 +93,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 <li><b>Exact match only</b> — same product, not a similar one. If unsure, flag it and move on; never guess.</li>
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
-<li><b>↩ Returned work:</b> if your link is incorrect, it comes back to <b>you</b> (same staff) at the top of your queue with a red <b>RETURNED FOR CORRECTION</b> label showing <b>why</b> (reason + detail + rejected link + date). Fix it first — paste the corrected exact-product link and Save; it goes back to pending verification. It stays yours only, does not expire, and cannot be released/skipped or given to another staff. The same rejected link cannot be resubmitted.</li>
+<li><b>↩ Returned work:</b> if your link is incorrect, it comes back to <b>you</b> (same staff) at the top of your queue with a red <b>RETURNED FOR CORRECTION</b> label showing <b>why</b> + <b>advice what correct product/link to find</b> (exact title/material/feature). Your previous link <b>stays visible</b> — if you believe you are correct, use <b>Contest / dispute</b> with a note and we re-check (we can be wrong). Incorrect/returned work <b>does not count</b> in your output — only verified Ready links count. Fix it first — paste the corrected exact-product link and Save; it goes back to pending verification. It stays yours only, does not expire, and cannot be released/skipped or given to another staff. The same rejected link cannot be resubmitted.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
 <li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
 <li>No posting, commenting, messaging, or group joining on any Page/account.</li>
@@ -289,7 +289,7 @@ function loadStats(){
   api('myStats').then(function(r){ if(!r.ok) return;
     var s=r.stats;
     document.getElementById('mystats').innerHTML =
-      stat(s.linksToday,'links today')+stat(s.linksWeek,'links this week')+
+      stat(s.linksToday,'verified links today')+stat(s.linksWeek,'verified links this week')+(s.correctionsReturned?stat(s.correctionsReturned,'↩ returned (deducted, not counted)'):'')+
       stat(s.hoursToday+'h / '+r.hrsDay+'h','hours today (cap)')+
       (r.cap?stat(Math.floor(r.cap.remainingTodayMinutes/60)+'h '+(Math.round(r.cap.remainingTodayMinutes%60))+'m','left today before log stops'):'')+
       stat(s.hoursWeek+'h / '+r.hrsWeek+'h','hours this week')+
@@ -429,8 +429,10 @@ function renderQueue(){
     var corr=x.correction||null;
     var corrHtml=corr?'<div class="correction">↩ <b>RETURNED FOR CORRECTION</b> · status: '+esc(corr.status)+
       '<br><span class="reason">Why returned: '+esc(corr.reasonLabel)+'</span>'+(corr.reasonDetail?' — '+esc(corr.reasonDetail):'')+
+      (corr.advice?'<br><b>Advice — find this:</b> '+esc(corr.advice):'')+
+      (corr.disputeNote?'<br><b>Your dispute:</b> '+esc(corr.disputeNote)+' ('+esc(corr.disputedAt)+') — waiting re-check':'')+
       '<br><small>Assigned to: '+esc(corr.assignee)+' · returned '+esc(corr.returnedAt)+' · attempts '+esc(corr.attempts)+
-      (corr.rejectedLink?' · rejected link: '+esc(corr.rejectedLink):'')+' · '+esc(corr.id)+'</small></div>':'';
+      (corr.rejectedLink?' · previous link kept visible: '+esc(corr.rejectedLink):'')+' · '+esc(corr.id)+'</small></div>':'';
     var claimHtml = corr
       ? '<p class="taken">↩ Correction reserved exclusively for '+esc(corr.assignee)+' until corrected — no expiry, no other staff can take it.</p>'
       : taken
@@ -441,7 +443,9 @@ function renderQueue(){
     var reassignHtml = role==='owner' && queueMeta.staffEmails && queueMeta.staffEmails.length
       ? ' <select id="reassign-'+x.row+'" style="width:auto;max-width:100%;display:inline-block;margin:6px 0">'+queueMeta.staffEmails.map(function(e){return '<option>'+esc(e)+'</option>';}).join('')+'</select> <button class="ghost" onclick="reassignReservation('+x.row+')">Reassign</button>' : '';
     var claimBtns = corr
-      ? (role==='owner' ? '<button class="ghost" onclick="cancelCorrection('+x.row+')">Cancel correction</button>'+reassignHtml : '<small>Fix first — corrections cannot be released/skipped.</small>')
+      ? (role==='owner' ? '<button class="ghost" onclick="cancelCorrection('+x.row+')">Cancel correction</button>'+reassignHtml
+        : (corr.status==='returned'?'<button class="ghost" onclick="disputeCorrection('+x.row+')">Contest — I think my link is correct</button> <small>or fix it below. Corrections cannot be released/skipped.</small>'
+          :'<small>Dispute pending re-check — previous link kept visible.</small>'))
       : taken
       ? (role==='owner' ? '<button class="ghost" onclick="releaseClaim('+x.row+')">Release reservation</button>'+reassignHtml : '')
       : mine
@@ -479,19 +483,23 @@ function loadOwner(){
         return '<div class="correction"><b>'+esc(c.product)+'</b> (row '+c.row+', '+esc(c.page)+') · status: '+esc(c.status)+
         '<br><span class="reason">Why returned: '+esc(c.reasonLabel)+'</span>'+(c.reasonDetail?' — '+esc(c.reasonDetail):'')+
         '<br><small>Assignee: '+esc(c.assignee)+' · returned '+esc(c.returnedAt)+' by '+esc(c.returnedBy)+' · attempts '+c.attempts+
-        (c.rejectedLink?' · rejected: '+esc(c.rejectedLink):'')+
+        (c.advice?' · advice: '+esc(c.advice):'')+
+        (c.disputeNote?' · <b>staff dispute:</b> '+esc(c.disputeNote)+' ('+esc(c.disputedAt)+')':'')+
+        (c.rejectedLink?' · previous link kept: '+esc(c.rejectedLink):'')+
         (c.resubmittedAt?' · resubmitted '+esc(c.resubmittedAt)+' '+esc(c.resubmittedLink):'')+' · '+esc(c.id)+'</small>'+
         (c.status==='resubmitted_pending_verification'?' <button class="gold" onclick="verifyCorrection('+c.row+')">Verify → Ready</button>':'')+
+        (c.status==='returned_disputed'?' <button class="gold" onclick="resolveDispute('+c.row+',true)">Staff correct → Ready</button> <button class="ghost" onclick="resolveDispute('+c.row+',false)">Return upheld — must fix</button>':'')+
         ' <button class="ghost" onclick="cancelCorrection('+c.row+')">Cancel correction</button></div>';}).join('')
       :'<p><small>No open corrections. 🎉</small></p>')+
       '<h4>Return incorrect work to the staff who inserted it</h4>'+
       '<div class="row"><input id="corrRow" type="number" min="2" placeholder="Tracker row">'+
       '<select id="corrReason">'+reasons.map(function(x){return '<option>'+esc(x)+'</option>';}).join('')+'</select></div>'+
-      '<input id="corrDetail" placeholder="Why returned? (staff sees this — be specific)">'+
+      '<input id="corrDetail" placeholder="Why incorrect? (staff sees this — be specific)">'+
+      '<input id="corrAdvice" placeholder="Advice: exact correct title/material/feature to find (required)">'+
       '<p><button class="gold" onclick="rejectLink()">↩ Return for correction</button></p><hr>';
     document.getElementById('owner').innerHTML = corrHtml + claimsHtml + r.staff.map(function(s){
       var t=s.stats;
-      return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'links today')+stat(t.linksWeek,'links week')+
+      return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'verified links today')+stat(t.linksWeek,'verified links week')+(t.correctionsReturned?stat(t.correctionsReturned,'↩ returned deducted'):'')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','hours week (cap)')+stat('$'+t.payWeek,'pay week')+
         (s.cap?stat(Math.floor(s.cap.todayMinutes/60)+'h '+Math.round(s.cap.todayMinutes%60)+'m / '+s.hrsDay+'h','logged today'):'')+
         currentLogsHtml(t, true)+
@@ -517,11 +525,13 @@ function loadOwner(){
 function rejectLink(){
   var row=Number(document.getElementById('corrRow').value),
       reasonLabel=document.getElementById('corrReason').value,
-      reasonDetail=document.getElementById('corrDetail').value.trim();
+      reasonDetail=document.getElementById('corrDetail').value.trim(),
+      advice=document.getElementById('corrAdvice').value.trim();
   if(!row) return msg('Enter the tracker row to return.');
-  if(!reasonDetail) return msg('Reason detail is required — staff must see why it was returned.');
-  if(!confirm('Return row '+row+' to the staff who inserted it? Reason: '+reasonLabel+' — '+reasonDetail)) return;
-  api('rejectLink',{row:row,reasonLabel:reasonLabel,reasonDetail:reasonDetail}).then(function(r){
+  if(!reasonDetail) return msg('Why incorrect is required — staff must see why it was returned.');
+  if(!advice) return msg('Advice is required — exact correct title/material/feature to find.');
+  if(!confirm('Return row '+row+' to the staff who inserted it? Why: '+reasonLabel+' — '+reasonDetail+' Advice: '+advice+' Previous link stays visible for dispute.')) return;
+  api('rejectLink',{row:row,reasonLabel:reasonLabel,reasonDetail:reasonDetail,advice:advice}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
   }).catch(function(e){msg('Connection error: '+e);});
 }
@@ -535,6 +545,20 @@ function cancelCorrection(row){
   var reason=prompt('Cancel this correction? Reason (logged):','cancelled by Edward');
   if(reason===null) return;
   api('cancelCorrection',{row:row,reason:reason}).then(function(r){
+    msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
+  }).catch(function(e){msg('Connection error: '+e);});
+}
+function disputeCorrection(row){
+  var note=prompt('Contest this return — why is your link correct? (Edward/Muse will re-check; your link stays visible)');
+  if(!note||!note.trim()) return msg('Dispute note required.');
+  api('disputeCorrection',{row:row,note:note.trim()}).then(function(r){
+    msg(r.ok?r.message:r.error,r.ok); if(r.ok) loadQueue(true);
+  }).catch(function(e){msg('Connection error: '+e);});
+}
+function resolveDispute(row,acceptStaff){
+  var note=prompt(acceptStaff?'Accept staff link as correct → Ready. Resolution note:':'Uphold return — staff must fix. Note to staff:','');
+  if(note===null) return;
+  api('resolveDispute',{row:row,acceptStaff:acceptStaff,note:note.trim()}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
   }).catch(function(e){msg('Connection error: '+e);});
 }
