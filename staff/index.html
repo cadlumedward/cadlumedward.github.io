@@ -56,7 +56,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 <input id="email" type="email" placeholder="Email" autocomplete="username">
 <div class="pwwrap"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('password',this)">👁</button></div>
 <button onclick="login()">Log in</button>
-<p><small>Your login time starts your shift. Log stops automatically at your daily hours limit; next shift after 12:01 AM next day (PH time).</small></p>
+<p><small>Your login time starts your shift timer. At your assigned daily hours the timer stops and work actions pause — but you may stay logged in (no auto-logout). Next timer after 12:01 AM next day (PH time).</small></p>
 <p><a href="#" onclick="toggleForgot();return false">Forgot password?</a></p></section>
 
 <section id="forgotCard" class="card hidden"><h2>Reset your password</h2>
@@ -102,10 +102,10 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 <li>Every link you save is verified before anything posts. A wrong link costs more than a delay.</li>
 <li><b>Watch the video first</b> (Watch video / Preview here) before inserting any link — confirm the product in the video matches the product name.</li>
 <li><b>Wrong category?</b> Use the Category/Page dropdown + <b>Remap</b> to move the video to the correct lane (Gadget/Bahay/Talyer/Regalo). Every remap is logged with your email.</li>
-<li><b>No idle logout:</b> you stay logged in until you log out yourself (or Edward logs you out). Always log out at shift end so your hours/pay stop correctly.</li>
+<li><b>No idle/cap logout:</b> you stay logged in until you log out yourself (or Edward logs you out) — even past your assigned hours. Log out when done so presence is correct; pay timer already stopped at your assigned cap.</li>
 <li><b>Payroll:</b> cutoff every <b>Saturday 12:01 AM</b>; payday is Saturday. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
-<li><b>Daily limit:</b> your log stops automatically at your set hours/day (currently 2h/day, 10h/week unless Edward changes it). At the limit you are logged out and cannot insert/reserve until after <b>12:01 AM next day</b> (Philippine time). Edward can edit/deduct log time with a reason; pay follows the capped, adjusted log.</li>
+<li><b>Daily limit:</b> your paid timer stops automatically at your assigned hours/day (currently 2h/day, 10h/week unless Edward changes it). You <b>may stay logged in</b> past the limit — no auto-logout — but reserve/insert/remap/skip/dispute pause until after <b>12:01 AM next day</b> (Philippine time; weekly cap: Monday). Edward can edit/deduct log time with a reason; pay follows the capped, adjusted timer.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
 </ul></section>
 </div>
@@ -128,6 +128,8 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 </div>
 </main>
 <script>
+var capState={capReached:false,timerStopped:false,message:''};
+function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=capState.capReached; capState.capReached=!!capReached; capState.timerStopped=!!capReached; if(message) capState.message=message; if(capState.capReached&&!was) msg(capState.message||'Assigned hours reached — timer stopped. You may stay logged in; work actions are paused.',false); }
 var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = localStorage.getItem('tok') || '', queueData = [], role = localStorage.getItem('role') || '', myEmail = localStorage.getItem('email') || '';
 function toggleEye(id,btn){ var i=document.getElementById(id); var show=i.type==='password'; i.type=show?'text':'password'; btn.textContent=show?'🙈':'👁'; btn.setAttribute('aria-label',show?'Hide password':'Show password'); i.focus(); }
 function msg(t, ok){ var m=document.getElementById('msg'); m.textContent=t; m.className='msg '+(ok?'okm':'err'); m.style.display='block'; }
@@ -178,8 +180,9 @@ function login(){
     if(!r.ok) return msg(r.error);
     token = r.token; role = r.role; myEmail = r.email; saveSession();
     if (r.mustChange) localStorage.setItem('mustChange','1'); else localStorage.removeItem('mustChange');
+    applyCap(r.cap,r.capReached,r.message);
     enterApp(r.mustChange);
-    msg('Logged in. Shift started.', true);
+    msg(r.capReached?r.message:'Logged in. Shift timer running.', !r.capReached);
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 
@@ -215,8 +218,10 @@ function startPresence(){
     if (!token) return;
     var idle=Math.floor((Date.now()-lastActivity)/1000);
     api('heartbeat',{idleSeconds:idle}).then(function(r){
-      if (r.capReached){ msg(r.error,false); clearSession();
-        setTimeout(function(){ location.reload(); }, 4000); return; }
+      // Cap = timer stopped + actions paused, session STAYS logged in.
+      if (r.ok && (r.capReached!==undefined)){ var wasCap=capState.capReached;
+        applyCap(r.cap,r.capReached,r.message);
+        if (r.capReached!==wasCap){ loadQueue(true); loadStats(); } return; }
       // Only explicit auth errors end the session; transient errors do not.
       if (isAuthError(r)){
         msg(r.error, false); clearSession();
@@ -246,8 +251,8 @@ function logout(){
 function loadAll(){ loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); } // queue first: reserve must not wait behind stats/status
 function sessionsTable(sessions, editable){
   if(!sessions||!sessions.length) return '<p><small>No sessions in this period yet.</small></p>';
-  return '<div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Logged</th><th>Paid (capped)</th><th>Pay</th>'+(editable?'<th>Edit</th>':'')+'</tr>'+
-    sessions.map(function(x){ return '<tr><td>'+fmtDT(x.login)+'</td><td>'+fmtDT(x.logout)+'</td><td>'+x.hours+'h</td><td>'+(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+x.pay+'</td>'+
+  return '<div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Logged in (actual)</th><th>Paid timer (capped)</th><th>Pay</th>'+(editable?'<th>Edit</th>':'')+'</tr>'+
+    sessions.map(function(x){ return '<tr><td>'+fmtDT(x.login)+'</td><td>'+fmtDT(x.logout)+(x.timerStopped?' <small>(timer stopped at cap)</small>':'')+'</td><td>'+(x.actualHours!==undefined?x.actualHours:x.hours)+'h</td><td>'+(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+x.pay+'</td>'+
       (editable&&x.sheetRow&&!x.open?'<td><button class="ghost" onclick="editSession('+x.sheetRow+','+x.hours+')">Edit</button></td>':editable?'<td></td>':'')+'</tr>'; }).join('')+'</table></div>';
 }
 function adjustmentsHtml(stats){
@@ -288,11 +293,12 @@ function loadArchive(paymentId){
 }
 function loadStats(){
   api('myStats').then(function(r){ if(!r.ok) return;
+    if(r.cap) applyCap(r.cap,r.cap.capReached,'');
     var s=r.stats;
     document.getElementById('mystats').innerHTML =
       stat(s.linksToday,'verified links today')+stat(s.linksWeek,'verified links this week')+(s.correctionsReturned?stat(s.correctionsReturned,'↩ returned (deducted, not counted)'):'')+
-      stat(s.hoursToday+'h / '+r.hrsDay+'h','hours today (cap)')+
-      (r.cap?stat(Math.floor(r.cap.remainingTodayMinutes/60)+'h '+(Math.round(r.cap.remainingTodayMinutes%60))+'m','left today before log stops'):'')+
+      stat(s.hoursToday+'h / '+r.hrsDay+'h','paid timer today (assigned cap)')+
+      (r.cap?(r.cap.timerStopped?stat('⏸ stopped','timer at cap — still logged in, actions paused'):stat(Math.floor(r.cap.remainingMinutes/60)+'h '+(Math.round(r.cap.remainingMinutes%60))+'m','timer left before cap')):'')+
       stat(s.hoursWeek+'h / '+r.hrsWeek+'h','hours this week')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
       (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
@@ -331,7 +337,7 @@ function loadTopProducts(){
 function loadQueue(preserve){
   var keep=preserve?typedLinks():{};
   api('getQueue').then(function(r){ if(!r.ok) return msg(r.error);
-    queueData=r.queue; queueMeta=r;
+    queueData=r.queue; queueMeta=r; applyCap(r.cap,r.capReached,r.capMessage);
     var lanes={}; queueData.forEach(function(q){ if(q.page) lanes[q.page]=1; });
     var sel=document.getElementById('laneFilter'), keepLane=sel.value;
     sel.innerHTML='<option value="">All Pages</option>'+Object.keys(lanes).map(function(l){
@@ -360,8 +366,8 @@ function renderReserveBar(){
   queueMeta.myReserved=mine;
   var showing=filteredQueueItems().length;
   var corr=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
-  el.innerHTML=(corr?'<div class="correction">↩ <b>'+corr+' returned correction(s)</b> — fix these first. Reason is labeled on each product below.</div>':'')+
-    '<p>'+stat(mine+' / 10','my reserved batch')+stat(showing,'showing now'+(showing<mine?' (lane/search filter hides '+(mine-showing)+' — clear filter to see all)':''))+stat(queueMeta.availableCount||0,'available to reserve')+stat(corr,'↩ corrections to fix')+'</p>'+(mine<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">📦 Reserve '+(mine?'more products (top up to 10)':'10 products')+'</button></p>':'<p><small>Batch full (10). Finish or release products, then reserve more.</small></p>');
+  el.innerHTML=(capState.capReached?'<div class="correction">⏸ <b>Timer stopped at assigned hours</b> — you are still logged in. Work actions are paused until the next timer window. '+esc(capState.message||'')+'</div>':'')+(corr?'<div class="correction">↩ <b>'+corr+' returned correction(s)</b> — fix these first. Reason is labeled on each product below.</div>':'')+
+    '<p>'+stat(mine+' / 10','my reserved batch')+stat(showing,'showing now'+(showing<mine?' (lane/search filter hides '+(mine-showing)+' — clear filter to see all)':''))+stat(queueMeta.availableCount||0,'available to reserve')+stat(corr,'↩ corrections to fix')+'</p>'+(capState.capReached?'<p><small>Reserve paused — timer stopped at assigned hours (still logged in).</small></p>':mine<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">📦 Reserve '+(mine?'more products (top up to 10)':'10 products')+'</button></p>':'<p><small>Batch full (10). Finish or release products, then reserve more.</small></p>');
 }
 var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
 function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -435,7 +441,7 @@ function renderQueue(){
   document.getElementById('queue').innerHTML = items.length ? items.map(function(x){
     var fid=driveFileId(x.video);
     var c=x.claim||null, mine=!!(c&&c.mine), taken=!!(c&&!c.mine);
-    var canWork=mine || (!c && role==='owner');
+    var canWork=(mine || (!c && role==='owner')) && !(role!=='owner'&&capState.capReached);
     var corr=x.correction||null;
     var corrHtml=corr?'<div class="correction">↩ <b>RETURNED FOR CORRECTION</b> · status: '+esc(corr.status)+
       '<br><span class="reason">Why returned: '+esc(corr.reasonLabel)+'</span>'+(corr.reasonDetail?' — '+esc(corr.reasonDetail):'')+
@@ -454,12 +460,12 @@ function renderQueue(){
       ? ' <select id="reassign-'+x.row+'" style="width:auto;max-width:100%;display:inline-block;margin:6px 0">'+queueMeta.staffEmails.map(function(e){return '<option>'+esc(e)+'</option>';}).join('')+'</select> <button class="ghost" onclick="reassignReservation('+x.row+')">Reassign</button>' : '';
     var claimBtns = corr
       ? (role==='owner' ? '<button class="ghost" onclick="cancelCorrection('+x.row+')">Cancel correction</button>'+reassignHtml
-        : (corr.status==='returned'?'<button class="ghost" onclick="disputeCorrection('+x.row+')">Contest — I think my link is correct</button> <small>or fix it below. Corrections cannot be released/skipped.</small>'
+        : (corr.status==='returned'?'<button class="ghost" onclick="disputeCorrection('+x.row+')"'+(capState.capReached?' disabled':'')+'>Contest — I think my link is correct</button> <small>or fix it below. Corrections cannot be released/skipped.</small>'
           :'<small>Dispute pending re-check — previous link kept visible.</small>'))
       : taken
       ? (role==='owner' ? '<button class="ghost" onclick="releaseClaim('+x.row+')">Release reservation</button>'+reassignHtml : '')
       : mine
-        ? '<button class="ghost" onclick="skipProduct('+x.row+')">⏭ Skip (reason required)</button> <button class="ghost" onclick="releaseClaim('+x.row+')">Release</button>'+reassignHtml
+        ? '<button class="ghost" onclick="skipProduct('+x.row+')"'+(capState.capReached?' disabled':'')+'>⏭ Skip (reason required)</button> <button class="ghost" onclick="releaseClaim('+x.row+')">Release</button>'+reassignHtml
         : (role==='owner' ? reassignHtml : '');
     var pr=x.priority||null;
     var prioHtml=pr?'<div><span class="prio">🔥 Priority '+esc(pr.score)+((pr.reasons&&pr.reasons.length)?' <small>· '+esc(pr.reasons.join(' · '))+'</small>':'')+'</span></div>':'';
@@ -470,7 +476,7 @@ function renderQueue(){
       '<div class="remaprow"><label><small>Category / Page:</small></label><select id="lane-'+x.row+'"'+(canWork?'':' disabled')+'>'+
         LANES.map(function(l){ return '<option'+(l===x.page?' selected':'')+'>'+l+'</option>'; }).join('')+
       '</select><button class="ghost" style="flex:0" onclick="remapLane('+x.row+')"'+(canWork?'':' disabled')+'>Remap</button></div>'+
-      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(corr&&mine?'Paste CORRECTED exact-product link':taken?'Locked — reserved by another staff':mine||canWork?'Paste Shopee link (s.shopee.ph/...)':'Reserve your batch first')+'"'+(canWork?'':' disabled')+'>'+
+      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(capState.capReached&&role!=='owner'?'Timer stopped at assigned hours — actions paused (still logged in)':corr&&mine?'Paste CORRECTED exact-product link':taken?'Locked — reserved by another staff':mine||canWork?'Paste Shopee link (s.shopee.ph/...)':'Reserve your batch first')+'"'+(canWork?'':' disabled')+'>'+
       '<button style="flex:0" onclick="saveLink('+x.row+')"'+(canWork?'':' disabled')+'>Save</button></div></div>';
   }).join('') : (role==='owner'?'<p>No products waiting for links here. 🎉</p>':'<p>No reserved products yet — click <b>Reserve 10 products</b> above to get your batch.</p>');
 }
@@ -519,8 +525,8 @@ function loadOwner(){
     document.getElementById('owner').innerHTML = skipHtml + corrHtml + claimsHtml + r.staff.map(function(s){
       var t=s.stats;
       return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'verified links today')+stat(t.linksWeek,'verified links week')+(t.correctionsReturned?stat(t.correctionsReturned,'↩ returned deducted'):'')+
-        stat(t.hoursWeek+'h / '+s.hrsWeek+'h','hours week (cap)')+stat('$'+t.payWeek,'pay week')+
-        (s.cap?stat(Math.floor(s.cap.todayMinutes/60)+'h '+Math.round(s.cap.todayMinutes%60)+'m / '+s.hrsDay+'h','logged today'):'')+
+        stat(t.hoursWeek+'h / '+s.hrsWeek+'h','paid timer week (cap)')+stat('$'+t.payWeek,'pay week')+
+        (s.cap?stat(Math.floor(s.cap.timerTodayMinutes/60)+'h '+Math.round(s.cap.timerTodayMinutes%60)+'m / '+s.hrsDay+'h',s.cap.timerStopped?'⏸ timer stopped at cap (still logged in)':'paid timer today'):'')+
         currentLogsHtml(t, true)+
         '<div class="adjrow"><label>Date<input id="adjdate-'+s.email+'" type="date" value="'+(s.cap?s.cap.date:'')+'"></label>'+
         '<label>Deduct/add hours<input id="adjh-'+s.email+'" type="number" min="0" step="1" value="0"></label>'+
@@ -535,7 +541,7 @@ function loadOwner(){
         '<label>Hours/day<input id="hd-'+s.email+'" type="number" step="0.5" value="'+s.hrsDay+'"></label>'+
         '<label>Hours/week<input id="hw-'+s.email+'" type="number" step="0.5" value="'+s.hrsWeek+'"></label>'+
         '<button class="gold" onclick="saveSettings(\''+s.email+'\')">Save rate/hours</button></div>'+
-        (s.presence?'<p><b>Status:</b> '+s.presence.status+(s.presence.sessionStart?' · session since '+s.presence.sessionStart+' ('+s.presence.elapsedHours+'h elapsed)':'')+(s.presence.lastSeen?' · last seen '+s.presence.lastSeen:'')+'</p>':'')+
+        (s.presence?'<p><b>Status:</b> '+s.presence.status+(s.presence.sessionStart?' · session since '+s.presence.sessionStart+' ('+s.presence.actualElapsedHours+'h logged in actual · '+s.presence.timerHoursToday+'h paid timer today)':'')+(s.presence.lastSeen?' · last seen '+s.presence.lastSeen:'')+'</p>':'')+
         '<p><button class="ghost" onclick="forceLogout(\''+s.email+'\')">Log out staff</button> '+
         '<button class="ghost" onclick="ownerReset(\''+s.email+'\')">Reset password</button></p>';
     }).join('<hr>');

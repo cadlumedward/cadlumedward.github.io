@@ -83,17 +83,24 @@ function login(req){
     return {ok:false,error:'wrong email or password'};
   }
   sheet('Staff').getRange(s.row,11,1,2).setValues([[0,'']]);
-  if (s.role === 'staff') {
-    var capBlock = capBlockReason(s, true);
-    if (capBlock) { logEvent(s.email,'login_blocked_cap',capBlock.message);
-      return {ok:false,error:capBlock.message,capReached:true,cap:capBlock.cap}; }
-  }
+  // CAP-STAY-LOGGED-IN (Edward, Dec 16): reaching assigned hours stops
+  // the paid timer + work actions, NEVER the login/session. Login at/after
+  // cap is allowed; an already-open session is kept (not superseded).
   var token = Utilities.getUuid();
   CacheService.getScriptCache().put('tok_'+token, s.email+'|'+s.epoch, 21600);
-  if (s.role === 'staff') { closeOpenSessions(s.email, 'superseded by new login');
-    sheet('Sessions').appendRow([s.email, new Date(), '', '', s.rate, '']); }
-  setPresence(s.email, 0, new Date());
-  return {ok:true, token:token, email:s.email, role:s.role, mustChange:s.mustChange};
+  var sessionStart = new Date();
+  if (s.role === 'staff') {
+    var existing = openSession(s.email);
+    if (existing) sessionStart = (existing.login instanceof Date) ? existing.login : new Date(existing.login);
+    else sheet('Sessions').appendRow([s.email, sessionStart, '', '', s.rate, '']);
+  }
+  setPresence(s.email, 0, sessionStart);
+  var cap = s.role==='staff' ? capInfo(s) : null;
+  var block = s.role==='staff' ? capBlockReason(s) : null;
+  if (block) logEvent(s.email,'login_cap_timer_stopped',block.message);
+  return {ok:true, token:token, email:s.email, role:s.role, mustChange:s.mustChange,
+    cap:cap, capReached:!!block, timerStopped:!!block,
+    message:block ? block.message : 'Logged in. Shift timer running.'};
 }
 function logout(req){
   var s = auth(req);
@@ -674,6 +681,7 @@ function cancelCorrection(req){
 }
 function disputeCorrection(req){
   var s=auth(req), row=Number(req.row), note=String(req.note||'').trim();
+  var capErr=guardCap(s); if (capErr) return capErr;
   if(!note) return {ok:false,error:'dispute note required — explain why your link is correct'};
   return withClaimLock(function(){
     var c=openCorrectionForRow(row);
@@ -790,6 +798,7 @@ function syncSkipToTracker(k){
 }
 function skipProduct(req){
   var s=auth(req), row=Number(req.row);
+  var capErr=guardCap(s); if (capErr) return capErr;
   var label=String(req.reasonLabel||'').trim();
   var note=String(req.note||'').trim();
   if(SKIP_REASONS.indexOf(label)<0)
@@ -851,6 +860,7 @@ function reviewSkip(req){
 }
 function getQueue(req){
   var s=auth(req);
+  var capBlock=s.role==='staff'?capBlockReason(s):null;
   var claims=activeClaims(), byRow={};
   claims.forEach(function(c){ byRow[c.row]=publicClaim(c,s.email); });
   var all = poolRows(); // pre-sorted snapshot (60s), claims fresh above
@@ -892,6 +902,8 @@ function getQueue(req){
       .filter(function(k){return s.role==='owner'||k.staff===s.email;}).map(publicSkip),
     skipReasons:SKIP_REASONS,
     reservationTtlHours:CLAIM_TTL_MS/3600000, availableCount:availableCount,
+    cap:s.role==='staff'?capInfo(s):null, capReached:!!capBlock,
+    timerStopped:!!capBlock, capMessage:capBlock?capBlock.message:'',
     myReserved:s.role==='owner'?mine.length:visible.length,
     myClaims:mine.map(function(c){return publicClaim(c,s.email);}),
     staffEmails: s.role==='owner' ? staffRows().filter(function(x){return x.role==='staff';})
@@ -961,7 +973,7 @@ function saveLink(req){
   });
 }
 function getStatus(req){
-  auth(req);
+  var s=auth(req);
   var counts = {};
   trackerRows().forEach(function(r){
     var p = r.page || 'Unassigned';
@@ -990,7 +1002,16 @@ function getStatus(req){
     if(c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification')
       corrSummary.byAssignee[c.assignee]=(corrSummary.byAssignee[c.assignee]||0)+1; });
   var sk=allSkips();
+  // Staff timer sync for owner/dashboard (self only for staff): timer may
+  // be stopped at assigned cap while presence/session remains logged in.
+  var staffTimer=staffRows().filter(function(x){return x.role==='staff'&&
+    (s.role==='owner'||x.email===s.email);}).map(function(x){
+      var c=capInfo(x), pr=presenceFor(x,c);
+      return {email:x.email,hrsDay:x.hrsDay,hrsWeek:x.hrsWeek,cap:c,
+        capReached:c.capReached,timerStopped:c.timerStopped,
+        sessionStaysLoggedIn:true,presence:pr}; });
   return {ok:true, pages:counts, rental:rental, weekly:weekly, corrections:corrSummary,
+    staffTimer:staffTimer,
     skips:{pendingReview:sk.filter(function(k){return k.status==='skipped_pending_review';}).length,
       confirmed:sk.filter(function(k){return k.status==='confirmed_skip';}).length,
       permanentNoCommission:sk.filter(function(k){return k.status==='permanent_no_commission';}).length}};
@@ -1050,10 +1071,13 @@ function periodStats(email){
     var outT = isOpen ? 0 : ((ses[j][2] instanceof Date) ? ses[j][2].getTime() : new Date(ses[j][2]).getTime());
     if (!isOpen && !(outT > since)) continue;
     var alloc = daily.sessionPaid[j+1] || {paidMinutes:0,pay:0};
+    var loginT=(ses[j][1] instanceof Date)?ses[j][1].getTime():new Date(ses[j][1]).getTime();
     var rec = {sheetRow:j+1, login:fmtDT(ses[j][1]),
       logout:isOpen?'(still logged in)':fmtDT(ses[j][2]),
-      hours:Math.round((Number(ses[j][3])||0)*100)/100,
+      hours:Math.round((isOpen?alloc.paidMinutes/60:(Number(ses[j][3])||0))*100)/100,
+      actualHours:Math.round(Math.max(0,((isOpen?Date.now():outT)-loginT)/3600000)*100)/100,
       paidHours:Math.round(alloc.paidMinutes/60*100)/100,
+      timerStopped:isOpen&&capInfo(staff).timerStopped,
       pay:Math.round(alloc.pay*100)/100, open:isOpen};
     if (isOpen) {
       if (openIdx>=0) st.sessions[openIdx]=rec;
@@ -1366,21 +1390,19 @@ function closeOpenSession(email, reason){
 function heartbeat(req){
   var s=auth(req);
   var idle=Number(req.idleSeconds)||0;
-  // No idle auto-logout (Edward, Dec 14). BUT daily/weekly cap (Edward,
-  // Dec 15): at the staff's configured hours/day (or hours/week) the log
-  // STOPS — session auto-closes at the cap and the token is invalidated.
-  if (s.role==='staff'){
-    var block=capBlockReason(s, true);
-    if (block){
-      logEvent(s.email,'cap_auto_stop',block.message);
-      invalidateSessions(s);
-      return {ok:false,error:block.message,capReached:true,cap:block.cap};
-    }
-  }
+  // No idle auto-logout (Edward, Dec 14) and NO cap auto-logout (Edward,
+  // Dec 16): at assigned hours/day or hours/week only the paid timer stops
+  // and work actions pause; session/token/presence stay logged in.
   setPresence(s.email, idle, null);
-  return {ok:true, cap:s.role==='staff'?capInfo(s):null};
+  if (s.role==='staff'){
+    var block=capBlockReason(s);
+    return {ok:true, cap:capInfo(s), capReached:!!block,
+      timerStopped:!!block, sessionStaysLoggedIn:true,
+      message:block?block.message:''};
+  }
+  return {ok:true, cap:null, capReached:false, timerStopped:false};
 }
-function presenceFor(staff){
+function presenceFor(staff, capIn){
   var p=getPresence(staff.email), o=openSession(staff.email);
   var now=Date.now(), status='Offline', lastSeenStr='', elapsed=null, startStr='';
   if (p && p.lastSeen){
@@ -1392,7 +1414,14 @@ function presenceFor(staff){
   if (o){ var lt=(o.login instanceof Date)?o.login:new Date(o.login);
     startStr=Utilities.formatDate(lt,TZ,'yyyy-MM-dd HH:mm:ss');
     elapsed=Math.round((now-lt.getTime())/36000)/100; }
-  return {status:status, lastSeen:lastSeenStr, sessionStart:startStr, elapsedHours:elapsed};
+  var cap=capIn||capInfo(staff);
+  if (o && cap.timerStopped && status!=='Offline')
+    status += ' · timer stopped at cap — still logged in';
+  return {status:status, lastSeen:lastSeenStr, sessionStart:startStr,
+    elapsedHours:elapsed, actualElapsedHours:elapsed,
+    timerHoursToday:Math.round(cap.timerTodayMinutes/60*100)/100,
+    capReached:cap.capReached, timerStopped:cap.timerStopped,
+    sessionStaysLoggedIn:!!o, cap:cap};
 }
 function ownerForceLogout(req){
   var s=auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
@@ -1460,12 +1489,15 @@ function remapLane(req){
 }
 
 
-// ===== Daily/weekly cap + owner log edits (Edward, Dec 15, 2026) =====
-// Cap follows the OWNER DASHBOARD settings per staff: daily log max =
-// hours/day, weekly max = hours/week (Mon-Sun, Asia/Manila). At the cap
-// the log STOPS: session auto-closes, token invalidated, login/insert/
-// reserve blocked. Next daily hours start after 12:01 AM next day Manila;
-// next weekly hours after 12:01 AM next Monday. Owner can edit logs:
+// ===== Daily/weekly cap + owner log edits (Edward, Dec 15-16, 2026) =====
+// Cap follows the OWNER DASHBOARD settings per staff: paid timer max =
+// assigned hours/day, weekly max = hours/week (Mon-Sun, Asia/Manila).
+// At the cap ONLY the timer stops + work actions pause (reserve/insert/
+// remap/skip/dispute). Staff MAY stay logged in / log in again; session,
+// token and presence are never auto-closed/invalidated by the cap, and
+// Sessions.logout records the ACTUAL logout when they finally log out.
+// Next daily timer starts after 12:01 AM next day Manila; next weekly
+// timer after 12:01 AM next Monday. Owner can edit logs:
 // deduct/add minutes per staff per day (reason required, audited) and
 // edit a session's duration. Pay = clamp(min(raw,dailyCap)+adjustment,
 // 0, dailyCap), then allocated within the weekly cap chronologically.
@@ -1490,18 +1522,23 @@ function weekStartStr(ds){ // Monday of the week containing ds
 }
 function manilaDayStartMs(ds){ return dateStrToUTCms(ds)-8*3600000; } // Manila=UTC+8
 function sessionSegments(loginD, endD, storedMinutes){
-  // Split [login,end] into Manila-day segments. Closed sessions whose
-  // stored hours were edited/capped scale proportionally.
+  // Split [login,end] into Manila-day segments. Closed stored minutes =
+  // paid-timer minutes: allocate CHRONOLOGICALLY from login (timer stops
+  // at cap/edit limit; later stayed-logged-in time earns 0), never
+  // proportionally across midnight. Stored > actual (owner edit up)
+  // scales proportionally.
   var totalMin=Math.max(0,(endD-loginD)/60000), segs=[];
   if (!(totalMin>0)) return segs;
-  var scale=(storedMinutes===null||storedMinutes===undefined)?1:
-    Math.max(0,storedMinutes)/totalMin;
-  var cur=loginD.getTime();
+  var stored=(storedMinutes===null||storedMinutes===undefined)?null:Math.max(0,storedMinutes);
+  var scale=(stored===null||stored<=totalMin)?1:stored/totalMin;
+  var remaining=stored, cur=loginD.getTime();
   while (cur<endD.getTime()){
     var ds=manilaDateStr(new Date(cur));
     var nextMidnight=manilaDayStartMs(addDaysStr(ds,1));
     var segEnd=Math.min(endD.getTime(), nextMidnight);
-    segs.push({date:ds, minutes:(segEnd-cur)/60000*scale, startMs:cur, endMs:segEnd});
+    var mins=(segEnd-cur)/60000*scale;
+    if (stored!==null && stored<=totalMin){ mins=Math.min(mins,remaining); remaining-=mins; }
+    segs.push({date:ds, minutes:mins, startMs:cur, endMs:segEnd});
     cur=segEnd;
   }
   return segs;
@@ -1604,46 +1641,63 @@ function capInfo(staff){
   for (var i=0;i<7;i++) weekRaw+=raw[addDaysStr(wk,i)]||0;
   weekRaw=Math.round(weekRaw*10)/10;
   var capD=dailyCapMinutes(staff), capW=weeklyCapMinutes(staff);
+  // Paid TIMER minutes from chronological daily/weekly allocation
+  // (dailyPaid): stayed-logged-in actual elapsed beyond cap / overnight
+  // must NOT consume today's or this week's timer.
+  var paid=dailyPaid(staff,0,true).days;
+  var timerToday=paid[today]?Math.round(paid[today].paidMinutes*10)/10:0;
+  var timerWeek=0;
+  for (var j=0;j<7;j++){ var pd=paid[addDaysStr(wk,j)]; if(pd) timerWeek+=pd.paidMinutes; }
+  timerWeek=Math.round(timerWeek*10)/10;
+  var yest=addDaysStr(today,-1);
+  var yesterdayTimer=paid[yest]?Math.round(paid[yest].paidMinutes*10)/10:0;
+  var reached=timerToday>=capD||timerWeek>=capW;
   return {date:today,weekStart:wk,dailyCapMinutes:capD,weeklyCapMinutes:capW,
-    todayMinutes:todayRaw,weekMinutes:weekRaw,
-    remainingTodayMinutes:Math.max(0,Math.round((capD-todayRaw)*10)/10),
-    remainingWeekMinutes:Math.max(0,Math.round((capW-weekRaw)*10)/10),
-    dailyReached:todayRaw>=capD,weeklyReached:weekRaw>=capW};
+    // todayMinutes/weekMinutes = paid TIMER minutes (stops at assigned cap);
+    // actual* = stayed-logged-in elapsed incl. beyond cap.
+    todayMinutes:timerToday,weekMinutes:timerWeek,
+    timerTodayMinutes:timerToday,timerWeekMinutes:timerWeek,
+    actualTodayMinutes:todayRaw,actualWeekMinutes:weekRaw,
+    yesterdayTimerMinutes:yesterdayTimer,
+    yesterdayActualMinutes:Math.round((raw[yest]||0)*10)/10,
+    yesterdayCapReached:(raw[yest]||0)>=capD,
+    remainingTodayMinutes:Math.max(0,Math.round((capD-timerToday)*10)/10),
+    remainingWeekMinutes:Math.max(0,Math.round((capW-timerWeek)*10)/10),
+    remainingMinutes:Math.max(0,Math.round(Math.min(capD-timerToday,capW-timerWeek)*10)/10),
+    dailyReached:timerToday>=capD,weeklyReached:timerWeek>=capW,
+    capReached:reached,timerStopped:reached,actionsBlocked:reached,
+    sessionStaysLoggedIn:true};
 }
 function capMessage(staff, kind, cap){
   var today=manilaDateStr(new Date());
   if (kind==='weekly')
-    return 'Weekly limit reached ('+(cap.weeklyCapMinutes/60)+'h this week). Your log has stopped. '+
-      'Next hours can start after 12:01 AM on Monday '+addDaysStr(cap.weekStart,7)+' (Philippine time).';
-  return 'Daily limit reached ('+(cap.dailyCapMinutes/60)+'h today). Your log has stopped. '+
-    'Next hours can start after 12:01 AM tomorrow '+addDaysStr(today,1)+' (Philippine time).';
+    return 'Weekly limit reached ('+(cap.weeklyCapMinutes/60)+'h this week). Your timer has stopped at your assigned hours — you may stay logged in, but work actions are paused. '+
+      'Next timer can start after 12:01 AM on Monday '+addDaysStr(cap.weekStart,7)+' (Philippine time).';
+  return 'Daily limit reached ('+(cap.dailyCapMinutes/60)+'h today). Your timer has stopped at your assigned hours — you may stay logged in, but work actions are paused. '+
+    'Next timer can start after 12:01 AM tomorrow '+addDaysStr(today,1)+' (Philippine time).';
 }
-function capBlockReason(staff, autoClose){
-  // Returns {message,cap} if staff may not work now; auto-closes an open
-  // session at the cap moment when autoClose is true.
+function capBlockReason(staff){
+  // Returns {message,cap} if WORK ACTIONS are paused at cap. Never closes
+  // the session or invalidates the token (Edward, Dec 16).
   var now=new Date(), cap=capInfo(staff), today=cap.date;
   var earlyMorning = manilaTimeStr(now) < '00:01:00';
   if (earlyMorning && !cap.dailyReached){
     // Yesterday capped: next hours only after 12:01 AM today.
-    var raw=rawMinutesByDay(staff.email,true,now);
-    if ((raw[addDaysStr(today,-1)]||0) >= cap.dailyCapMinutes)
-      return {message:'Daily limit was reached yesterday. Next hours can start after 12:01 AM today (Philippine time).',cap:cap};
+    if (cap.yesterdayCapReached)
+      return {message:'Daily limit was reached yesterday. Your timer is stopped — you may stay logged in, but work actions resume after 12:01 AM today (Philippine time).',cap:cap};
   }
   if (!cap.dailyReached && !cap.weeklyReached) return null;
-  if (autoClose){
-    var o=openSession(staff.email);
-    if (o) closeSessionRow(o.row, now, 'daily/weekly cap reached — log stopped');
-  }
   return {message:capMessage(staff, cap.weeklyReached&&!cap.dailyReached?'weekly':'daily', cap),
           cap:capInfo(staff)};
 }
 function guardCap(s){
   if (s.role!=='staff') return null;
-  var block=capBlockReason(s,true);
+  var block=capBlockReason(s);
   if (!block) return null;
   logEvent(s.email,'cap_blocked_action',block.message);
-  invalidateSessions(s);
-  return {ok:false,error:block.message,capReached:true,cap:block.cap};
+  // No invalidateSessions / session close: staff stays logged in.
+  return {ok:false,error:block.message,capReached:true,timerStopped:true,
+    sessionStaysLoggedIn:true,cap:block.cap};
 }
 function closeSessionRow(sheetRow, outDate, reason){
   var sh=sheet('Sessions');
@@ -1678,11 +1732,15 @@ function closeSessionRow(sheetRow, outDate, reason){
   });
   var hours=Math.round(allowed/60*100)/100;
   var pay=Math.round(hours*rate*100)/100;
-  var logoutAt=capped&&capMoment?capMoment:outDate;
+  // Sessions.logout = ACTUAL logout (staff may have stayed logged in long
+  // past cap); hours/pay = paid timer only, stopped at assigned cap.
+  var logoutAt=outDate;
   sh.getRange(sheetRow,3,1,4).setValues([[logoutAt,hours,rate,pay]]);
-  if (capped) logEvent(email,'session_capped',(reason||'')+' stored '+hours+'h (cap '+
-    (capD/60)+'h/day, '+(capW/60)+'h/week)');
-  return {hours:hours,pay:pay,capped:capped,logout:fmtDT(logoutAt)};
+  if (capped) logEvent(email,'session_capped',(reason||'')+' timer stored '+hours+'h (cap '+
+    (capD/60)+'h/day, '+(capW/60)+'h/week); stayed logged in until actual logout '+fmtDT(logoutAt)+
+    (capMoment?'; timer stopped '+fmtDT(capMoment):''));
+  return {hours:hours,pay:pay,capped:capped,timerStopped:capped,
+    timerStoppedAt:capMoment?fmtDT(capMoment):'',logout:fmtDT(logoutAt)};
 }
 function ownerAdjustLog(req){
   var s=auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
