@@ -60,7 +60,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 .stafftoggle{width:100%}
 .staffdetail{margin-top:14px;border-top:1px solid #3a2f1f;padding-top:6px}
 .staffdetail h4{margin:16px 0 6px;color:#FFC531}
-details.ops{margin:12px 0;border:1px solid #3a2f1f;border-radius:10px;padding:10px 12px}
+.logedit{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.logedit input{width:auto;height:38px;min-height:38px;margin:0;padding:6px 8px;font-size:14px}.logedit input.dur{width:76px}.logedit input.rsn{width:150px}.logedit button{min-height:38px;padding:7px 12px}details.ops{margin:12px 0;border:1px solid #3a2f1f;border-radius:10px;padding:10px 12px}
 details.ops summary{cursor:pointer;font-weight:700;min-height:32px}
 @media (max-width:640px){.bigstats{grid-template-columns:repeat(2,1fr)}.bigstat b{font-size:24px}}
 </style></head><body>
@@ -93,7 +93,7 @@ details.ops summary{cursor:pointer;font-weight:700;min-height:32px}
 
 <div id="panel-owner" class="tabpanel hidden">
 <section id="ownerCard" class="card"><h2>Owner Dashboard — Staff Activity &amp; Salary</h2>
-<div id="owner"></div><p><small id="ownerAsOf"></small></p><button class="ghost" onclick="loadOwner()">Refresh</button>
+<div id="owner"></div><div id="ownerLogs"></div><p><small id="ownerAsOf"></small></p><button class="ghost" onclick="loadOwner()">Refresh</button>
 <p><button class="ghost" onclick="setupBackups()">Enable daily backups (~2 AM)</button>
 <button class="ghost" onclick="runBackup()">Run backup now</button></p></section>
 </div>
@@ -150,7 +150,7 @@ function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=cap
 var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = localStorage.getItem('tok') || '', queueData = [], role = localStorage.getItem('role') || '', myEmail = localStorage.getItem('email') || '';
 function toggleEye(id,btn){ var i=document.getElementById(id); var show=i.type==='password'; i.type=show?'text':'password'; btn.textContent=show?'🙈':'👁'; btn.setAttribute('aria-label',show?'Hide password':'Show password'); i.focus(); }
 function msg(t, ok){ var m=document.getElementById('msg'); m.textContent=t; m.className='msg '+(ok?'okm':'err'); m.style.display='block'; }
-var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1};
+var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1};
 function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user/i.test(r.error||''); }
 function apiOnce(action, extra){
   var body = Object.assign({action:action, token:token}, extra||{});
@@ -266,11 +266,12 @@ function logout(){
   });
 }
 function loadAll(){ loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); } // queue first: reserve must not wait behind stats/status
+function fmtDurH(h){ var m=Math.round((Number(h)||0)*60); return Math.floor(m/60)+':'+('0'+(m%60)).slice(-2); }
 function sessionsTable(sessions, editable){
   if(!sessions||!sessions.length) return '<p><small>No sessions in this period yet.</small></p>';
-  return '<div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Logged in (actual)</th><th>Paid timer (capped)</th><th>Pay</th>'+(editable?'<th>Edit</th>':'')+'</tr>'+
+  return '<div class="tablewrap"><table><tr><th>Login</th><th>Logout</th><th>Logged in (actual)</th><th>Paid timer (capped)</th><th>Pay</th>'+(editable?'<th>Edit duration H:MM · reason · Save / Delete (this row)</th>':'')+'</tr>'+
     sessions.map(function(x){ return '<tr><td>'+fmtDT(x.login)+'</td><td>'+fmtDT(x.logout)+(x.timerStopped?' <small>(timer stopped at cap)</small>':'')+'</td><td>'+(x.actualHours!==undefined?x.actualHours:x.hours)+'h</td><td>'+(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+x.pay+'</td>'+
-      (editable&&x.sheetRow&&!x.open?'<td><button class="ghost" onclick="editSession('+x.sheetRow+','+x.hours+')">Edit</button></td>':editable?'<td></td>':'')+'</tr>'; }).join('')+'</table></div>';
+      (editable&&x.sheetRow&&!x.open?'<td><div class="logedit"><input class="dur" id="dur-'+x.sheetRow+'" value="'+fmtDurH(x.hours)+'" placeholder="1:30" pattern="[0-9]+:[0-5][0-9]" aria-label="Duration H:MM"><input class="rsn" id="rsn-'+x.sheetRow+'" placeholder="Reason (required)" aria-label="Reason"><button class="gold" onclick="saveSessionInline('+x.sheetRow+')">Save</button><button class="ghost" onclick="deleteLogRow(\'Sessions\','+x.sheetRow+')">Delete</button></div></td>':editable?'<td><small>open session</small></td>':'')+'</tr>'; }).join('')+'</table></div>';
 }
 function adjustmentsHtml(stats){
   if(!stats.adjustments||!stats.adjustments.length) return '';
@@ -278,14 +279,14 @@ function adjustmentsHtml(stats){
     return (a.minutes<0?'−':'+')+Math.abs(a.minutes)+' min · '+a.date+' · '+esc(a.reason)+' ('+a.datetime+')';
   }).join('<br>')+'</small></p>';
 }
-function insertionsTable(ins){
+function insertionsTable(ins, editable){
   if(!ins||!ins.length) return '<p><small>No links inserted in this period yet.</small></p>';
-  return '<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Link</th></tr>'+
-    ins.map(function(x){ return '<tr><td>'+fmtDT(x.datetime)+'</td><td>'+esc(x.product)+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td></tr>'; }).join('')+'</table></div>';
+  return '<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Link</th>'+(editable?'<th>Delete</th>':'')+'</tr>'+
+    ins.map(function(x){ return '<tr><td>'+fmtDT(x.datetime)+'</td><td>'+esc(x.product)+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td>'+(editable?(x.sheetRow?'<td><button class="ghost" onclick="deleteLogRow(\'Insertions\','+x.sheetRow+')">Delete</button></td>':'<td></td>'):'')+'</tr>'; }).join('')+'</table></div>';
 }
 function currentLogsHtml(stats, editable){
   return '<p><small><b>Current period logs</b> (since last payment'+(stats.currentPeriodSince&&stats.currentPeriodSince!=='start'?' · '+stats.currentPeriodSince:'')+') — paid logs are archived under payment history below.</small></p>'+
-    sessionsTable(stats.sessions, editable)+adjustmentsHtml(stats)+insertionsTable(stats.insertions);
+    sessionsTable(stats.sessions, editable)+adjustmentsHtml(stats)+insertionsTable(stats.insertions, editable);
 }
 function paymentHistoryHtml(payroll){
   if(!payroll||!payroll.history||!payroll.history.length) return '<p><small>No payment history yet.</small></p>';
@@ -624,7 +625,8 @@ function loadOwner(){
       '<p><button class="gold" onclick="rejectLink()">↩ Return for correction</button></p></details>';
     document.getElementById('owner').innerHTML =
       '<p><small>Tap a staff card button to see done tasks, reserved, incorrect today, and fixed. Detail stays hidden until clicked.</small></p>'+
-      '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
+       '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
+    if(window.renderOwnerLogs) renderOwnerLogs();
   });
 }
 function rejectLink(){
@@ -729,15 +731,24 @@ function adjustLog(email, mode){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok) loadOwner();
   }).catch(function(e){ msg('Connection error: '+e); });
 }
-function editSession(sheetRow, oldHours){
-  var v=prompt('Edit session duration (currently '+oldHours+'h). Enter as H:MM, e.g. 1:30', oldHours+':00');
-  if(v===null) return;
-  var m=String(v).trim().match(/^(\d+)(?::([0-5]?\d))?$/);
-  if(!m) return msg('Enter duration as H:MM, e.g. 1:30');
-  var reason=prompt('Reason for editing this log (required):');
-  if(!reason||!reason.trim()) return msg('Reason is required for log edits.');
-  api('ownerEditSession',{sessionRow:sheetRow,hours:Number(m[1]),mins:Number(m[2]||0),reason:reason.trim()}).then(function(r){
-    msg(r.ok?r.message:r.error,r.ok); if(r.ok) loadOwner();
+function saveSessionInline(sheetRow){
+  var v=document.getElementById('dur-'+sheetRow).value.trim();
+  var reason=document.getElementById('rsn-'+sheetRow).value.trim();
+  var m=v.match(/^(\d+):([0-5]\d)$/);
+  if(!m) return msg('Enter duration directly in this row as H:MM, e.g. 1:30');
+  if(!reason) return msg('Reason is required — type it in this row.');
+  if(!confirm('Save session row '+sheetRow+' duration '+v+'? Reason: '+reason)) return;
+  api('ownerEditSession',{sessionRow:sheetRow,hours:Number(m[1]),mins:Number(m[2]),reason:reason}).then(function(r){
+    msg(r.ok?(r.message||'Session log saved.'):r.error,r.ok); if(r.ok) loadOwner();
+  }).catch(function(e){ msg('Connection error: '+e); });
+}
+function deleteLogRow(tab, sheetRow){
+  var rsnEl=document.getElementById('rsn-'+sheetRow);
+  var reason=rsnEl?rsnEl.value.trim():'';
+  if(!confirm('Delete this '+tab+' log row '+sheetRow+' permanently?'+(reason?' Reason: '+reason:'')+'\nThis cannot be undone from the dashboard.')) return;
+  api('deleteLog',{tab:tab,sheetRow:sheetRow,reason:reason||'owner delete from dashboard'}).then(function(r){
+    if(!r.ok&&/unknown action/i.test(r.error||'')) return msg('Delete backend not deployed yet — use Logs sheet Delete row, or deploy backend-owner-logs.gs. Nothing deleted.');
+    msg(r.ok?'Log deleted.':r.error,r.ok); if(r.ok){ loadOwner(); if(window.renderOwnerLogs) renderOwnerLogs(); }
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 function saveSettings(email){
@@ -748,5 +759,135 @@ function saveSettings(email){
     msg(r.ok?'Settings saved for '+email:r.error, r.ok); loadOwner();
   });
 }
+/**
+ * OWNER-ONLY LOG VIEW — INLINE EDIT + DELETE (no prompt, no top form)
+ * Paste into staff/index.html; add <div id="ownerLogs"></div> in Owner View
+ * only; call renderOwnerLogs() when Owner View opens.
+ * Each row: fields editable inline, Save / Cancel / Delete per row.
+ * Sessions row: staff | login | logout | duration H:MM | rate | pay.
+ * Duration validated H:MM; pay auto-recalcs duration x rate (editable =
+ * manual override). Server enforces owner-only on read/edit/delete.
+ * API adapter: window.OWNER_LOG_API(action,payload) or existing api/callApi.
+ */
+(function () {
+  var TABS = ['Sessions', 'Insertions', 'Reservations', 'Corrections', 'Skips'];
+  var state = { tab: 'Sessions', rows: [], editing: -1 };
+  function call(a, p) {
+    if (typeof window.OWNER_LOG_API === 'function') return window.OWNER_LOG_API(a, p);
+    if (typeof window.api === 'function') return window.api(a, p);
+    if (typeof window.callApi === 'function') return window.callApi(a, p);
+    if (typeof window.postAction === 'function') return window.postAction(a, p);
+    return Promise.reject(new Error('No API helper: set window.OWNER_LOG_API'));
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function parseDur(s) { var m = String(s || '').trim().match(/^(\d+):([0-5]\d)$/);
+    return m ? (+m[1]) * 60 + (+m[2]) : null; }
+  function fmtDur(min) { min = Math.round(min);
+    return Math.floor(min / 60) + ':' + ('0' + (min % 60)).slice(-2); }
+
+  window.renderOwnerLogs = function () {
+    var host = document.getElementById('ownerLogs'); if (!host) return;
+    host.innerHTML = '<h3>Staff Logs (owner only)</h3><div>' +
+      TABS.map(function (t) { return '<button data-logtab="' + t + '"' +
+        (t === state.tab ? ' style="font-weight:bold"' : '') + '>' + t + '</button>'; }).join(' ') +
+      ' <button id="ownerLogsRefresh">Refresh</button></div><div id="ownerLogsBody">Loading…</div>';
+    host.querySelectorAll('[data-logtab]').forEach(function (b) {
+      b.onclick = function () { state.tab = b.getAttribute('data-logtab'); state.editing = -1; window.renderOwnerLogs(); }; });
+    document.getElementById('ownerLogsRefresh').onclick = window.renderOwnerLogs;
+    load();
+  };
+
+  function load() {
+    call('ownerLogs', { tab: state.tab, limit: 200 }).then(function (res) {
+      var body = document.getElementById('ownerLogsBody');
+      if (!res || res.ok === false) { if(/unknown action/i.test((res&&res.error)||'')){host.innerHTML='<p><small>Owner log tabs activate after backend deploy (ownerLogs/updateLog/deleteLog). Inline session edit above is live.</small></p>';return;} body.textContent = 'Logs unavailable: ' + ((res && res.error) || 'error'); return; }
+      state.rows = res.rows || []; draw();
+    }).catch(function (e) { document.getElementById('ownerLogsBody').textContent = 'Logs failed: ' + e.message; });
+  }
+
+  function cols() {
+    return state.tab === 'Sessions'
+      ? [['staff','Staff'],['login','Login'],['logout','Logout'],['duration','Duration H:MM'],['rate_usd','Rate $/hr'],['pay_usd','Pay $']]
+      : [['time','Time (PH)'],['staff','Staff'],['product','Product'],['tracker_row','Row'],['status','Status']];
+  }
+  function draw() {
+    var body = document.getElementById('ownerLogsBody'), C = cols();
+    if (!state.rows.length) { body.textContent = 'No logs in ' + state.tab + '.'; return; }
+    body.innerHTML = '<table><thead><tr>' + C.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') +
+      '<th>Actions</th></tr></thead><tbody>' + state.rows.map(function (r, i) {
+        var ed = state.editing === i;
+        return '<tr>' + C.map(function (c) {
+          var v = c[0] === 'status' ? (r.status || r.link || '') : r[c[0]];
+          return '<td>' + (ed
+            ? '<input data-f="' + c[0] + '" value="' + esc(v) + '"' +
+              (c[0] === 'duration' ? ' placeholder="2:30" pattern="[0-9]+:[0-5][0-9]"' : '') + '>'
+            : esc(v)) + '</td>';
+        }).join('') + '<td>' + (ed
+          ? '<button data-save="' + i + '">Save</button> <button data-cancel="1">Cancel</button>'
+          : '<button data-edit="' + i + '">Edit</button>') +
+          ' <button data-del="' + i + '">Delete</button></td></tr>';
+      }).join('') + '</tbody></table><div id="ownerLogsMsg"></div>';
+    body.querySelectorAll('[data-edit]').forEach(function (b) {
+      b.onclick = function () { state.editing = +b.getAttribute('data-edit'); draw(); wireRecalc(); }; });
+    body.querySelectorAll('[data-cancel]').forEach(function (b) {
+      b.onclick = function () { state.editing = -1; draw(); }; });
+    body.querySelectorAll('[data-save]').forEach(function (b) {
+      b.onclick = function () { save(+b.getAttribute('data-save'), b); }; });
+    body.querySelectorAll('[data-del]').forEach(function (b) {
+      b.onclick = function () { del(state.rows[+b.getAttribute('data-del')], b); }; });
+  }
+  function msg(t) { var m = document.getElementById('ownerLogsMsg'); if (m) m.textContent = t; }
+  function inputs() { var o = {};
+    document.querySelectorAll('#ownerLogsBody input[data-f]').forEach(function (i) { o[i.getAttribute('data-f')] = i.value.trim(); });
+    return o; }
+  function wireRecalc() { // live pay recalc while typing duration/rate
+    if (state.tab !== 'Sessions') return;
+    ['duration', 'rate_usd'].forEach(function (f) {
+      var el = document.querySelector('#ownerLogsBody input[data-f="' + f + '"]');
+      if (el) el.oninput = function () { var v = inputs(), min = parseDur(v.duration);
+        var pay = document.querySelector('#ownerLogsBody input[data-f="pay_usd"]');
+        if (min != null && pay) pay.value = (Math.round(min / 60 * (parseFloat(v.rate_usd) || 0) * 100) / 100).toFixed(2); };
+    });
+  }
+  function save(i, btn) {
+    var r = state.rows[i], v = inputs(), fields = {}, payload;
+    if (state.tab === 'Sessions') {
+      var min = parseDur(v.duration);
+      if (min == null) { msg('Duration must be H:MM, e.g. 2:30'); return; }
+      var autoPay = Math.round(min / 60 * (parseFloat(v.rate_usd) || 0) * 100) / 100;
+      fields = { staff: v.staff, login: v.login, logout: v.logout,
+                 rate_usd: v.rate_usd, pay_usd: v.pay_usd };
+      payload = { tab: state.tab, sheetRow: r.sheetRow, fingerprint: r.fingerprint,
+                  fields: fields, duration: fmtDur(min),
+                  payOverride: Math.abs((parseFloat(v.pay_usd) || 0) - autoPay) > 0.005 };
+    } else {
+      var timeField = { Insertions: 'datetime', Reservations: 'claimed_at',
+                        Corrections: 'returned_at', Skips: 'skipped_at' }[state.tab];
+      var staffField = { Insertions: 'staff', Reservations: 'staff_email',
+                         Corrections: 'assignee_email', Skips: 'staff_email' }[state.tab];
+      fields[timeField] = v.time; fields[staffField] = v.staff;
+      fields.product = v.product; fields.tracker_row = v.tracker_row;
+      if (state.tab !== 'Insertions') fields.status = v.status;
+      payload = { tab: state.tab, sheetRow: r.sheetRow, fingerprint: r.fingerprint, fields: fields };
+    }
+    btn.disabled = true; btn.textContent = 'Saving…';
+    call('updateLog', payload).then(function (res) {
+      if (!res || res.ok === false) { msg('Save failed: ' + ((res && res.error) || 'error')); btn.disabled = false; btn.textContent = 'Save'; return; }
+      state.editing = -1; load(); // server truth, recalculated hours/pay
+    }).catch(function (e) { msg('Save failed: ' + e.message); btn.disabled = false; btn.textContent = 'Save'; });
+  }
+  function del(row, btn) {
+    var label = [row.time || row.login, row.staff, row.product].filter(Boolean).join(' · ');
+    if (!confirm('Delete this log?\n\n' + label)) return;
+    btn.disabled = true; btn.textContent = 'Deleting…';
+    call('deleteLog', { tab: state.tab, sheetRow: row.sheetRow, fingerprint: row.fingerprint })
+      .then(function (res) {
+        if (!res || res.ok === false) { msg('Delete failed: ' + ((res && res.error) || 'error')); }
+        state.editing = -1; load();
+      }).catch(function (e) { msg('Delete failed: ' + e.message); load(); });
+  }
+})();
+
 restoreSession();
 </script></body></html>
