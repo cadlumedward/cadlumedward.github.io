@@ -307,7 +307,7 @@ function dtLocal(v){ if(!v) return ''; var t=String(v).trim(), m;
   m=t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); if(m) return m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5];
   m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/); if(m) return m[3]+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2)+'T'+('0'+m[4]).slice(-2)+':'+m[5];
   return ''; }
-function dtSheet(v){ return String(v||'').replace('T',' ')+':00'; }
+function dtSheet(v){ var t=String(v||'').trim(); return t? t+':00+08:00' : ''; } /* datetime-local = Manila wall; explicit +08:00, never naive (GMT sheet +8h bug) */
 function sessionMins(sheetRow){ var a=document.getElementById('start-'+sheetRow), b=document.getElementById('end-'+sheetRow);
   if(!a||!b||!a.value||!b.value) return null; var d=(new Date(b.value)-new Date(a.value))/60000; return isNaN(d)?null:d; }
 function syncSessionDur(sheetRow){ var mins=sessionMins(sheetRow), dur=document.getElementById('dur-'+sheetRow), act=document.getElementById('actual-'+sheetRow);
@@ -374,9 +374,7 @@ function loadStats(){
   });
 }
 function stat(v,l){ return '<span class="stat"><b>'+v+'</b>'+l+'</span>'; }
-function fmtDT(v){ if(!v||String(v).indexOf('T')<0) return v||'';
-  var d=new Date(v); if(isNaN(d)) return v;
-  return d.toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(',','').slice(0,16); }
+function fmtDT(v){ if(!v) return ''; var t=dtLocal(v); return t?t.replace('T',' '):String(v); } /* naive = Manila wall, no browser-tz shift */
 function loadStatus(){
   api('getStatus').then(function(r){ if(!r.ok) return msg(r.error);
     var h='<div class="tablewrap"><table><tr><th>Page</th><th>Followers</th><th>Views (wk)</th><th>Ready</th><th>Needs Link</th><th>Posted</th><th>Total</th></tr>';
@@ -823,7 +821,7 @@ async function saveSessionInline(sheetRow){
 
 var ownerTotalsRange='all';
 function setOwnerTotalsRange(r){ ownerTotalsRange=r; renderOwnerTotals(); }
-function parseWall(v){ var t=dtLocal(v); return t?new Date(t):null; }
+function parseWall(v){ var t=dtLocal(v); return t?new Date(t+':00Z'):null; } /* Manila wall as UTC pseudo-instant: diffs/date-keys tz-proof */
 function manilaTodayKey(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}); }
 function totalsTableHtml(staff, note){
   var rows=(staff||[]).filter(function(x){ return ['cadlume@gmail.com','emcadlum@gmail.com'].indexOf(String(x.staff||'').toLowerCase())<0; });
@@ -848,7 +846,7 @@ function renderOwnerTotals(){
       pay.forEach(function(x){ var e=String(x.staffEmail||x.staff||'').toLowerCase(),d=parseWall(x.datetime);
         if(e&&d&&(!lastPaid[e]||d>lastPaid[e])) lastPaid[e]=d; });
       function inRange(email,d){ if(!d) return ownerTotalsRange==='all';
-        if(ownerTotalsRange==='today') return dtLocal(d.toISOString()).slice(0,10)===today||String(d.getFullYear())+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)===today;
+        if(ownerTotalsRange==='today') return d.toISOString().slice(0,10)===today;
         if(ownerTotalsRange==='period') return !lastPaid[email]||d>lastPaid[email];
         return true; }
       function bucket(email){ email=String(email||'').toLowerCase(); if(!email) return null;
@@ -870,7 +868,7 @@ function renderOwnerTotals(){
         return {staff:e,submitted:b.submitted,products:Object.keys(b.productsSet).length,ready:b.ready,pending:b.pending,
           corrections:b.corrections,correctionsOpen:b.correctionsOpen,skips:b.skips,sessions:b.sessions,
           hours:Math.round(b.hours*100)/100,actualHours:Math.round(b.actualHours*100)/100,pay:Math.round(b.pay*100)/100,
-          lastActivity:b.last?dtLocal(b.last.toISOString()).replace('T',' '):''}; })
+          lastActivity:b.last?b.last.toISOString().slice(0,16).replace('T',' '):''}; })
         .sort(function(a,b){return b.submitted-a.submitted||b.hours-a.hours;});
       host.innerHTML=totalsTableHtml(staff,'Ready/Pending show — until ownerTotals backend deploy; all other totals are live from logs.');
     });
@@ -935,7 +933,7 @@ function saveSettings(email){
     m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);
     if (m) return m[3]+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2)+'T'+('0'+m[4]).slice(-2)+':'+m[5];
     return ''; }
-  function dtSheet(v) { return String(v || '').replace('T', ' ') + ':00'; }
+  function dtSheet(v) { var t = String(v || '').trim(); return t ? t + ':00+08:00' : ''; } // Manila wall + explicit offset
   function spanMins(v) { if (!v.login || !v.logout) return null;
     var d = (new Date(v.logout) - new Date(v.login)) / 60000; return isNaN(d) ? null : d; }
 
@@ -1034,7 +1032,7 @@ function saveSettings(email){
                         Corrections: 'returned_at', Skips: 'skipped_at' }[state.tab];
       var staffField = { Insertions: 'staff', Reservations: 'staff_email',
                          Corrections: 'assignee_email', Skips: 'staff_email' }[state.tab];
-      fields[timeField] = v.time; fields[staffField] = v.staff;
+      fields[timeField] = dtSheet(String(v.time||'').replace(' ','T').slice(0,16)) || v.time; fields[staffField] = v.staff;
       fields.product = v.product; fields.tracker_row = v.tracker_row;
       if (state.tab !== 'Insertions') fields.status = v.status;
       payload = { tab: state.tab, sheetRow: r.sheetRow, fingerprint: r.fingerprint, fields: fields };
