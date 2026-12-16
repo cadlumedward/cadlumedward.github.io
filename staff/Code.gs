@@ -981,7 +981,7 @@ function getStatus(req){
     counts[p].total++;
     var st = String(r.status).toLowerCase();
     if (st.indexOf('posted')>=0) counts[p].posted++;
-    else if (r.link) counts[p].ready++; else counts[p].needsLink++;
+    else if (st==='ready') counts[p].ready++; else counts[p].needsLink++; // pending link != Ready
   });
   var rental = {owners:0,renters:0,visits:0};
   try {
@@ -1037,11 +1037,21 @@ function periodStats(email){
   // verified Ready. Unique product row+link, so resubmits never double.
   var trackerByRow2={}; trackerRows().forEach(function(r){trackerByRow2[r.row]=r;});
   var corrByRow={}; allCorrections().forEach(function(c){corrByRow[c.row]=c;});
-  var countedVerified={}, returnedRows={};
+  var countedVerified={}, returnedRows={}, resubmittedRows={};
   Object.keys(corrByRow).forEach(function(rw){ var cc=corrByRow[rw];
-    if(cc.assignee===email&&(cc.status==='returned'||cc.status==='returned_disputed'))
-      returnedRows[rw]=cc; });
+    if(cc.assignee!==email) return;
+    if(cc.status==='returned'||cc.status==='returned_disputed') returnedRows[rw]=cc;
+    if(cc.status==='resubmitted_pending_verification') resubmittedRows[rw]=cc; });
   st.correctionsReturned=Object.keys(returnedRows).length;
+  st.correctionsResubmitted=Object.keys(resubmittedRows).length;
+  // PRODUCTIVITY BREAKDOWN (Edward Dec 16 audit): total submitted is
+  // unique product rows (resubmits never inflate), split verified /
+  // pending / returned. Net output = verified only.
+  st.submittedEvents=0; st.submittedUnique=0; st.pendingVerification=0;
+  st.verifiedTotal=0; st.netOutput=0; st.skips=0;
+  allSkips().forEach(function(k){ if(k.staff===email&&
+    k.status!=='requeued') st.skips++; });
+  var latestByRow={};
   st.linksVerifiedToday=0; st.linksVerifiedWeek=0;
   for (var i=1;i<ins.length;i++) if (String(ins[i][0]).toLowerCase()===email && /^https?:\/\//.test(String(ins[i][4]||''))) {
     var it = (ins[i][1] instanceof Date) ? ins[i][1].getTime() : new Date(ins[i][1]).getTime();
@@ -1053,10 +1063,23 @@ function periodStats(email){
     var vKey=ins[i][3]+'|'+ins[i][4];
     if(isVerified&&!countedVerified[vKey]){ countedVerified[vKey]=1;
       if (d===today) st.linksToday++; if (d>=weekStart) st.linksWeek++; }
+    st.submittedEvents++;
+    latestByRow[ins[i][3]]={link:String(ins[i][4]||''),verified:isVerified,
+      correction:corrByRow[Number(ins[i][3])]?corrByRow[Number(ins[i][3])].status:''};
+    var corrSt=corrByRow[Number(ins[i][3])]?corrByRow[Number(ins[i][3])].status:'';
     st.insertions.push({datetime:fmtDT(ins[i][1]), product:String(ins[i][2]||''),
-                        row:Number(ins[i][3])||'', link:String(ins[i][4]||'')});
+                        row:Number(ins[i][3])||'', link:String(ins[i][4]||''),
+                        outputStatus:isVerified?'verified_ready':
+                          (corrSt==='returned'||corrSt==='returned_disputed')?'returned_deducted':
+                          corrSt==='resubmitted_pending_verification'?'resubmitted_pending':
+                          (tRow&&String(tRow.link)===String(ins[i][4]))?'pending_verification':'superseded'});
   }
   st.linksVerifiedToday=st.linksToday; st.linksVerifiedWeek=st.linksWeek;
+  Object.keys(latestByRow).forEach(function(rw){ st.submittedUnique++;
+    if(latestByRow[rw].verified) st.verifiedTotal++;
+    else if(latestByRow[rw].correction!=='returned'&&
+      latestByRow[rw].correction!=='returned_disputed') st.pendingVerification++; });
+  st.netOutput=st.verifiedTotal;
   st.insertions = st.insertions.slice(-20).reverse();
   var daily = dailyPaid(staff, since, true); // incl. open session live minutes
   Object.keys(daily.days).forEach(function(date){

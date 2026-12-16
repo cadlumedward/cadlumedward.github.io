@@ -296,7 +296,7 @@ function loadStats(){
     if(r.cap) applyCap(r.cap,r.cap.capReached,'');
     var s=r.stats;
     document.getElementById('mystats').innerHTML =
-      stat(s.linksToday,'verified links today')+stat(s.linksWeek,'verified links this week')+(s.correctionsReturned?stat(s.correctionsReturned,'↩ returned (deducted, not counted)'):'')+
+      stat(s.netOutput,'TOTAL net output (verified Ready)')+stat(s.submittedUnique,'submitted products')+stat(s.pendingVerification,'pending verification')+stat(s.correctionsReturned+s.correctionsResubmitted,'↩ returned/resubmitted (deducted)')+stat(s.skips,'skips (not output)')+stat(s.linksToday,'verified today')+
       stat(s.hoursToday+'h / '+r.hrsDay+'h','paid timer today (assigned cap)')+
       (r.cap?(r.cap.timerStopped?stat('⏸ stopped','timer at cap — still logged in, actions paused'):stat(Math.floor(r.cap.remainingMinutes/60)+'h '+(Math.round(r.cap.remainingMinutes%60))+'m','timer left before cap')):'')+
       stat(s.hoursWeek+'h / '+r.hrsWeek+'h','hours this week')+
@@ -524,7 +524,7 @@ function loadOwner(){
       :'<p><small>No skipped products pending review.</small></p>')+'<hr>';
     document.getElementById('owner').innerHTML = skipHtml + corrHtml + claimsHtml + r.staff.map(function(s){
       var t=s.stats;
-      return '<h3>'+s.email+'</h3>'+stat(t.linksToday,'verified links today')+stat(t.linksWeek,'verified links week')+(t.correctionsReturned?stat(t.correctionsReturned,'↩ returned deducted'):'')+
+      return '<h3>'+s.email+'</h3>'+stat(t.netOutput,'TOTAL net output verified')+stat(t.submittedUnique,'submitted')+stat(t.pendingVerification,'pending')+stat(t.correctionsReturned+t.correctionsResubmitted,'↩ returned/resubmitted deducted')+stat(t.skips,'skips')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','paid timer week (cap)')+stat('$'+t.payWeek,'pay week')+
         (s.cap?stat(Math.floor(s.cap.timerTodayMinutes/60)+'h '+Math.round(s.cap.timerTodayMinutes%60)+'m / '+s.hrsDay+'h',s.cap.timerStopped?'⏸ timer stopped at cap (still logged in)':'paid timer today'):'')+
         currentLogsHtml(t, true)+
