@@ -581,6 +581,36 @@ function corrCardHtml(c){
   (c.status==='returned_disputed'?' <button class="gold" onclick="resolveDispute('+c.row+',true)">Staff correct → Ready</button> <button class="ghost" onclick="resolveDispute('+c.row+',false)">Return upheld</button>':'')+
   ((c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification')?' <button class="ghost" onclick="cancelCorrection('+c.row+')">Cancel</button>':'')+'</div>';
 }
+function presenceId(email){ return 'presence-'+String(email||'').replace(/[^a-z0-9]/gi,'_'); }
+function presenceDetailHtml(p){
+  if(!p) return '';
+  var last=p.lastSeen||p.last_seen||p.lastSeenAt||p.time||'';
+  var start=p.sessionStart||p.session_start||'';
+  var idle=(p.idleSeconds!==undefined?p.idleSeconds:p.idle_seconds);
+  var bits=[];
+  if(last) bits.push('Last seen '+fmtDT(last)+' PH');
+  if(start) bits.push('Session start '+fmtDT(start)+' PH');
+  if(idle!==undefined&&idle!==''&&idle!==null) bits.push('Idle '+Math.floor(Number(idle)/60)+'m '+Math.round(Number(idle)%60)+'s');
+  return bits.join(' · ');
+}
+function refreshPresenceDetails(){
+  if(role!=='owner') return;
+  api('ownerLogs',{tab:'Presence',limit:50}).then(function(r){
+    if(!r||!r.ok) return;
+    var nowWall=Date.now()+8*3600000; /* Manila wall as UTC pseudo */
+    (r.rows||[]).forEach(function(x){
+      var el=document.getElementById(presenceId(x.email||x.staff)); if(!el) return;
+      var lastMs=parseWall(x.last_seen||x.time);
+      var ageMin=lastMs?(nowWall-lastMs.getTime())/60000:null;
+      var idle=Number(x.idle_seconds)||0;
+      var status=(ageMin!==null&&ageMin<=2.5)?(idle>=300?'Idle':'Online'):'Offline';
+      var main=el.querySelector('.presence-main'), det=el.querySelector('.presence-detail');
+      if(main){ main.textContent=(status==='Offline'?'○ ':'● ')+status;
+        main.className='presence-main presence '+(status==='Offline'?'off':'on'); }
+      if(det) det.textContent=presenceDetailHtml(x);
+    });
+  }).catch(function(){});
+}
 function loadOwner(){
   if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){if(role==='owner')loadOwner();},60000);
   var a=document.getElementById('ownerAsOf'); if(a)a.textContent='As of '+new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false})+' PH · auto-refresh 60s';
@@ -642,7 +672,7 @@ function loadOwner(){
       '</div>';
       return '<div class="staffcard">'+
         '<div class="staffhead"><div><h3>'+esc(name)+'</h3><small>'+esc(s.email)+'</small></div>'+
-        '<span class="presence '+(online?'on':'off')+'">'+(online?'● ':'○ ')+esc(presence||'Offline')+'</span></div>'+
+        '<div id="'+presenceId(s.email)+'" style="text-align:right"><span class="presence-main presence '+(online?'on':'off')+'">'+(online?'● ':'○ ')+esc(presence||'Offline')+'</span><br><small class="presence-detail">'+esc(presenceDetailHtml(s.presence))+'</small></div></div>'+
         '<div class="bigstats">'+
           big(doneToday,'done today')+big(t.linksToday,'verified today','good')+
           big(reserved.length+'/10','reserved now')+
@@ -673,7 +703,7 @@ function loadOwner(){
     document.getElementById('owner').innerHTML =
       '<p><small>Tap a staff card button to see done tasks, reserved, incorrect today, and fixed. Detail stays hidden until clicked.</small></p>'+
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
-    renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs();
+    renderOwnerTotals(); refreshPresenceDetails(); if(window.renderOwnerLogs) renderOwnerLogs();
   });
 }
 async function rejectLink(){
@@ -910,7 +940,7 @@ function saveSettings(email){
  * API adapter: window.OWNER_LOG_API(action,payload) or existing api/callApi.
  */
 (function () {
-  var TABS = ['Sessions', 'Insertions', 'Reservations', 'Corrections', 'Skips'];
+  var TABS = ['Presence', 'Sessions', 'Insertions', 'Reservations', 'Corrections', 'Skips'];
   var state = { tab: 'Sessions', rows: [], editing: -1 };
   function call(a, p) {
     if (typeof window.OWNER_LOG_API === 'function') return window.OWNER_LOG_API(a, p);
