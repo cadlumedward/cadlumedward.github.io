@@ -621,6 +621,9 @@ function loadOwner(){
   var a=document.getElementById('ownerAsOf'); if(a)a.textContent='As of '+new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false})+' PH · auto-refresh 60s';
   Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok) return; var totalsAll={}; if(res[1]&&res[1].ok)(res[1].staff||[]).forEach(function(x){totalsAll[String(x.staff).toLowerCase()]=x;});
     var today=manilaToday();
+    var dateKey=function(v){ var t=dtLocal(v); if(t) return t.slice(0,10);
+      var m=String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      return m?m[3]+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2):String(v||'').slice(0,10); };
     // Dedupe corrections (open + history) for today counts fallback.
     var corrById={}; (r.corrections||[]).concat(r.correctionHistory||[]).forEach(function(c){ corrById[c.id]=c; });
     var allCorr=Object.keys(corrById).map(function(k){return corrById[k];});
@@ -630,13 +633,13 @@ function loadOwner(){
     var cards=r.staff.map(function(s){
       var t=s.stats;
       var reserved=(r.activeClaims||[]).filter(function(c){return c.holderEmail===s.email;});
-      var doneList=t.doneTodayList||(t.insertions||[]).filter(function(x){return String(x.datetime).slice(0,10)===today;});
-      var incorrectList=t.incorrectTodayList||allCorr.filter(function(c){return c.assignee===s.email&&String(c.returnedAt).slice(0,10)===today;});
-      var fixedList=t.fixedTodayList||allCorr.filter(function(c){return c.assignee===s.email&&c.status==='verified_ready'&&String(c.resolvedAt).slice(0,10)===today;});
+      var doneList=(t.doneTodayList||t.insertions||[]).filter(function(x){return dateKey(x.datetime)===today;});
+      var incorrectList=allCorr.filter(function(c){return c.assignee===s.email&&dateKey(c.returnedAt)===today;});
+      var fixedList=allCorr.filter(function(c){return c.assignee===s.email&&c.status==='verified_ready'&&dateKey(c.resolvedAt)===today;});
       var openCorr=allCorr.filter(function(c){return c.assignee===s.email&&(c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification');});
-      var doneToday=(t.submittedToday!==undefined?t.submittedToday:doneList.length);
-      var incorrectToday=(t.incorrectToday!==undefined?t.incorrectToday:incorrectList.length);
-      var fixedToday=(t.fixedToday!==undefined?t.fixedToday:fixedList.length);
+      var doneToday=doneList.length; /* Manila calendar today, not backend period/GMT */
+      var incorrectToday=incorrectList.length;
+      var fixedToday=fixedList.length;
       var tot=totalsAll[String(s.email).toLowerCase()]||null;
       var totalDone=tot?tot.products:t.submittedUnique;
       var verifiedTotal=tot?tot.ready:t.netOutput;
