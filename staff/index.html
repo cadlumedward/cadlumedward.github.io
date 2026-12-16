@@ -47,6 +47,22 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
  .vidwrap iframe{width:100%}
 }
 @media (max-width:380px){.stat{min-width:calc(50% - 10px);padding:9px 10px}.stat b{font-size:18px}button{padding:11px 12px}}
+.staffgrid{display:grid;grid-template-columns:1fr;gap:14px;margin:10px 0}
+.staffcard{background:#1d1710;border:2px solid #F0542B;border-radius:14px;padding:16px}
+.staffhead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:start}
+.staffhead h3{margin:0;font-size:20px;text-transform:capitalize}
+.presence{font-size:13px;font-weight:700}.presence.on{color:#9fe8a9}.presence.off{color:#cbbfa8}
+.bigstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.bigstat{background:#16130f;border:1px solid #55452c;border-radius:10px;padding:10px 6px;text-align:center}
+.bigstat b{display:block;font-size:26px;color:#fff;line-height:1.1}
+.bigstat span{font-size:11px;color:#cbbfa8;text-transform:uppercase;letter-spacing:.4px}
+.bigstat.gold b{color:#FFC531}.bigstat.good b{color:#9fe8a9}.bigstat.bad b{color:#ffb199}
+.stafftoggle{width:100%}
+.staffdetail{margin-top:14px;border-top:1px solid #3a2f1f;padding-top:6px}
+.staffdetail h4{margin:16px 0 6px;color:#FFC531}
+details.ops{margin:12px 0;border:1px solid #3a2f1f;border-radius:10px;padding:10px 12px}
+details.ops summary{cursor:pointer;font-weight:700;min-height:32px}
+@media (max-width:640px){.bigstats{grid-template-columns:repeat(2,1fr)}.bigstat b{font-size:24px}}
 </style></head><body>
 <header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div></header>
 <main>
@@ -491,65 +507,124 @@ function saveLink(row){
     renderQueue(); loadQueue(true); loadStats(); loadStatus();
   });
 }
-var ownerTimer=null;
+var ownerTimer=null, openStaffDetail='';
+function toggleStaffDetail(email){
+  openStaffDetail = (openStaffDetail===email) ? '' : email;
+  document.querySelectorAll('.staffdetail').forEach(function(el){
+    el.classList.toggle('hidden', el.getAttribute('data-email')!==openStaffDetail); });
+  document.querySelectorAll('.stafftoggle').forEach(function(b){
+    var open=b.getAttribute('data-email')===openStaffDetail;
+    b.textContent=open?'Hide details ▴':'View done · reserved · incorrect ▾';
+    b.setAttribute('aria-expanded',open?'true':'false'); });
+  if(openStaffDetail){ var d=document.querySelector('.staffdetail[data-email="'+openStaffDetail+'"]');
+    if(d) d.scrollIntoView({behavior:'smooth',block:'nearest'}); }
+}
+function manilaToday(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}); }
+function corrCardHtml(c){
+  return '<div class="correction"><b>'+esc(c.product)+'</b> (row '+c.row+', '+esc(c.page)+') · '+esc(c.status)+
+  '<br><span class="reason">Why: '+esc(c.reasonLabel)+'</span>'+(c.reasonDetail?' — '+esc(c.reasonDetail):'')+
+  '<br><small>Returned '+esc(c.returnedAt)+' · attempts '+c.attempts+
+  (c.advice?' · advice: '+esc(c.advice):'')+
+  (c.disputeNote?' · <b>staff dispute:</b> '+esc(c.disputeNote):'')+
+  (c.rejectedLink?' · previous link kept: '+esc(c.rejectedLink):'')+
+  (c.resubmittedAt?' · resubmitted '+esc(c.resubmittedAt):'')+
+  (c.resolvedAt?' · fixed/resolved '+esc(c.resolvedAt):'')+'</small>'+
+  (c.status==='resubmitted_pending_verification'?' <button class="gold" onclick="verifyCorrection('+c.row+')">Verify → Ready</button>':'')+
+  (c.status==='returned_disputed'?' <button class="gold" onclick="resolveDispute('+c.row+',true)">Staff correct → Ready</button> <button class="ghost" onclick="resolveDispute('+c.row+',false)">Return upheld</button>':'')+
+  ((c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification')?' <button class="ghost" onclick="cancelCorrection('+c.row+')">Cancel</button>':'')+'</div>';
+}
 function loadOwner(){
   if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){if(role==='owner')loadOwner();},60000);
   var a=document.getElementById('ownerAsOf'); if(a)a.textContent='As of '+new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false})+' PH · auto-refresh 60s';
   api('ownerView').then(function(r){ if(!r.ok) return;
-    var claimsHtml='<h3>Active reservations — who reserved what (anti-overlap, 24h expiry)</h3>'+((r.activeClaims&&r.activeClaims.length)
-      ? r.activeClaims.map(function(c){ return '<p>🔒 <b>'+esc(c.product)+'</b> — held by '+esc(c.holder)+' ('+esc(c.holderEmail)+') until '+esc(c.expiresAt)+' <button class="ghost" onclick="releaseClaim('+c.row+')">Release</button></p>'; }).join('')
-      : '<p><small>No products reserved right now.</small></p>')+'<hr>';
+    var today=manilaToday();
+    // Dedupe corrections (open + history) for today counts fallback.
+    var corrById={}; (r.corrections||[]).concat(r.correctionHistory||[]).forEach(function(c){ corrById[c.id]=c; });
+    var allCorr=Object.keys(corrById).map(function(k){return corrById[k];});
     var reasons=r.correctionReasons||['Wrong product','Material/spec mismatch','Partial match — feature unconfirmed','Broken or wrong link','Not an affiliate link','Duplicate link','Other'];
-    var corrHtml='<h3>↩ Returned corrections — same staff must fix (reason labeled)</h3>'+
-      ((r.corrections&&r.corrections.length)?r.corrections.map(function(c){
-        return '<div class="correction"><b>'+esc(c.product)+'</b> (row '+c.row+', '+esc(c.page)+') · status: '+esc(c.status)+
-        '<br><span class="reason">Why returned: '+esc(c.reasonLabel)+'</span>'+(c.reasonDetail?' — '+esc(c.reasonDetail):'')+
-        '<br><small>Assignee: '+esc(c.assignee)+' · returned '+esc(c.returnedAt)+' by '+esc(c.returnedBy)+' · attempts '+c.attempts+
-        (c.advice?' · advice: '+esc(c.advice):'')+
-        (c.disputeNote?' · <b>staff dispute:</b> '+esc(c.disputeNote)+' ('+esc(c.disputedAt)+')':'')+
-        (c.rejectedLink?' · previous link kept: '+esc(c.rejectedLink):'')+
-        (c.resubmittedAt?' · resubmitted '+esc(c.resubmittedAt)+' '+esc(c.resubmittedLink):'')+' · '+esc(c.id)+'</small>'+
-        (c.status==='resubmitted_pending_verification'?' <button class="gold" onclick="verifyCorrection('+c.row+')">Verify → Ready</button>':'')+
-        (c.status==='returned_disputed'?' <button class="gold" onclick="resolveDispute('+c.row+',true)">Staff correct → Ready</button> <button class="ghost" onclick="resolveDispute('+c.row+',false)">Return upheld — must fix</button>':'')+
-        ' <button class="ghost" onclick="cancelCorrection('+c.row+')">Cancel correction</button></div>';}).join('')
-      :'<p><small>No open corrections. 🎉</small></p>')+
-      '<h4>Return incorrect work to the staff who inserted it</h4>'+
-      '<div class="row"><input id="corrRow" type="number" min="2" placeholder="Tracker row">'+
-      '<select id="corrReason">'+reasons.map(function(x){return '<option>'+esc(x)+'</option>';}).join('')+'</select></div>'+
-      '<input id="corrDetail" placeholder="Why incorrect? (staff sees this — be specific)">'+
-      '<input id="corrAdvice" placeholder="Advice: exact correct title/material/feature to find (required)">'+
-      '<p><button class="gold" onclick="rejectLink()">↩ Return for correction</button></p><hr>';
-    var skipHtml='<h3>⏭ Skipped products — pending your review (not requeued blindly; ⛔ no-commission skips are permanent, auto-confirmed, never requeueable)</h3>'+
-      ((r.skips&&r.skips.length)?r.skips.map(function(k){
-        return '<div class="correction"><b>'+esc(k.product)+'</b> (row '+k.row+', '+esc(k.page)+') · '+esc(k.status)+
-        '<br><span class="reason">Skip reason: '+esc(k.reasonLabel)+'</span> — '+esc(k.note)+
-        '<br><small>Staff: '+esc(k.staff)+' · skipped '+esc(k.skippedAt)+' · '+esc(k.id)+' · not counted as output</small>'+
-        ' <button class="gold" onclick="reviewSkip('+k.row+',true)">Requeue</button>'+
-        ' <button class="ghost" onclick="reviewSkip('+k.row+',false)">Confirm skip</button></div>';}).join('')
-      :'<p><small>No skipped products pending review.</small></p>')+'<hr>';
-    document.getElementById('owner').innerHTML = skipHtml + corrHtml + claimsHtml + r.staff.map(function(s){
+    // --- Highlighted staff cards (Edward Dec 16: stats highlighted,
+    // detail hidden until click) ---
+    var cards=r.staff.map(function(s){
       var t=s.stats;
-      return '<h3>'+s.email+'</h3>'+stat(t.netOutput,'TOTAL net output verified')+stat(t.submittedUnique,'submitted')+stat(t.pendingVerification,'pending')+stat(t.correctionsReturned+t.correctionsResubmitted,'↩ returned/resubmitted deducted')+stat(t.skips,'skips')+
-        stat(t.hoursWeek+'h / '+s.hrsWeek+'h','paid timer week (cap)')+stat('$'+t.payWeek,'pay week')+
+      var reserved=(r.activeClaims||[]).filter(function(c){return c.holderEmail===s.email;});
+      var doneList=t.doneTodayList||(t.insertions||[]).filter(function(x){return String(x.datetime).slice(0,10)===today;});
+      var incorrectList=t.incorrectTodayList||allCorr.filter(function(c){return c.assignee===s.email&&String(c.returnedAt).slice(0,10)===today;});
+      var fixedList=t.fixedTodayList||allCorr.filter(function(c){return c.assignee===s.email&&c.status==='verified_ready'&&String(c.resolvedAt).slice(0,10)===today;});
+      var openCorr=allCorr.filter(function(c){return c.assignee===s.email&&(c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification');});
+      var doneToday=(t.submittedToday!==undefined?t.submittedToday:doneList.length);
+      var incorrectToday=(t.incorrectToday!==undefined?t.incorrectToday:incorrectList.length);
+      var fixedToday=(t.fixedToday!==undefined?t.fixedToday:fixedList.length);
+      var presence=s.presence?s.presence.status:'';
+      var online=/online/i.test(presence);
+      var name=s.name||s.email.split('@')[0].replace(/[._-]+/g,' ');
+      var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
+      var detail=
+      '<div class="staffdetail'+(openStaffDetail===s.email?'':' hidden')+'" data-email="'+esc(s.email)+'">'+
+        '<h4>✅ Done tasks today ('+doneToday+') · verified today '+t.linksToday+'</h4>'+
+        (doneList.length?'<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Status</th><th>Link</th></tr>'+
+          doneList.map(function(x){return '<tr><td>'+esc(String(x.datetime).slice(11,16))+'</td><td>'+esc(x.product)+'</td><td>'+esc((x.outputStatus||'').replace(/_/g,' '))+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td></tr>';}).join('')+'</table></div>'
+          :'<p><small>No links inserted today yet.</small></p>')+
+        '<h4>🔒 Reserved now ('+reserved.length+'/10)</h4>'+
+        (reserved.length?reserved.map(function(c){return '<p>'+(c.kind==='correction'?'↩ <b>Correction:</b> ':'🔒 ')+'<b>'+esc(c.product)+'</b> <small>row '+c.row+' · since '+esc(c.claimedAt)+(c.kind==='correction'?' · no expiry':' · until '+esc(c.expiresAt))+'</small> '+(c.kind==='correction'?'':'<button class="ghost" onclick="releaseClaim('+c.row+')">Release</button>')+'</p>';}).join('')
+          :'<p><small>Nothing reserved right now.</small></p>')+
+        '<h4>↩ Incorrect links today ('+incorrectToday+') · fixed today ('+fixedToday+')</h4>'+
+        (incorrectList.length?incorrectList.map(corrCardHtml).join(''):'<p><small>No incorrect links returned today. 🎉</small></p>')+
+        (fixedList.length?'<p><b>Fixed today:</b></p>'+fixedList.map(corrCardHtml).join(''):'')+
+        (openCorr.length?'<h4>Open corrections ('+openCorr.length+')</h4>'+openCorr.filter(function(c){return incorrectList.indexOf(c)<0;}).map(corrCardHtml).join(''):'')+
+        '<details class="ops"><summary>Payroll · logs · settings · account</summary>'+
+        stat(t.submittedUnique,'submitted (period)')+stat(t.pendingVerification,'pending verification')+stat(t.skips,'skips')+
+        stat(t.hoursWeek+'h / '+s.hrsWeek+'h','paid timer week')+stat('$'+t.payWeek,'pay week')+
         (s.cap?stat(Math.floor(s.cap.timerTodayMinutes/60)+'h '+Math.round(s.cap.timerTodayMinutes%60)+'m / '+s.hrsDay+'h',s.cap.timerStopped?'⏸ timer stopped at cap (still logged in)':'paid timer today'):'')+
-        currentLogsHtml(t, true)+
+        currentLogsHtml(t,true)+
         '<div class="adjrow"><label>Date<input id="adjdate-'+s.email+'" type="date" value="'+(s.cap?s.cap.date:'')+'"></label>'+
         '<label>Deduct/add hours<input id="adjh-'+s.email+'" type="number" min="0" step="1" value="0"></label>'+
         '<label>Minutes<input id="adjm-'+s.email+'" type="number" min="0" max="59" step="1" value="30"></label>'+
         '<button class="gold" onclick="adjustLog(\''+s.email+'\',\'deduct\')">Deduct</button>'+
         '<button class="ghost" onclick="adjustLog(\''+s.email+'\',\'add\')">Add</button></div>'+
         '<input id="adjreason-'+s.email+'" placeholder="Reason for log edit (required)">'+
-        (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · period '+s.payroll.periodStart+' → '+s.payroll.periodEnd+' (cutoff Sat 12:01 AM, payday '+s.payroll.nextPayday+')'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
+        (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · cutoff Sat 12:01 AM · payday '+s.payroll.nextPayday+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
         '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
         paymentHistoryHtml(s.payroll):'')+
         '<div class="settingsrow"><label>Rate $/hr<input id="rate-'+s.email+'" type="number" step="0.01" value="'+s.rate+'"></label>'+
         '<label>Hours/day<input id="hd-'+s.email+'" type="number" step="0.5" value="'+s.hrsDay+'"></label>'+
         '<label>Hours/week<input id="hw-'+s.email+'" type="number" step="0.5" value="'+s.hrsWeek+'"></label>'+
         '<button class="gold" onclick="saveSettings(\''+s.email+'\')">Save rate/hours</button></div>'+
-        (s.presence?'<p><b>Status:</b> '+s.presence.status+(s.presence.sessionStart?' · session since '+s.presence.sessionStart+' ('+s.presence.actualElapsedHours+'h logged in actual · '+s.presence.timerHoursToday+'h paid timer today)':'')+(s.presence.lastSeen?' · last seen '+s.presence.lastSeen:'')+'</p>':'')+
         '<p><button class="ghost" onclick="forceLogout(\''+s.email+'\')">Log out staff</button> '+
-        '<button class="ghost" onclick="ownerReset(\''+s.email+'\')">Reset password</button></p>';
-    }).join('<hr>');
+        '<button class="ghost" onclick="ownerReset(\''+s.email+'\')">Reset password</button></p></details>'+
+      '</div>';
+      return '<div class="staffcard">'+
+        '<div class="staffhead"><div><h3>'+esc(name)+'</h3><small>'+esc(s.email)+'</small></div>'+
+        '<span class="presence '+(online?'on':'off')+'">'+(online?'● ':'○ ')+esc(presence||'Offline')+'</span></div>'+
+        '<div class="bigstats">'+
+          big(doneToday,'done today')+big(t.linksToday,'verified today','good')+
+          big(reserved.length+'/10','reserved now')+
+          big(incorrectToday,'incorrect today',incorrectToday?'bad':'')+
+          big(fixedToday,'fixed today','good')+
+          big(t.netOutput,'TOTAL net output','gold')+
+          big(t.pendingVerification,'pending')+
+          big(s.payroll?'$'+s.payroll.amountDue:'-','unpaid')+
+        '</div>'+
+        '<button class="gold stafftoggle" data-email="'+esc(s.email)+'" aria-expanded="'+(openStaffDetail===s.email)+'" onclick="toggleStaffDetail(\''+s.email+'\')">'+
+          (openStaffDetail===s.email?'Hide details ▴':'View done · reserved · incorrect ▾')+'</button>'+
+        detail+'</div>';
+    }).join('');
+    var skipHtml='<details class="ops"><summary>⏭ Skipped products pending review ('+((r.skips||[]).length)+')</summary>'+
+      ((r.skips&&r.skips.length)?r.skips.map(function(k){
+        return '<div class="correction"><b>'+esc(k.product)+'</b> (row '+k.row+', '+esc(k.page)+') · '+esc(k.status)+
+        '<br><span class="reason">Skip reason: '+esc(k.reasonLabel)+'</span> — '+esc(k.note)+
+        '<br><small>Staff: '+esc(k.staff)+' · skipped '+esc(k.skippedAt)+'</small>'+
+        ' <button class="gold" onclick="reviewSkip('+k.row+',true)">Requeue</button>'+
+        ' <button class="ghost" onclick="reviewSkip('+k.row+',false)">Confirm skip</button></div>';}).join('')
+      :'<p><small>No skipped products pending review.</small></p>')+'</details>';
+    var returnHtml='<details class="ops"><summary>↩ Return incorrect work to staff</summary>'+
+      '<div class="row"><input id="corrRow" type="number" min="2" placeholder="Tracker row">'+
+      '<select id="corrReason">'+reasons.map(function(x){return '<option>'+esc(x)+'</option>';}).join('')+'</select></div>'+
+      '<input id="corrDetail" placeholder="Why incorrect? (staff sees this — be specific)">'+
+      '<input id="corrAdvice" placeholder="Advice: exact correct title/material/feature to find (required)">'+
+      '<p><button class="gold" onclick="rejectLink()">↩ Return for correction</button></p></details>';
+    document.getElementById('owner').innerHTML =
+      '<p><small>Tap a staff card button to see done tasks, reserved, incorrect today, and fixed. Detail stays hidden until clicked.</small></p>'+
+      '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
   });
 }
 function rejectLink(){
