@@ -93,7 +93,7 @@ details.ops summary{cursor:pointer;font-weight:700;min-height:32px}
 
 <div id="panel-owner" class="tabpanel hidden">
 <section id="ownerCard" class="card"><h2>Owner Dashboard — Staff Activity &amp; Salary</h2>
-<div id="owner"></div><div id="ownerLogs"></div><p><small id="ownerAsOf"></small></p><button class="ghost" onclick="loadOwner()">Refresh</button>
+<div id="owner"></div><div id="ownerTotals"></div><div id="ownerLogs"></div><p><small id="ownerAsOf"></small></p><button class="ghost" onclick="loadOwner()">Refresh</button>
 <p><button class="ghost" onclick="setupBackups()">Enable daily backups (~2 AM)</button>
 <button class="ghost" onclick="runBackup()">Run backup now</button></p></section>
 </div>
@@ -150,7 +150,7 @@ function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=cap
 var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = localStorage.getItem('tok') || '', queueData = [], role = localStorage.getItem('role') || '', myEmail = localStorage.getItem('email') || '';
 function toggleEye(id,btn){ var i=document.getElementById(id); var show=i.type==='password'; i.type=show?'text':'password'; btn.textContent=show?'🙈':'👁'; btn.setAttribute('aria-label',show?'Hide password':'Show password'); i.focus(); }
 function msg(t, ok){ var m=document.getElementById('msg'); m.textContent=t; m.className='msg '+(ok?'okm':'err'); m.style.display='block'; }
-var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1};
+var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1,ownerTotals:1};
 function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user/i.test(r.error||''); }
 function apiOnce(action, extra){
   var body = Object.assign({action:action, token:token}, extra||{});
@@ -640,7 +640,7 @@ function loadOwner(){
     document.getElementById('owner').innerHTML =
       '<p><small>Tap a staff card button to see done tasks, reserved, incorrect today, and fixed. Detail stays hidden until clicked.</small></p>'+
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
-    if(window.renderOwnerLogs) renderOwnerLogs();
+    renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs();
   });
 }
 function rejectLink(){
@@ -764,6 +764,62 @@ function saveSessionInline(sheetRow){
     if(!r.ok&&/unknown action/i.test(r.error||'')) return msg('Start/end backend not deployed yet. Nothing saved.');
     msg(r.ok?'Session start/end saved — actual/paid/pay recalculated.':r.error,r.ok); if(r.ok){ loadOwner(); if(window.renderOwnerLogs) renderOwnerLogs(); }
   }).catch(function(e){ msg('Connection error: '+e); });
+}
+
+var ownerTotalsRange='all';
+function setOwnerTotalsRange(r){ ownerTotalsRange=r; renderOwnerTotals(); }
+function parseWall(v){ var t=dtLocal(v); return t?new Date(t):null; }
+function manilaTodayKey(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}); }
+function totalsTableHtml(staff, note){
+  var rows=(staff||[]).filter(function(x){ return ['cadlume@gmail.com','emcadlum@gmail.com'].indexOf(String(x.staff||'').toLowerCase())<0; });
+  var btn=function(r,label){ return '<button class="'+(ownerTotalsRange===r?'gold':'ghost')+'" onclick="setOwnerTotalsRange(\''+r+'\')">'+label+'</button>'; };
+  var head='<h3>Overall task done by staff (owner only)</h3><div class="row" style="justify-content:flex-start">'+btn('all','All-time')+btn('today','Today')+btn('period','This period')+'</div>'+
+    '<p><small>'+(ownerTotalsRange==='all'?'All-time totals, not just today.':ownerTotalsRange==='today'?'Today only (Philippine time).':'This period = since each staff last payment.')+' Owner/test accounts excluded. Ready = unique submitted products now Ready/Posted in tracker; Pending = Needs Link awaiting strict verification, excluding open corrections.'+(note?' '+note:'')+'</small></p>';
+  if(!rows.length) return head+'<p><small>No staff activity in this range.</small></p>';
+  return head+'<div class="tablewrap"><table><tr><th>Staff</th><th>Submitted</th><th>Products</th><th>Ready</th><th>Pending</th><th>Corrections (open)</th><th>Skips</th><th>Sessions</th><th>Paid hrs</th><th>Actual hrs</th><th>Pay</th><th>Last activity</th></tr>'+
+    rows.map(function(x){ return '<tr><td>'+esc(x.staff)+'</td><td>'+x.submitted+'</td><td>'+x.products+'</td><td>'+x.ready+'</td><td>'+x.pending+'</td><td>'+x.corrections+' ('+(x.correctionsOpen||0)+' open)</td><td>'+x.skips+'</td><td>'+x.sessions+'</td><td>'+x.hours+'h</td><td>'+(x.actualHours!==undefined?x.actualHours:'—')+'h</td><td>$'+Number(x.pay||0).toFixed(2)+'</td><td>'+esc(x.lastActivity||'')+'</td></tr>'; }).join('')+'</table></div>';
+}
+function renderOwnerTotals(){
+  var host=document.getElementById('ownerTotals'); if(!host||role!=='owner') return;
+  host.innerHTML='<h3>Overall task done by staff (owner only)</h3><p><small>Loading totals…</small></p>';
+  api('ownerTotals',{range:ownerTotalsRange}).then(function(r){
+    if(r&&r.ok){ host.innerHTML=totalsTableHtml(r.staff,''); return; }
+    if(r&&!/unknown action/i.test(r.error||'')){ host.innerHTML='<h3>Overall task done by staff (owner only)</h3><p><small>Totals unavailable: '+esc(r.error||'error')+'</small></p>'; return; }
+    // Fallback until ownerTotals backend deploys: compute from ownerLogs tabs.
+    Promise.all(['Insertions','Sessions','Corrections','Skips','Payments'].map(function(tab){
+      return api('ownerLogs',{tab:tab,limit:500}).then(function(x){ return x&&x.ok?x.rows:[]; }).catch(function(){ return []; });
+    })).then(function(all){
+      var ins=all[0],ses=all[1],cor=all[2],skp=all[3],pay=all[4],lastPaid={},today=manilaTodayKey(),by={};
+      pay.forEach(function(x){ var e=String(x.staffEmail||x.staff||'').toLowerCase(),d=parseWall(x.datetime);
+        if(e&&d&&(!lastPaid[e]||d>lastPaid[e])) lastPaid[e]=d; });
+      function inRange(email,d){ if(!d) return ownerTotalsRange==='all';
+        if(ownerTotalsRange==='today') return dtLocal(d.toISOString()).slice(0,10)===today||String(d.getFullYear())+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)===today;
+        if(ownerTotalsRange==='period') return !lastPaid[email]||d>lastPaid[email];
+        return true; }
+      function bucket(email){ email=String(email||'').toLowerCase(); if(!email) return null;
+        if(!by[email]) by[email]={staff:email,submitted:0,productsSet:{},ready:'—',pending:'—',corrections:0,correctionsOpen:0,skips:0,sessions:0,hours:0,actualHours:0,pay:0,last:null};
+        return by[email]; }
+      function touch(b,d){ if(d&&(!b.last||d>b.last)) b.last=d; }
+      ins.forEach(function(x){ var e=String(x.staff||'').toLowerCase(),d=parseWall(x.datetime||x.time);
+        if(!inRange(e,d))return; var b=bucket(e); if(!b)return; b.submitted++; b.productsSet[String(x.tracker_row||x.product||'')]=1; touch(b,d); });
+      cor.forEach(function(x){ var e=String(x.assignee_email||x.staff||'').toLowerCase(),d=parseWall(x.returned_at||x.time);
+        if(!inRange(e,d))return; var b=bucket(e); if(!b)return; b.corrections++;
+        if(['returned','returned_disputed','resubmitted_pending_verification'].indexOf(String(x.status||''))>=0)b.correctionsOpen++; touch(b,d); });
+      skp.forEach(function(x){ var e=String(x.staff_email||x.staff||'').toLowerCase(),d=parseWall(x.skipped_at||x.time);
+        if(!inRange(e,d))return; var b=bucket(e); if(!b)return; b.skips++; touch(b,d); });
+      ses.forEach(function(x){ var e=String(x.staff||'').toLowerCase(),d=parseWall(x.login);
+        if(!inRange(e,d))return; var b=bucket(e); if(!b)return; b.sessions++;
+        b.hours+=parseFloat(x.hours)||0; b.pay+=parseFloat(x.pay_usd)||0;
+        var end=parseWall(x.logout); if(d&&end&&end>=d)b.actualHours+=(end-d)/3600000; touch(b,d); });
+      var staff=Object.keys(by).map(function(e){ var b=by[e];
+        return {staff:e,submitted:b.submitted,products:Object.keys(b.productsSet).length,ready:b.ready,pending:b.pending,
+          corrections:b.corrections,correctionsOpen:b.correctionsOpen,skips:b.skips,sessions:b.sessions,
+          hours:Math.round(b.hours*100)/100,actualHours:Math.round(b.actualHours*100)/100,pay:Math.round(b.pay*100)/100,
+          lastActivity:b.last?dtLocal(b.last.toISOString()).replace('T',' '):''}; })
+        .sort(function(a,b){return b.submitted-a.submitted||b.hours-a.hours;});
+      host.innerHTML=totalsTableHtml(staff,'Ready/Pending show — until ownerTotals backend deploy; all other totals are live from logs.');
+    });
+  }).catch(function(e){ host.innerHTML='<h3>Overall task done by staff (owner only)</h3><p><small>Totals failed: '+esc(e.message||e)+'</small></p>'; });
 }
 function deleteLogRow(tab, sheetRow){
   var rsnEl=document.getElementById('rsn-'+sheetRow);
