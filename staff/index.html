@@ -63,6 +63,19 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 .logedit{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.logedit input{width:auto;height:38px;min-height:38px;margin:0;padding:6px 8px;font-size:14px}.logedit input.dur{width:76px}.logedit input.rsn{width:150px}.logedit input.dt{width:196px}.logedit label{font-size:11px;color:#cbbfa8;display:block}.logedit button{min-height:38px;padding:7px 12px}details.ops{margin:12px 0;border:1px solid #3a2f1f;border-radius:10px;padding:10px 12px}
 details.ops summary{cursor:pointer;font-weight:700;min-height:32px}
 @media (max-width:640px){.bigstats{grid-template-columns:repeat(2,1fr)}.bigstat b{font-size:24px}}
+
+/* Centered themed modal + toast (no browser top prompt/alert) */
+.modalback{position:fixed;inset:0;background:rgba(10,8,5,.72);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:18px;z-index:9999}
+.modalbox{background:#241d14;border:2px solid #F0542B;border-top:6px solid #FFC531;border-radius:16px;max-width:440px;width:100%;padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.65);color:#fff;animation:modalin .16s ease-out}
+@keyframes modalin{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.modalbox h3{margin:0 0 10px;color:#FFC531;font-size:18px}
+.modalbox p{white-space:pre-line;line-height:1.5;color:#f3e9d7;margin:0 0 14px;overflow-wrap:break-word}
+.modalbox input{background:#16130f;border-color:#55452c}
+.modalbtns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px}
+.modalbtns button{min-width:110px}
+.toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10000;background:#241d14;border:2px solid #FFC531;color:#fff;border-radius:14px;padding:16px 20px;max-width:min(440px,90vw);text-align:center;box-shadow:0 18px 60px rgba(0,0,0,.65);pointer-events:none;font-weight:600;line-height:1.45}
+.toast.err{border-color:#F0542B;background:#3a1a10}.toast.okm{border-color:#9fe8a9;background:#17301b}
+tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a24!important;transition:background .6s}
 </style></head><body>
 <header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div></header>
 <main>
@@ -149,7 +162,29 @@ var capState={capReached:false,timerStopped:false,message:''};
 function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=capState.capReached; capState.capReached=!!capReached; capState.timerStopped=!!capReached; if(message) capState.message=message; if(capState.capReached&&!was) msg(capState.message||'Assigned hours reached — timer stopped. You may stay logged in; work actions are paused.',false); }
 var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = localStorage.getItem('tok') || '', queueData = [], role = localStorage.getItem('role') || '', myEmail = localStorage.getItem('email') || '';
 function toggleEye(id,btn){ var i=document.getElementById(id); var show=i.type==='password'; i.type=show?'text':'password'; btn.textContent=show?'🙈':'👁'; btn.setAttribute('aria-label',show?'Hide password':'Show password'); i.focus(); }
-function msg(t, ok){ var m=document.getElementById('msg'); m.textContent=t; m.className='msg '+(ok?'okm':'err'); m.style.display='block'; }
+var toastTimer=null;
+function msg(t, ok){ var m=document.getElementById('msg'); m.textContent=t; m.className='toast '+(ok?'okm':'err'); m.style.display='block';
+  clearTimeout(toastTimer); toastTimer=setTimeout(function(){ m.style.display='none'; }, ok?2600:4200); }
+/* Centered themed modal replacing browser confirm/prompt (top popup) */
+function uiModal(opts){ return new Promise(function(resolve){
+  var back=document.createElement('div'); back.className='modalback'; back.setAttribute('role','dialog'); back.setAttribute('aria-modal','true');
+  back.innerHTML='<div class="modalbox"><h3>'+esc(opts.title||'Confirm')+'</h3><p>'+esc(opts.message||'')+'</p>'+
+    (opts.input?'<input id="modalInput" value="'+esc(opts.defaultValue||'')+'" placeholder="'+esc(opts.placeholder||'')+'">':'')+
+    '<div class="modalbtns"><button class="ghost" data-m="cancel">Cancel</button><button class="gold" data-m="ok">'+esc(opts.okLabel||'OK')+'</button></div></div>';
+  document.body.appendChild(back);
+  var inp=back.querySelector('#modalInput'); if(inp){ inp.focus(); inp.select(); }
+  else back.querySelector('[data-m="ok"]').focus();
+  function done(v){ document.removeEventListener('keydown',key); back.remove(); resolve(v); }
+  function key(e){ if(e.key==='Escape') done(opts.input?null:false);
+    if(e.key==='Enter'&&(!inp||document.activeElement===inp)) done(opts.input?inp.value:true); }
+  document.addEventListener('keydown',key);
+  back.addEventListener('click',function(e){ if(e.target===back) done(opts.input?null:false); });
+  back.querySelector('[data-m="cancel"]').onclick=function(){ done(opts.input?null:false); };
+  back.querySelector('[data-m="ok"]').onclick=function(){ done(opts.input?inp.value:true); };
+}); }
+function uiConfirm(message,title){ return uiModal({title:title||'Please confirm',message:message,okLabel:'Confirm'}); }
+function uiPrompt(message,defaultValue){ return uiModal({title:'Input needed',message:message,input:true,defaultValue:defaultValue||'',okLabel:'Save'}); }
+window.uiConfirm=uiConfirm; window.uiPrompt=uiPrompt; window.uiToast=msg;
 var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1,ownerTotals:1};
 function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user/i.test(r.error||''); }
 function apiOnce(action, extra){
@@ -246,8 +281,8 @@ function startPresence(){
     }).catch(function(){});
   }, 60000);
 }
-function forceLogout(email){
-  if (!confirm('Log out '+email+' now? Their session closes and pay stops.')) return;
+async function forceLogout(email){
+  if (!await uiConfirm('Log out '+email+' now? Their session closes and pay stops.')) return;
   api('ownerForceLogout',{staffEmail:email}).then(function(r){
     msg(r.ok?r.message:r.error, r.ok); loadOwner();
   });
@@ -284,7 +319,7 @@ function sessionsTable(sessions, editable){
     sessions.map(function(x){ var canEdit=editable&&x.sheetRow&&!x.open;
       var startCell=canEdit?'<div class="logedit"><label>Start<input class="dt" type="datetime-local" id="start-'+x.sheetRow+'" value="'+dtLocal(x.login)+'" aria-label="Start date and time" oninput="syncSessionDur('+x.sheetRow+')"></label></div>':fmtDT(x.login);
       var endCell=canEdit?'<div class="logedit"><label>End<input class="dt" type="datetime-local" id="end-'+x.sheetRow+'" value="'+dtLocal(x.logout)+'" aria-label="End date and time" oninput="syncSessionDur('+x.sheetRow+')"></label></div>':fmtDT(x.logout)+(x.timerStopped?' <small>(timer stopped at cap)</small>':'');
-      return '<tr><td>'+startCell+'</td><td>'+endCell+'</td><td id="actual-'+x.sheetRow+'">'+(x.actualHours!==undefined?x.actualHours:x.hours)+'h</td><td>'+(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+x.pay+'</td>'+
+      return '<tr data-logrow="Sessions-'+x.sheetRow+'"><td>'+startCell+'</td><td>'+endCell+'</td><td id="actual-'+x.sheetRow+'">'+(x.actualHours!==undefined?x.actualHours:x.hours)+'h</td><td>'+(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+x.pay+'</td>'+
       (canEdit?'<td><div class="logedit"><label>Paid H:MM<input class="dur" id="dur-'+x.sheetRow+'" value="'+fmtDurH(x.paidHours!==undefined?x.paidHours:x.hours)+'" placeholder="1:30" pattern="[0-9]+:[0-5][0-9]" aria-label="Paid duration H:MM" title="Paid duration H:MM — auto-syncs to End minus Start; lower it only to deduct idle inside the session"></label><input class="rsn" id="rsn-'+x.sheetRow+'" placeholder="Reason (required)" aria-label="Reason"><button class="gold" onclick="saveSessionInline('+x.sheetRow+')">Save</button><button class="ghost" onclick="deleteLogRow(\'Sessions\','+x.sheetRow+')">Delete</button></div><small>Changing start/end auto-fills Paid = actual; daily cap may lower paid/pay after Save.</small></td>':editable?'<td><small>open session</small></td>':'')+'</tr>'; }).join('')+'</table></div>';
 }
 function adjustmentsHtml(stats){
@@ -296,7 +331,7 @@ function adjustmentsHtml(stats){
 function insertionsTable(ins, editable){
   if(!ins||!ins.length) return '<p><small>No links inserted in this period yet.</small></p>';
   return '<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Link</th>'+(editable?'<th>Delete</th>':'')+'</tr>'+
-    ins.map(function(x){ return '<tr><td>'+fmtDT(x.datetime)+'</td><td>'+esc(x.product)+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td>'+(editable?(x.sheetRow?'<td><button class="ghost" onclick="deleteLogRow(\'Insertions\','+x.sheetRow+')">Delete</button></td>':'<td></td>'):'')+'</tr>'; }).join('')+'</table></div>';
+    ins.map(function(x){ return '<tr data-logrow="Insertions-'+x.sheetRow+'"><td>'+fmtDT(x.datetime)+'</td><td>'+esc(x.product)+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td>'+(editable?(x.sheetRow?'<td><button class="ghost" onclick="deleteLogRow(\'Insertions\','+x.sheetRow+')">Delete</button></td>':'<td></td>'):'')+'</tr>'; }).join('')+'</table></div>';
 }
 function currentLogsHtml(stats, editable){
   return '<p><small><b>Current period logs</b> (since last payment'+(stats.currentPeriodSince&&stats.currentPeriodSince!=='start'?' · '+stats.currentPeriodSince:'')+') — paid logs are archived under payment history below.</small></p>'+
@@ -416,11 +451,11 @@ function togglePreview(row,fid){
     el.classList.remove('hidden');
   } else el.classList.add('hidden');
 }
-function remapLane(row){
+async function remapLane(row){
   var item=queueData.filter(function(x){ return x.row===row; })[0];
   var lane=document.getElementById('lane-'+row).value;
   if(item && lane===item.page) return msg('Already in '+lane+' — nothing to remap.', true);
-  if(!confirm('Remap "'+(item?item.name:row)+'" from '+(item?item.page:'?')+' to '+lane+'?')) return;
+  if(!await uiConfirm('Remap "'+(item?item.name:row)+'" from '+(item?item.page:'?')+' to '+lane+'?')) return;
   api('remapLane', {row:row, lane:lane}).then(function(r){
     if(!r.ok){ msg(r.error); loadQueue(true); return; }
     msg('Remapped: '+r.product+' '+(r.from||'?')+' → '+r.to, true);
@@ -455,15 +490,15 @@ function reserveBatch(){
     loadQueue(true);
   }).catch(function(e){ msg('Connection error: '+e); loadQueue(true); });
 }
-function reassignReservation(row){
+async function reassignReservation(row){
   var sel=document.getElementById('reassign-'+row); if(!sel||!sel.value) return;
-  if(!confirm('Reassign this product to '+sel.value+'?')) return;
+  if(!await uiConfirm('Reassign this product to '+sel.value+'?')) return;
   api('reassignReservation',{row:row,staffEmail:sel.value}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); loadQueue(true); if(role==='owner') loadOwner();
   }).catch(function(e){ msg('Connection error: '+e); });
 }
-function releaseClaim(row){
-  if(!confirm('Release this product? It goes back to the pool for another staff to reserve.')) return;
+async function releaseClaim(row){
+  if(!await uiConfirm('Release this product? It goes back to the pool for another staff to reserve.')) return;
   api('releaseClaim',{row:row,reason:'released in queue'}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); loadQueue(true); if(role==='owner') loadOwner();
   }).catch(function(e){ msg('Connection error: '+e); });
@@ -643,7 +678,7 @@ function loadOwner(){
     renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs();
   });
 }
-function rejectLink(){
+async function rejectLink(){
   var row=Number(document.getElementById('corrRow').value),
       reasonLabel=document.getElementById('corrReason').value,
       reasonDetail=document.getElementById('corrDetail').value.trim(),
@@ -651,55 +686,55 @@ function rejectLink(){
   if(!row) return msg('Enter the tracker row to return.');
   if(!reasonDetail) return msg('Why incorrect is required — staff must see why it was returned.');
   if(!advice) return msg('Advice is required — exact correct title/material/feature to find.');
-  if(!confirm('Return row '+row+' to the staff who inserted it? Why: '+reasonLabel+' — '+reasonDetail+' Advice: '+advice+' Previous link stays visible for dispute.')) return;
+  if(!await uiConfirm('Return row '+row+' to the staff who inserted it? Why: '+reasonLabel+' — '+reasonDetail+' Advice: '+advice+' Previous link stays visible for dispute.')) return;
   api('rejectLink',{row:row,reasonLabel:reasonLabel,reasonDetail:reasonDetail,advice:advice}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
   }).catch(function(e){msg('Connection error: '+e);});
 }
-function verifyCorrection(row){
-  if(!confirm('Verified exact match? Mark this correction Ready?')) return;
+async function verifyCorrection(row){
+  if(!await uiConfirm('Verified exact match? Mark this correction Ready?')) return;
   api('verifyCorrection',{row:row}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
   }).catch(function(e){msg('Connection error: '+e);});
 }
-function cancelCorrection(row){
-  var reason=prompt('Cancel this correction? Reason (logged):','cancelled by Edward');
+async function cancelCorrection(row){
+  var reason=await uiPrompt('Cancel this correction? Reason (logged):','cancelled by Edward');
   if(reason===null) return;
   api('cancelCorrection',{row:row,reason:reason}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
   }).catch(function(e){msg('Connection error: '+e);});
 }
-function disputeCorrection(row){
-  var note=prompt('Contest this return — why is your link correct? (Edward/Muse will re-check; your link stays visible)');
+async function disputeCorrection(row){
+  var note=await uiPrompt('Contest this return — why is your link correct? (Edward/Muse will re-check; your link stays visible)');
   if(!note||!note.trim()) return msg('Dispute note required.');
   api('disputeCorrection',{row:row,note:note.trim()}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok) loadQueue(true);
   }).catch(function(e){msg('Connection error: '+e);});
 }
-function resolveDispute(row,acceptStaff){
-  var note=prompt(acceptStaff?'Accept staff link as correct → Ready. Resolution note:':'Uphold return — staff must fix. Note to staff:','');
+async function resolveDispute(row,acceptStaff){
+  var note=await uiPrompt(acceptStaff?'Accept staff link as correct → Ready. Resolution note:':'Uphold return — staff must fix. Note to staff:','');
   if(note===null) return;
   api('resolveDispute',{row:row,acceptStaff:acceptStaff,note:note.trim()}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
   }).catch(function(e){msg('Connection error: '+e);});
 }
-function skipProduct(row){
+async function skipProduct(row){
   var reasons=(queueMeta.skipReasons||['No commission on Shopee','Product not found on Shopee','Wrong category','Duplicate product','Watermarked video','Video/product mismatch','Other']);
-  var pick=prompt('Skip reason — type the number:\n'+reasons.map(function(r,i){return (i+1)+'. '+r;}).join('\n'));
+  var pick=await uiPrompt('Skip reason — type the number:\n'+reasons.map(function(r,i){return (i+1)+'. '+r;}).join('\n'));
   if(pick===null) return;
   var label=reasons[Number(pick)-1]|| (reasons.indexOf(pick.trim())>=0?pick.trim():'');
   if(!label) return msg('Choose a valid skip reason number.');
-  var note=prompt('Skip note (required) — e.g. searched Shopee, no commission shown:');
+  var note=await uiPrompt('Skip note (required) — e.g. searched Shopee, no commission shown:');
   if(!note||!note.trim()) return msg('Skip note is required.');
   var perm=label==='No commission on Shopee';
-  if(!confirm(perm?'⛔ PERMANENT SKIP — No commission: this product will NEVER come back to anyone to reserve. Sure?\n':'Skip this product? Reason: '+label+' — '+note.trim()+'\nReservation released, flagged for Edward review, not counted as output.')) return;
+  if(!await uiConfirm(perm?'⛔ PERMANENT SKIP — No commission: this product will NEVER come back to anyone to reserve. Sure?\n':'Skip this product? Reason: '+label+' — '+note.trim()+'\nReservation released, flagged for Edward review, not counted as output.')) return;
   api('skipProduct',{row:row,reasonLabel:label,note:note.trim()}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok);
     if(r.ok){queueData=queueData.filter(function(x){return x.row!==row;});renderQueue();loadQueue(true);loadStatus();}
   }).catch(function(e){msg('Connection error: '+e);});
 }
-function reviewSkip(row,requeue){
-  var note=prompt(requeue?'Requeue this skipped product back to the pool? Review note:':'Confirm skip — keep flagged out of queue. Review note:','');
+async function reviewSkip(row,requeue){
+  var note=await uiPrompt(requeue?'Requeue this skipped product back to the pool? Review note:':'Confirm skip — keep flagged out of queue. Review note:','');
   if(note===null) return;
   api('reviewSkip',{row:row,requeue:requeue,note:note.trim()}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
@@ -719,8 +754,8 @@ function resetPw(){
     if (r.ok) document.getElementById('forgotCard').classList.add('hidden');
   }).catch(function(e){ msg('Connection error: '+e); });
 }
-function ownerReset(email){
-  if (!confirm('Reset password for '+email+'? Their current sessions will be logged out.')) return;
+async function ownerReset(email){
+  if (!await uiConfirm('Reset password for '+email+'? Their current sessions will be logged out.')) return;
   api('ownerResetPassword', {staffEmail:email}).then(function(r){
     if (!r.ok) return msg(r.error);
     msg('Temp password for '+r.staffEmail+' (shown once — send it to them): '+r.tempPassword, true);
@@ -728,24 +763,24 @@ function ownerReset(email){
 }
 function setupBackups(){ api('setupBackups').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
 function runBackup(){ api('runBackup').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
-function markPaid(email, amount, hours){
-  if (!confirm('Mark '+email+' as PAID $'+amount+' for '+hours+' unpaid hours? This records the payment, archives their previous session/link logs under it, resets their unpaid balance, and new logs start fresh.')) return;
+async function markPaid(email, amount, hours){
+  if (!await uiConfirm('Mark '+email+' as PAID $'+amount+' for '+hours+' unpaid hours? This records the payment, archives their previous session/link logs under it, resets their unpaid balance, and new logs start fresh.')) return;
   api('markPaid', {staffEmail:email}).then(function(r){
     msg(r.ok?r.message:r.error, r.ok); loadOwner();
   });
 }
-function adjustLog(email, mode){
+async function adjustLog(email, mode){
   var reason=document.getElementById('adjreason-'+email).value.trim();
   if(!reason) return msg('Reason is required for log edits.');
   var h=Number(document.getElementById('adjh-'+email).value)||0,
       m=Number(document.getElementById('adjm-'+email).value)||0,
       date=document.getElementById('adjdate-'+email).value;
-  if(!confirm((mode==='deduct'?'Deduct ':'Add ')+h+'h '+m+'m '+(mode==='deduct'?'from ':'to ')+email+' log for '+date+'? Reason: '+reason)) return;
+  if(!await uiConfirm((mode==='deduct'?'Deduct ':'Add ')+h+'h '+m+'m '+(mode==='deduct'?'from ':'to ')+email+' log for '+date+'? Reason: '+reason)) return;
   api('ownerAdjustLog',{staffEmail:email,date:date,hours:h,mins:m,mode:mode,reason:reason}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok) loadOwner();
   }).catch(function(e){ msg('Connection error: '+e); });
 }
-function saveSessionInline(sheetRow){
+async function saveSessionInline(sheetRow){
   var start=document.getElementById('start-'+sheetRow).value;
   var end=document.getElementById('end-'+sheetRow).value;
   var v=document.getElementById('dur-'+sheetRow).value.trim();
@@ -759,11 +794,31 @@ function saveSessionInline(sheetRow){
   var paidMins=Number(m[1])*60+Number(m[2]);
   if(paidMins>mins+0.5) return msg('Paid duration cannot be longer than End minus Start ('+fmtDurH(mins/60)+'). Nothing saved.');
   if(!reason) return msg('Reason is required — type it in this row.');
-  if(!confirm('Save session row '+sheetRow+'?\nStart: '+start.replace('T',' ')+'\nEnd: '+end.replace('T',' ')+'\nActual: '+fmtDurH(mins/60)+' · Paid duration: '+v+' (daily cap may lower paid/pay)\nReason: '+reason)) return;
+  if(!await uiConfirm('Save session row '+sheetRow+'?\nStart: '+start.replace('T',' ')+'\nEnd: '+end.replace('T',' ')+'\nActual: '+fmtDurH(mins/60)+' · Paid duration: '+v+' (daily cap may lower paid/pay)\nReason: '+reason)) return;
+  /* Optimistic: reflect edit in this row immediately, no full reload.
+     Backend audits edit+reason to SecurityEvents in Drive Logs sheet. */
+  var rowEl=document.querySelector('[data-logrow="Sessions-'+sheetRow+'"]');
+  var paidEl=document.getElementById('paid-'+sheetRow), payEl=document.getElementById('pay-'+sheetRow), actEl=document.getElementById('actual-'+sheetRow);
+  var prev={paid:paidEl?paidEl.textContent:'',pay:payEl?payEl.textContent:'',act:actEl?actEl.textContent:''};
+  var oldPaidH=parseFloat(prev.paid)||0, oldPay=parseFloat(String(prev.pay).replace('$',''))||0;
+  if(actEl) actEl.textContent=(Math.round(mins/60*100)/100)+'h';
+  if(paidEl) paidEl.textContent=(Math.round(paidMins/60*100)/100)+'h';
+  if(payEl&&oldPaidH>0) payEl.textContent='$'+(Math.round(paidMins/60*(oldPay/oldPaidH)*100)/100).toFixed(2);
+  if(rowEl) rowEl.classList.add('optimistic');
+  msg('Saving…',true);
   api('updateLog',{tab:'Sessions',sheetRow:sheetRow,fields:{login:dtSheet(start),logout:dtSheet(end)},duration:v,reason:reason}).then(function(r){
-    if(!r.ok&&/unknown action/i.test(r.error||'')) return msg('Start/end backend not deployed yet. Nothing saved.');
-    msg(r.ok?'Session start/end saved — actual/paid/pay recalculated.':r.error,r.ok); if(r.ok){ loadOwner(); if(window.renderOwnerLogs) renderOwnerLogs(); }
-  }).catch(function(e){ msg('Connection error: '+e); });
+    if(rowEl) rowEl.classList.remove('optimistic');
+    if(!r.ok){ if(paidEl)paidEl.textContent=prev.paid; if(payEl)payEl.textContent=prev.pay; if(actEl)actEl.textContent=prev.act;
+      return msg(/unknown action/i.test(r.error||'')?'Start/end backend not deployed yet. Nothing saved.':r.error); }
+    if(r.row){ if(paidEl&&r.row.paidHours!==undefined)paidEl.textContent=r.row.paidHours+'h';
+      if(payEl&&r.row.pay_usd!==undefined)payEl.textContent='$'+r.row.pay_usd;
+      if(actEl&&r.row.actualHours!==undefined)actEl.textContent=r.row.actualHours+'h'; }
+    if(rowEl){ rowEl.classList.add('savedflash'); setTimeout(function(){rowEl.classList.remove('savedflash');},900); }
+    msg('Saved ✓ start/end, paid and pay updated.',true);
+    if(window.renderOwnerTotals) setTimeout(renderOwnerTotals,50); /* background totals only */
+  }).catch(function(e){ if(rowEl)rowEl.classList.remove('optimistic');
+    if(paidEl)paidEl.textContent=prev.paid; if(payEl)payEl.textContent=prev.pay; if(actEl)actEl.textContent=prev.act;
+    msg('Connection error: '+e); });
 }
 
 var ownerTotalsRange='all';
@@ -821,14 +876,22 @@ function renderOwnerTotals(){
     });
   }).catch(function(e){ host.innerHTML='<h3>Overall task done by staff (owner only)</h3><p><small>Totals failed: '+esc(e.message||e)+'</small></p>'; });
 }
-function deleteLogRow(tab, sheetRow){
+async function deleteLogRow(tab, sheetRow){
   var rsnEl=document.getElementById('rsn-'+sheetRow);
   var reason=rsnEl?rsnEl.value.trim():'';
-  if(!confirm('Delete this '+tab+' log row '+sheetRow+' permanently?'+(reason?' Reason: '+reason:'')+'\nThis cannot be undone from the dashboard.')) return;
+  if(!await uiConfirm('Delete this '+tab+' log row '+sheetRow+' permanently?'+(reason?' Reason: '+reason:'')+'\nThis cannot be undone from the dashboard.')) return;
+  /* Optimistic: row disappears immediately; restored if backend refuses.
+     Backend audits delete+reason to SecurityEvents in Drive Logs sheet. */
+  var rowEls=document.querySelectorAll('[data-logrow="'+tab+'-'+sheetRow+'"]');
+  rowEls.forEach(function(el){ el.style.display='none'; });
+  msg('Deleting…',true);
   api('deleteLog',{tab:tab,sheetRow:sheetRow,reason:reason||'owner delete from dashboard'}).then(function(r){
-    if(!r.ok&&/unknown action/i.test(r.error||'')) return msg('Delete backend not deployed yet — use Logs sheet Delete row, or deploy backend-owner-logs.gs. Nothing deleted.');
-    msg(r.ok?'Log deleted.':r.error,r.ok); if(r.ok){ loadOwner(); if(window.renderOwnerLogs) renderOwnerLogs(); }
-  }).catch(function(e){ msg('Connection error: '+e); });
+    if(!r.ok){ rowEls.forEach(function(el){ el.style.display=''; });
+      return msg(/unknown action/i.test(r.error||'')?'Delete backend not deployed yet — nothing deleted.':r.error); }
+    rowEls.forEach(function(el){ el.remove(); });
+    msg('Log deleted ✓',true);
+    if(window.renderOwnerTotals) setTimeout(renderOwnerTotals,50);
+  }).catch(function(e){ rowEls.forEach(function(el){ el.style.display=''; }); msg('Connection error: '+e); });
 }
 function saveSettings(email){
   api('updateSettings', {staffEmail:email,
@@ -976,21 +1039,40 @@ function saveSettings(email){
       if (state.tab !== 'Insertions') fields.status = v.status;
       payload = { tab: state.tab, sheetRow: r.sheetRow, fingerprint: r.fingerprint, fields: fields };
     }
-    btn.disabled = true; btn.textContent = 'Saving…';
+    /* Optimistic: show edited values now, reconcile/rollback after backend.
+       Backend audits edit to SecurityEvents in Drive Logs sheet. */
+    payload.reason = payload.reason || 'owner edit from dashboard';
+    var prevRow = JSON.parse(JSON.stringify(r));
+    Object.keys(fields).forEach(function (k) { r[k] = fields[k]; });
+    if (state.tab === 'Sessions') { r.duration = payload.duration;
+      r.hours = Math.round(parseDur(payload.duration) / 60 * 100) / 100; }
+    state.editing = -1; draw();
+    if (window.uiToast) uiToast('Saving…', true);
     call('updateLog', payload).then(function (res) {
-      if (!res || res.ok === false) { msg('Save failed: ' + ((res && res.error) || 'error')); btn.disabled = false; btn.textContent = 'Save'; return; }
-      state.editing = -1; load(); // server truth, recalculated hours/pay
-    }).catch(function (e) { msg('Save failed: ' + e.message); btn.disabled = false; btn.textContent = 'Save'; });
+      if (!res || res.ok === false) { state.rows[i] = prevRow; draw();
+        msg('Save failed: ' + ((res && res.error) || 'error')); return; }
+      if (res.row) state.rows[i] = Object.assign({}, r, res.row);
+      draw(); if (window.uiToast) uiToast('Saved ✓', true);
+      if (window.renderOwnerTotals) setTimeout(renderOwnerTotals, 50);
+    }).catch(function (e) { state.rows[i] = prevRow; draw(); msg('Save failed: ' + e.message); });
   }
-  function del(row, btn) {
+  async function del(row, btn) {
     var label = [row.time || row.login, row.staff, row.product].filter(Boolean).join(' · ');
-    if (!confirm('Delete this log?\n\n' + label)) return;
-    btn.disabled = true; btn.textContent = 'Deleting…';
-    call('deleteLog', { tab: state.tab, sheetRow: row.sheetRow, fingerprint: row.fingerprint })
+    var reason = await uiPrompt('Delete this log?\n\n' + label + '\n\nReason (logged to Drive audit):', 'owner delete from dashboard');
+    if (reason === null) return;
+    /* Optimistic: remove now, restore on failure. Audit in Drive Logs. */
+    var idx = state.rows.indexOf(row);
+    if (idx >= 0) state.rows.splice(idx, 1);
+    state.editing = -1; draw();
+    if (window.uiToast) uiToast('Deleting…', true);
+    call('deleteLog', { tab: state.tab, sheetRow: row.sheetRow, fingerprint: row.fingerprint, reason: reason || 'owner delete from dashboard' })
       .then(function (res) {
-        if (!res || res.ok === false) { msg('Delete failed: ' + ((res && res.error) || 'error')); }
-        state.editing = -1; load();
-      }).catch(function (e) { msg('Delete failed: ' + e.message); load(); });
+        if (!res || res.ok === false) { if (idx >= 0) state.rows.splice(idx, 0, row); draw();
+          msg('Delete failed: ' + ((res && res.error) || 'error')); return; }
+        if (window.uiToast) uiToast('Log deleted ✓', true);
+        if (window.renderOwnerTotals) setTimeout(renderOwnerTotals, 50);
+      }).catch(function (e) { if (idx >= 0) state.rows.splice(idx, 0, row); draw();
+        msg('Delete failed: ' + e.message); });
   }
 })();
 
