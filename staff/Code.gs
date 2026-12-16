@@ -231,7 +231,7 @@ function poolRows(){
   var v=sh.getRange(1,1,Math.max(1,sh.getLastRow()),14).getValues();
   var twinViews=postedViewsByName(), now=new Date(), pool=[];
   var skippedRows={}; try{ allSkips().forEach(function(k){
-    if(k.status==='skipped_pending_review'||k.status==='confirmed_skip')
+    if(k.status==='skipped_pending_review'||k.status==='confirmed_skip'||k.status==='permanent_no_commission')
       skippedRows[k.row]=1; }); }catch(e){}
   for(var i=1;i<v.length;i++){
     if(!v[i][0]||v[i][2]) continue; // no name or already has a link
@@ -692,7 +692,12 @@ function resolveDispute(req){
 // does NOT count as output, and the product is flagged so it is NOT
 // requeued blindly: pool excludes skipped rows until Edward reviews and
 // requeues (or confirms the skip). Corrections cannot be skipped.
-var SKIP_REASONS=['No commission on Shopee','Product not found on Shopee',
+// PERMANENT (Edward Dec 16): 'No commission on Shopee' skip is auto-
+// confirmed permanent_no_commission — NEVER returns to the pool, cannot
+// be reserved by anyone, and reviewSkip requeue is blocked (no override
+// in-platform; Edward must change the rule itself to undo).
+var SKIP_PERMANENT_REASON='No commission on Shopee';
+var SKIP_REASONS=[SKIP_PERMANENT_REASON,'Product not found on Shopee',
   'Wrong category','Duplicate product','Watermarked video',
   'Video/product mismatch','Other'];
 var SKIP_HEADERS=['skip_id','tracker_row','product','page','staff_email',
@@ -716,7 +721,7 @@ function allSkips(){
 function activeSkipForRow(row){
   var found=null;
   allSkips().forEach(function(k){ if(k.row===Number(row)&&
-    (k.status==='skipped_pending_review'||k.status==='confirmed_skip')) found=k; });
+    (k.status==='skipped_pending_review'||k.status==='confirmed_skip'||k.status==='permanent_no_commission')) found=k; });
   return found;
 }
 function publicSkip(k){
@@ -727,7 +732,8 @@ function publicSkip(k){
     reviewedBy:k.reviewedBy,reviewNote:k.reviewNote};
 }
 function skipSyncLine(k){
-  var head=k.status==='confirmed_skip'?'⏭ SKIPPED — CONFIRMED BY EDWARD'
+  var head=k.status==='permanent_no_commission'?'⛔ SKIPPED PERMANENT — NO COMMISSION — NEVER REQUEUE/RESERVE'
+    :k.status==='confirmed_skip'?'⏭ SKIPPED — CONFIRMED BY EDWARD'
     :k.status==='requeued'?'⏭ SKIP REVIEWED — REQUEUED BY EDWARD'
     :'⏭ SKIPPED — PENDING OWNER REVIEW — DO NOT REQUEUE';
   return head+' | status: '+k.status+' | reason: '+k.reasonLabel+
@@ -740,7 +746,7 @@ function syncSkipToTracker(k){
   var sh=trackerSheet('Sheet1');
   var cells=sh.getRange(k.row,1,1,13).getValues()[0];
   var kept=String(cells[12]||'').split('\n').filter(function(line){
-    return line.indexOf('⏭ SKIPPED')<0&&line.indexOf('⏭ SKIP REVIEWED')<0;
+    return line.indexOf('⏭ SKIPPED')<0&&line.indexOf('⏭ SKIP REVIEWED')<0&&line.indexOf('⛔ SKIPPED PERMANENT')<0;
   }).join('\n').trim();
   sh.getRange(k.row,13).setValue((kept?kept+'\n':'')+skipSyncLine(k));
   invalidatePool();
@@ -763,20 +769,24 @@ function skipProduct(req){
       return {ok:false,error:'Reserved by '+c.holder+' — only they can skip it.'};
     if(!c&&s.role!=='owner')
       return {ok:false,error:'This product is not reserved by you — you can only skip your own reserved products.'};
-    if(activeSkipForRow(row)) return {ok:false,error:'already skipped and flagged for owner review'};
+    var priorSkip=activeSkipForRow(row); if(priorSkip) return {ok:false,error:priorSkip.status==='permanent_no_commission'?'permanently skipped — no commission, never requeue/reserve':'already skipped and flagged for owner review'};
     var k={id:'SKIP-'+Utilities.getUuid().slice(0,8),row:row,product:String(name),
       page:String(cells[4]||''),staff:s.email,reasonLabel:label,note:note,
-      status:'skipped_pending_review',skippedAt:new Date(),reviewedAt:'',
-      reviewedBy:'',reviewNote:''};
+      status:label===SKIP_PERMANENT_REASON?'permanent_no_commission':'skipped_pending_review',
+      skippedAt:new Date(),reviewedAt:label===SKIP_PERMANENT_REASON?new Date():'',
+      reviewedBy:label===SKIP_PERMANENT_REASON?'auto-permanent (Edward rule Dec 16)':'',
+      reviewNote:label===SKIP_PERMANENT_REASON?'No commission = permanent, never requeue/reserve to anyone':''};
     skipsSheet().appendRow([k.id,k.row,k.product,k.page,k.staff,k.reasonLabel,
-      k.note,k.status,k.skippedAt,'','','']);
+      k.note,k.status,k.skippedAt,k.reviewedAt,k.reviewedBy,k.reviewNote]);
     k.sheetRow=skipsSheet().getLastRow();
     if(c) closeClaim(c,'skipped',label+': '+note);
-    syncSkipToTracker(k); // flagged: pool excludes until owner requeues
+    syncSkipToTracker(k); // flagged: pool excludes; no-commission = permanent
     logEvent(s.email,'product_skipped',name+' (row '+row+') '+k.id+
       ' reason: '+label+' | note: '+note+' | not counted as output');
     return {ok:true,skip:publicSkip(k),
-      message:'Skipped + flagged for Edward review — '+label+'. Reservation released; not counted as output; will not be requeued blindly.'};
+      message:k.status==='permanent_no_commission'
+        ?'Skipped PERMANENT — no commission. Product removed forever: will never return to the pool or be reserved by anyone. Not counted as output.'
+        :'Skipped + flagged for Edward review — '+label+'. Reservation released; not counted as output; will not be requeued blindly.'};
   });
 }
 function reviewSkip(req){
@@ -786,6 +796,8 @@ function reviewSkip(req){
   return withClaimLock(function(){
     var k=activeSkipForRow(row);
     if(!k) return {ok:false,error:'no active skip on this row'};
+    if(k.status==='permanent_no_commission'||k.reasonLabel===SKIP_PERMANENT_REASON)
+      return {ok:false,error:'PERMANENT no-commission skip — cannot be requeued or reserved by anyone (Edward rule Dec 16). No in-platform override.'};
     k.status=requeue?'requeued':'confirmed_skip';
     k.reviewedAt=new Date(); k.reviewedBy=s.email; k.reviewNote=note;
     // columns H-L: status, skipped_at(keep), reviewed_at, reviewed_by, note
@@ -943,7 +955,8 @@ function getStatus(req){
   var sk=allSkips();
   return {ok:true, pages:counts, rental:rental, weekly:weekly, corrections:corrSummary,
     skips:{pendingReview:sk.filter(function(k){return k.status==='skipped_pending_review';}).length,
-      confirmed:sk.filter(function(k){return k.status==='confirmed_skip';}).length}};
+      confirmed:sk.filter(function(k){return k.status==='confirmed_skip';}).length,
+      permanentNoCommission:sk.filter(function(k){return k.status==='permanent_no_commission';}).length}};
 }
 function lastPaymentTime(email){
   var pays=paymentsFor(email);

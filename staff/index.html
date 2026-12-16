@@ -94,7 +94,7 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
 <li><b>↩ Returned work:</b> if your link is incorrect, it comes back to <b>you</b> (same staff) at the top of your queue with a red <b>RETURNED FOR CORRECTION</b> label showing <b>why</b> + <b>advice what correct product/link to find</b> (exact title/material/feature). Your previous link <b>stays visible</b> — if you believe you are correct, use <b>Contest / dispute</b> with a note and we re-check (we can be wrong). Incorrect/returned work <b>does not count</b> in your output — only verified Ready links count. Fix it first — paste the corrected exact-product link and Save; it goes back to pending verification. It stays yours only, does not expire, and cannot be released/skipped or given to another staff. The same rejected link cannot be resubmitted.</li>
-<li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. Returned corrections cannot be skipped — fix or dispute them.</li>
+<li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. <b>⛔ 'No commission on Shopee' is PERMANENT:</b> the product is removed forever and will never be given to anyone to reserve again — choose it only when Shopee truly shows no commission. Returned corrections cannot be skipped — fix or dispute them.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
 <li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
 <li>No posting, commenting, messaging, or group joining on any Page/account.</li>
@@ -498,7 +498,7 @@ function loadOwner(){
       '<input id="corrDetail" placeholder="Why incorrect? (staff sees this — be specific)">'+
       '<input id="corrAdvice" placeholder="Advice: exact correct title/material/feature to find (required)">'+
       '<p><button class="gold" onclick="rejectLink()">↩ Return for correction</button></p><hr>';
-    var skipHtml='<h3>⏭ Skipped products — pending your review (not requeued blindly)</h3>'+
+    var skipHtml='<h3>⏭ Skipped products — pending your review (not requeued blindly; ⛔ no-commission skips are permanent, auto-confirmed, never requeueable)</h3>'+
       ((r.skips&&r.skips.length)?r.skips.map(function(k){
         return '<div class="correction"><b>'+esc(k.product)+'</b> (row '+k.row+', '+esc(k.page)+') · '+esc(k.status)+
         '<br><span class="reason">Skip reason: '+esc(k.reasonLabel)+'</span> — '+esc(k.note)+
@@ -579,7 +579,8 @@ function skipProduct(row){
   if(!label) return msg('Choose a valid skip reason number.');
   var note=prompt('Skip note (required) — e.g. searched Shopee, no commission shown:');
   if(!note||!note.trim()) return msg('Skip note is required.');
-  if(!confirm('Skip this product? Reason: '+label+' — '+note.trim()+'\nReservation released, flagged for Edward review, not counted as output.')) return;
+  var perm=label==='No commission on Shopee';
+  if(!confirm(perm?'⛔ PERMANENT SKIP — No commission: this product will NEVER come back to anyone to reserve. Sure?\n':'Skip this product? Reason: '+label+' — '+note.trim()+'\nReservation released, flagged for Edward review, not counted as output.')) return;
   api('skipProduct',{row:row,reasonLabel:label,note:note.trim()}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok);
     if(r.ok){queueData=queueData.filter(function(x){return x.row!==row;});renderQueue();loadQueue(true);loadStatus();}
