@@ -142,7 +142,8 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 
 <div id="panel-status" class="tabpanel hidden">
 <section class="card"><h2>Status Monitor</h2><div id="status"></div>
-<button class="ghost" onclick="loadStatus()">Refresh</button></section>
+<p><small id="statusAsOf">Loading… · auto-refresh 60s while this tab is open</small></p>
+<button class="ghost" onclick="loadStatus()">Refresh now</button></section>
 <section class="card"><h2>Top Performing Products</h2><div id="topProducts"><p><small>Loading…</small></p></div></section>
 </div>
 
@@ -209,7 +210,7 @@ function enterApp(mustChange){
   document.getElementById('forgotCard').classList.add('hidden');
   if (mustChange) document.getElementById('changeCard').classList.remove('hidden');
   document.getElementById('app').classList.remove('hidden');
-  buildTabs(); startPresence(); startQueueRefresh(); if (role==='owner') loadOwner();
+  buildTabs(); startPresence(); startQueueRefresh(); startStatusRefresh(); if (role==='owner') loadOwner();
   loadAll();
 }
 function restoreSession(){
@@ -257,6 +258,18 @@ function showTab(name){
   if (name==='shift') loadStats();
 }
 
+function phNow(){ return new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}); }
+function markUpdated(id){
+  var el=document.getElementById(id); if(!el) return;
+  el.dataset.updatedAt=Date.now();
+  el.textContent='Last updated '+phNow()+' PH · auto-refresh 60s';
+}
+function markStale(id){
+  var el=document.getElementById(id); if(!el) return;
+  var last=Number(el.dataset.updatedAt||0);
+  el.textContent=last?('⚠ Refresh failed — showing data last updated '+new Date(last).toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false})+' PH · retrying every 60s')
+                     :'⚠ Refresh failed — no successful update yet · retrying every 60s';
+}
 var lastActivity=Date.now(), presenceTimer=null;
 ['mousemove','pointerdown','keydown','click','scroll','wheel','touchstart','input'].forEach(function(ev){
   document.addEventListener(ev, function(){ lastActivity=Date.now(); }, {passive:true});
@@ -266,7 +279,7 @@ function startPresence(){
   // Session ends only when the user logs out (or owner force-logout /
   // password reset / backend token expiry).
   if (presenceTimer) clearInterval(presenceTimer);
-  presenceTimer=setInterval(function(){
+  var beat=function(){
     if (!token) return;
     var idle=Math.floor((Date.now()-lastActivity)/1000);
     api('heartbeat',{idleSeconds:idle}).then(function(r){
@@ -279,7 +292,9 @@ function startPresence(){
         msg(r.error, false); clearSession();
         setTimeout(function(){ location.reload(); }, 2500); }
     }).catch(function(){});
-  }, 60000);
+  };
+  beat(); /* immediate heartbeat on login, then every 60s */
+  presenceTimer=setInterval(beat, 60000);
 }
 async function forceLogout(email){
   if (!await uiConfirm('Log out '+email+' now? Their session closes and pay stops.')) return;
@@ -377,8 +392,17 @@ function loadStats(){
 }
 function stat(v,l){ return '<span class="stat"><b>'+v+'</b>'+l+'</span>'; }
 function fmtDT(v){ if(!v) return ''; var t=dtLocal(v); return t?t.replace('T',' '):String(v); } /* naive = Manila wall, no browser-tz shift */
+var statusTimer=null;
+function startStatusRefresh(){
+  if(statusTimer) clearInterval(statusTimer);
+  statusTimer=setInterval(function(){
+    if(!token) return;
+    var panel=document.getElementById('panel-status');
+    if(panel && !panel.classList.contains('hidden')) loadStatus();
+  },60000);
+}
 function loadStatus(){
-  api('getStatus').then(function(r){ if(!r.ok) return msg(r.error);
+  api('getStatus').then(function(r){ if(!r.ok){ markStale('statusAsOf'); return; }
     var h='<div class="tablewrap"><table><tr><th>Page</th><th>Followers</th><th>Views (wk)</th><th>Ready</th><th>Needs Link</th><th>Posted</th><th>Total</th></tr>';
     Object.keys(r.pages).forEach(function(p){ var c=r.pages[p];
       var wk=(r.weekly&&r.weekly[p])||{}; h+='<tr><td>'+p+'</td><td>'+(wk.followers||'-')+'</td><td>'+(wk.views||'-')+'</td><td>'+c.ready+'</td><td>'+c.needsLink+'</td><td>'+c.posted+'</td><td>'+c.total+'</td></tr>'; });
@@ -388,7 +412,8 @@ function loadStatus(){
     h+='</table></div><p><small>Rental Partner (counts only): owners '+r.rental.owners+
        ' · renters '+r.rental.renters+' · landing visits '+r.rental.visits+'</small></p>';
     document.getElementById('status').innerHTML=h;
-  });
+    markUpdated('statusAsOf');
+  }).catch(function(){ markStale('statusAsOf'); });
   loadTopProducts();
 }
 function loadTopProducts(){
@@ -666,8 +691,7 @@ function renderOwnerLane(email,keepFocus){
 }
 function loadOwner(){
   if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){if(role==='owner')loadOwner();},60000);
-  var a=document.getElementById('ownerAsOf'); if(a)a.textContent='As of '+new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false})+' PH · auto-refresh 60s';
-  Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok) return; var totalsAll={}; if(res[1]&&res[1].ok)(res[1].staff||[]).forEach(function(x){totalsAll[String(x.staff).toLowerCase()]=x;});
+  Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); return; } var totalsAll={}; if(res[1]&&res[1].ok)(res[1].staff||[]).forEach(function(x){totalsAll[String(x.staff).toLowerCase()]=x;});
     var today=manilaToday();
     var dateKey=function(v){ var t=dtLocal(v); if(t) return t.slice(0,10);
       var m=String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
@@ -763,8 +787,8 @@ function loadOwner(){
     document.getElementById('owner').innerHTML =
       '<p><small>Tap a staff card button to see done tasks, reserved, incorrect today, and fixed. Detail stays hidden until clicked.</small></p>'+
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
-    Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); renderOwnerTotals(); refreshPresenceDetails(); if(window.renderOwnerLogs) renderOwnerLogs();
-  });
+    Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); renderOwnerTotals(); refreshPresenceDetails(); if(window.renderOwnerLogs) renderOwnerLogs(); markUpdated('ownerAsOf');
+  }).catch(function(){ markStale('ownerAsOf'); });
 }
 async function rejectLink(){
   var row=Number(document.getElementById('corrRow').value),
