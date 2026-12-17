@@ -427,15 +427,54 @@ function loadTopProducts(){
         (p.shopeeLink?'<a href="'+p.shopeeLink+'" target="_blank">Shopee</a>':'')+'</td></tr>'; }).join('')+'</table></div>';
   }).catch(function(){});
 }
+var queueFirstLoad=true;
+function mergeCorrectionsIntoQueue(r){
+  // Visibility fix Dec17: returned products keep their rejected Shopee link
+  // in Tracker, so a queue built only from unlinked pool rows can omit them
+  // even though myCorrections counts them. Merge every open correction for
+  // this staff into queueData (dedupe by tracker row; returned wins).
+  var rank={returned:3,returned_disputed:2,resubmitted_pending_verification:1};
+  var byRow={};
+  (r.myCorrections||[]).forEach(function(c){
+    if(!rank[c.status]) return;
+    var k=String(c.row);
+    if(!byRow[k]||rank[c.status]>rank[byRow[k].status]) byRow[k]=c;
+  });
+  var open=Object.keys(byRow).map(function(k){return byRow[k];});
+  r.myCorrections=open;
+  var seen={};
+  (r.queue||[]).forEach(function(x){
+    seen[String(x.row)]=x;
+    var c=byRow[String(x.row)];
+    if(c){
+      if(!x.correction) x.correction=c;
+      if(!x.claim||String(c.assignee||myEmail).toLowerCase()===String(myEmail).toLowerCase())
+        x.claim={mine:true,holder:c.assignee||myEmail,expiresAt:'no expiry (correction)'};
+    }
+  });
+  open.forEach(function(c){
+    if(seen[String(c.row)]) return;
+    r.queue.push({row:c.row,name:c.product||('Tracker row '+c.row),page:c.page||'',
+      video:c.video||'',claim:{mine:true,holder:c.assignee||myEmail,expiresAt:'no expiry (correction)'},
+      correction:c});
+  });
+  r.queue.sort(function(a,b){
+    var ac=a.correction?0:1, bc=b.correction?0:1;
+    return ac-bc || Number(a.row)-Number(b.row);
+  });
+  return open.filter(function(c){return c.status==='returned';}).length;
+}
 function loadQueue(preserve){
   var keep=preserve?typedLinks():{};
   api('getQueue').then(function(r){ if(!r.ok) return msg(r.error);
-    queueData=r.queue; queueMeta=r; applyCap(r.cap,r.capReached,r.capMessage);
+    queueData=r.queue||[]; var returnedOpen=mergeCorrectionsIntoQueue(r); queueData=r.queue; queueMeta=r; applyCap(r.cap,r.capReached,r.capMessage);
     var lanes={}; queueData.forEach(function(q){ if(q.page) lanes[q.page]=1; });
     var sel=document.getElementById('laneFilter'), keepLane=sel.value;
     sel.innerHTML='<option value="">All Pages</option>'+Object.keys(lanes).map(function(l){
       return '<option>'+l+'</option>'; }).join('');
     sel.value=lanes[keepLane]?keepLane:'';
+    if(queueFirstLoad&&returnedOpen>0&&role!=='owner'){ queueLane='incorrect'; queuePage=1; sel.value=''; var qEl=document.getElementById('search'); if(qEl) qEl.value=''; }
+    queueFirstLoad=false;
     renderQueue();
     Object.keys(keep).forEach(function(row){ var el=document.getElementById('link-'+row);
       if(el) el.value=keep[row]; });
@@ -700,7 +739,10 @@ function loadOwner(){
       return m?m[3]+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2):String(v||'').slice(0,10); };
     // Dedupe corrections (open + history) for today counts fallback.
     var corrById={}; (r.corrections||[]).concat(r.correctionHistory||[]).forEach(function(c){ corrById[c.id]=c; });
-    var allCorr=Object.keys(corrById).map(function(k){return corrById[k];});
+    var corrRank={returned:3,returned_disputed:2,resubmitted_pending_verification:1,verified_ready:0};
+    var corrByRow={}; Object.keys(corrById).forEach(function(k){ var c=corrById[k], key=String(c.assignee||'').toLowerCase()+'|'+c.row;
+      if(!corrByRow[key]||(corrRank[c.status]||0)>(corrRank[corrByRow[key].status]||0)) corrByRow[key]=c; });
+    var allCorr=Object.keys(corrByRow).map(function(k){return corrByRow[k];});
     var reasons=r.correctionReasons||['Wrong product','Material/spec mismatch','Partial match — feature unconfirmed','Broken or wrong link','Not an affiliate link','Duplicate link','Other'];
     // --- Highlighted staff cards (Edward Dec 16: stats highlighted,
     // detail hidden until click) ---
