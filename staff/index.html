@@ -122,7 +122,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Exact match only</b> — same product, not a similar one. If unsure, flag it and move on; never guess.</li>
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
-<li><b>↩ Returned work:</b> if your link is incorrect, it comes back to <b>you</b> (same staff) at the top of your queue with a red <b>RETURNED FOR CORRECTION</b> label showing <b>why</b> + <b>advice what correct product/link to find</b> (exact title/material/feature). Your previous link <b>stays visible</b> — if you believe you are correct, use <b>Contest / dispute</b> with a note and we re-check (we can be wrong). Incorrect/returned work <b>does not count</b> in your output — only verified Ready links count. Fix it first — paste the corrected exact-product link and Save. <b>⛔ 5-incorrect rule: if you reach 5 returned corrections waiting for your fix, Reserve is blocked — you must finish/resubmit corrections (below 5) before reserving any new task/product.</b> it goes back to pending verification. It stays yours only, does not expire, and cannot be released/skipped or given to another staff. The same rejected link cannot be resubmitted.</li>
+<li><b>↩ Incorrect:</b> fix first. Paste correct link → Save. At 5, Reserve stops.</li>
 <li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>✅ TOTAL tasks done (all-time)</b> = unique products ever submitted (resubmitting does not inflate it), <b>🏆 Verified Ready TOTAL</b> = verified Ready links only, your real output (formerly “net output”), <b>pending first verification</b> + <b>fixed/resubmitted waiting verification</b> + <b>incorrect open</b> (returned to you) — these buckets plus Verified Ready always add up to your TOTAL unique products, <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: only exact-match links that pass verification raise your total.</li>
 <li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. <b>⛔ 'No commission on Shopee' is PERMANENT:</b> the product is removed forever and will never be given to anyone to reserve again — choose it only when Shopee truly shows no commission. Returned corrections cannot be skipped — fix or dispute them.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
@@ -487,7 +487,9 @@ function queueLaneOf(x){ if(x.correction) return 'incorrect'; if(x.claim) return
 function filteredQueueItems(){
   var laneEl=document.getElementById('laneFilter'), qEl=document.getElementById('search');
   var lane=laneEl?laneEl.value:'', q=qEl?qEl.value.toLowerCase():'';
-  return queueData.filter(function(x){ return (!lane||x.page===lane) &&
+  return queueData.filter(function(x){
+    if(queueLane==='incorrect') return queueLaneOf(x)==='incorrect'; /* always visible: ignore page/search */
+    return (!lane||x.page===lane) &&
     (queueLane==='all'||queueLaneOf(x)===queueLane) &&
     ((x.name+' row '+x.row+' '+(x.claim?x.claim.holder:'')+' '+(x.correction?x.correction.assignee+' '+x.correction.reasonLabel:'')).toLowerCase().indexOf(q)>=0); });
 }
@@ -495,7 +497,7 @@ function renderQueueLanes(){
   var el=document.getElementById('queueLanes'); if(!el) return;
   var c={all:queueData.length,incorrect:0,reserved:0,pool:0};
   queueData.forEach(function(x){c[queueLaneOf(x)]++;});
-  el.innerHTML=[['all','📋 All'],['incorrect','↩ Incorrect links'],['reserved','🔒 Reserved'],['pool','📦 Pool']].map(function(a){
+  el.innerHTML=[['all','All'],['incorrect','↩ Incorrect'],['reserved','Reserved'],['pool','Pool']].map(function(a){
     return '<button class="'+(queueLane===a[0]?'active':'')+'" onclick="setQueueLane(\''+a[0]+'\')">'+a[1]+' ('+c[a[0]]+')</button>';}).join('');
 }
 function renderReserveBar(){
@@ -511,8 +513,8 @@ function renderReserveBar(){
   var corr=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
   var corrBlocked=corr>=5; /* 5-incorrect rule: finish corrections before reserving new products */
   var pend=(queueMeta.myPendingFirst!==undefined?queueMeta.myPendingFirst:myPendingFirst), pendBlocked=false /* hold pending cap until Dec21 23:00 */;
-  el.innerHTML=(capState.capReached?'<div class="correction">⏸ <b>Timer stopped at assigned hours</b> — you are still logged in. Work actions are paused until the next timer window. '+esc(capState.message||'')+'</div>':'')+(corrBlocked?'<div class="correction">⛔ <b>Reserve blocked — '+corr+' incorrect / returned corrections open (limit 5).</b> Finish and resubmit corrections until below 5 before reserving any new task/product.</div>':pendBlocked?'<div class="correction">⏳ <b>Reserve blocked — '+pend+' links pending FIRST verification (cap '+PENDING_RESERVE_LIMIT+').</b> Rolling cap, not lifetime: once audit brings pending below '+PENDING_RESERVE_LIMIT+', Reserve unblocks and you can reserve the next batch again.</div>':corr?'<div class="correction">↩ <b>'+corr+' returned correction(s)</b> — fix these first. Reason is labeled on each product below.'+(corr>=3?' <b>Warning: at 5, Reserve blocks until corrections are finished.</b>':'')+'</div>':'')+
-    '<p>'+stat(mine+' / 10','my reserved batch')+stat(showing,'showing now'+(showing<mine?' (lane/search filter hides '+(mine-showing)+' — clear filter to see all)':''))+stat(queueMeta.availableCount||0,'available to reserve')+stat(corr+' / 5','↩ incorrect open'+(corrBlocked?' — RESERVE BLOCKED':''))+stat((pend===null||pend===undefined?'—':pend),'⏳ pending FIRST verification')+'</p>'+(capState.capReached?'<p><small>Reserve paused — timer stopped at assigned hours (still logged in).</small></p>':corrBlocked?'<p><button class="gold" id="reserveBtn" disabled>⛔ Reserve blocked — finish '+corr+' corrections first (below 5)</button></p>':pendBlocked?'<p><button class="gold" id="reserveBtn" disabled>⏳ Reserve blocked — '+pend+' pending verification (cap '+PENDING_RESERVE_LIMIT+')</button></p>':mine<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">📦 Reserve '+(mine?'more products (top up to 10)':'10 products')+'</button></p>':'<p><small>Batch full (10). Finish or release products, then reserve more.</small></p>');
+  el.innerHTML=(capState.capReached?'<div class="correction">⏸ <b>Timer stopped.</b></div>':'')+(corr?'<div class="correction">↩ <b>'+corr+' incorrect — fix first.</b> <button class="gold" onclick="setQueueLane(\'incorrect\')">See incorrect ('+corr+')</button></div>':'')+
+    '<p>'+stat(corr,'↩ Incorrect')+stat(mine+' / 10','Reserved')+stat((pend===null||pend===undefined?'—':pend),'Pending check')+stat(queueMeta.availableCount||0,'Available')+'</p>'+(capState.capReached?'':corrBlocked?'<p><button class="gold" id="reserveBtn" disabled>⛔ Reserve stopped — fix incorrect first</button></p>':mine<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">Reserve '+(mine?'more':'10')+'</button></p>':'<p><small>Batch full (10).</small></p>');
 }
 var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
 function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -558,7 +560,7 @@ function typedLinks(){
 }
 function reserveBatch(){
   var corr=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
-  if(corr>=5){ msg('⛔ Reserve blocked: '+corr+' incorrect / returned corrections open (limit 5). Finish and resubmit corrections until below 5 before reserving new products.'); loadQueue(true); return; }
+  if(corr>=5){ msg('⛔ Fix incorrect first ('+corr+').'); loadQueue(true); return; }
   var pend=(queueMeta.myPendingFirst!==undefined?queueMeta.myPendingFirst:myPendingFirst);
   var btn=document.getElementById('reserveBtn');
   if(btn){ if(btn.disabled) return; btn.disabled=true; btn.textContent='⏳ Reserving your 10 products…'; }
@@ -599,25 +601,21 @@ function renderQueue(){
     var corrOpen=(queueMeta.myCorrections||[]).filter(function(cc){return cc.status==='returned';}).length;
     var corrFreeze=false; /* HOLD save-freeze until Mon Dec21 23:00 PH */
     var canWork=(mine || (!c && role==='owner')) && !(role!=='owner'&&capState.capReached) && !corrFreeze;
-    var corrHtml=corr?'<div class="correction">↩ <b>RETURNED FOR CORRECTION</b> · status: '+esc(corr.status)+
-      '<br><span class="reason">Why returned: '+esc(corr.reasonLabel)+'</span>'+(corr.reasonDetail?' — '+esc(corr.reasonDetail):'')+
-      (corr.advice?'<br><b>Advice — find this:</b> '+esc(corr.advice):'')+
-      (corr.disputeNote?'<br><b>Your dispute:</b> '+esc(corr.disputeNote)+' ('+esc(corr.disputedAt)+') — waiting re-check':'')+
-      '<br><small>Assigned to: '+esc(corr.assignee)+' · returned '+esc(corr.returnedAt)+' · attempts '+esc(corr.attempts)+
-      (corr.rejectedLink?' · previous link kept visible: '+esc(corr.rejectedLink):'')+' · '+esc(corr.id)+'</small></div>':'';
-    var claimHtml = corr
-      ? '<p class="taken">↩ Correction reserved exclusively for '+esc(corr.assignee)+' until corrected — no expiry, no other staff can take it.</p>'
-      : taken
-      ? '<p class="taken">🔒 Reserved by '+esc(c.holder)+' until '+esc(c.expiresAt)+'.</p>'
-      : mine
-        ? '<p class="mine">✅ Reserved by you until '+esc(c.expiresAt)+' — yours only.</p>'
-        : '<p><small>Unreserved (in the pool).</small></p>';
+    var corrHtml=corr?'<div class="correction">↩ <b>INCORRECT</b>'+
+      '<br><span class="reason">Why: '+esc(corr.reasonLabel)+'</span>'+(corr.reasonDetail?' — '+esc(corr.reasonDetail):'')+
+      (corr.advice?'<br><b>Find:</b> '+esc(corr.advice):'')+
+      (corr.rejectedLink?'<br><small>Old link: <a href="'+esc(corr.rejectedLink)+'" target="_blank" rel="noopener">view</a></small>':'')+
+      (corr.disputeNote?'<br><small>Contest sent — waiting.</small>':'')+'</div>':'';
+    var claimHtml = corr ? ''
+      : taken ? '<p class="taken">🔒 Reserved by '+esc(c.holder)+'.</p>'
+      : mine ? '<p class="mine">✅ Yours.</p>'
+      : '<p><small>Pool.</small></p>';
     var reassignHtml = role==='owner' && queueMeta.staffEmails && queueMeta.staffEmails.length
       ? ' <select id="reassign-'+x.row+'" style="width:auto;max-width:100%;display:inline-block;margin:6px 0">'+queueMeta.staffEmails.map(function(e){return '<option>'+esc(e)+'</option>';}).join('')+'</select> <button class="ghost" onclick="reassignReservation('+x.row+')">Reassign</button>' : '';
     var claimBtns = corr
       ? (role==='owner' ? '<button class="ghost" onclick="cancelCorrection('+x.row+')">Cancel correction</button>'+reassignHtml
-        : (corr.status==='returned'?'<button class="ghost" onclick="disputeCorrection('+x.row+')"'+(capState.capReached?' disabled':'')+'>Contest — I think my link is correct</button> <small>or fix it below. Corrections cannot be released/skipped.</small>'
-          :'<small>Dispute pending re-check — previous link kept visible.</small>'))
+        : (corr.status==='returned'?'<button class="ghost" onclick="disputeCorrection('+x.row+')"'+(capState.capReached?' disabled':'')+'>Contest</button>'
+          :'<small>Waiting re-check.</small>'))
       : taken
       ? (role==='owner' ? '<button class="ghost" onclick="releaseClaim('+x.row+')">Release reservation</button>'+reassignHtml : '')
       : mine
@@ -629,12 +627,12 @@ function renderQueue(){
       (x.video?'· <a href="'+esc(x.video)+'" target="_blank" rel="noopener">Watch video</a>':'')+
       (fid?' · <a href="#" onclick="togglePreview('+x.row+',\''+fid+'\');return false">▶ Preview here</a><div class="vidwrap hidden" id="vid-'+x.row+'"></div>':'')+
       corrHtml+claimHtml+'<p>'+claimBtns+'</p>'+
-      '<div class="remaprow"><label><small>Category / Page:</small></label><select id="lane-'+x.row+'"'+(canWork?'':' disabled')+'>'+
+      '<div class="remaprow"><label><small>Page:</small></label><select id="lane-'+x.row+'"'+(canWork?'':' disabled')+'>'+
         LANES.map(function(l){ return '<option'+(l===x.page?' selected':'')+'>'+l+'</option>'; }).join('')+
       '</select><button class="ghost" style="flex:0" onclick="remapLane('+x.row+')"'+(canWork?'':' disabled')+'>Remap</button></div>'+
-      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(capState.capReached&&role!=='owner'?'Timer stopped at assigned hours — actions paused (still logged in)':corrFreeze?'⛔ Frozen — finish corrections below 5 first':corr&&mine?'Paste CORRECTED exact-product link':taken?'Locked — reserved by another staff':mine||canWork?'Paste Shopee link (s.shopee.ph/...)':'Reserve your batch first')+'"'+(canWork?'':' disabled')+'>'+
+      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(capState.capReached&&role!=='owner'?'Timer stopped':corrFreeze?'⛔ Frozen — finish corrections below 5 first':corr&&mine?'Paste correct link':taken?'Locked':mine||canWork?'Paste Shopee link':'Reserve first')+'"'+(canWork?'':' disabled')+'>'+
       '<button style="flex:0" onclick="saveLink('+x.row+')"'+(canWork?'':' disabled')+'>Save</button></div></div>';
-  }).join('') : (role==='owner'?'<p>No products waiting for links here. 🎉</p>':'<p>No reserved products yet — click <b>Reserve 10 products</b> above to get your batch.</p>');
+  }).join('') : (queueLane==='incorrect'?'<p>✅ No incorrect.</p>':role==='owner'?'<p>None here.</p>':'<p>None yet. Reserve above.</p>');
 }
 function saveLink(row){
   var corrOpen=(queueMeta.myCorrections||[]).filter(function(cc){return cc.status==='returned';}).length;
