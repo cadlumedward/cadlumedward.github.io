@@ -30,7 +30,7 @@ a{color:#FFC531}.msg{padding:10px;border-radius:8px;margin:8px 0;display:none;ov
 table{width:100%;min-width:560px;border-collapse:collapse;font-size:13px}
 td,th{border-bottom:1px solid #3a2f1f;padding:8px 6px;text-align:left;white-space:nowrap}
 td:nth-child(2){white-space:normal;min-width:140px}
-.taken{color:#ffb199;font-weight:600}.correction{background:#5a1d12;border:1px solid #F0542B;border-radius:10px;padding:10px 12px;margin:8px 0;line-height:1.45}.correction b{color:#FFC531}.correction .reason{font-weight:800;color:#fff}.mine{color:#9fe8a9;font-weight:600}button:disabled{opacity:.45;cursor:not-allowed}input:disabled,select:disabled{opacity:.55}.hidden{display:none!important}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8;flex:1 1 auto}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}
+.taken{color:#ffb199;font-weight:600}.correction{background:#5a1d12;border:1px solid #F0542B;border-radius:10px;padding:10px 12px;margin:8px 0;line-height:1.45}.correction b{color:#FFC531}.correction .reason{font-weight:800;color:#fff}.mine{color:#9fe8a9;font-weight:600}button:disabled{opacity:.45;cursor:not-allowed}input:disabled,select:disabled{opacity:.55}.hidden{display:none!important}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}.tabs button{background:#3a2f1f;color:#cbbfa8;flex:1 1 auto}.tabs button.active{background:#F0542B;color:#fff}.tabs .spacer{flex:1}.lanes{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.lanes button{background:#3a2f1f;color:#cbbfa8;flex:1 1 120px}.lanes button.active{background:#F0542B;color:#fff}.pager{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:12px 0}.pager button{flex:0 0 auto}
 .pwwrap{position:relative}.pwwrap input{padding-right:56px}
 .vidwrap{margin:8px 0}.vidwrap iframe{display:block;width:min(100%,420px);aspect-ratio:9/16;max-height:70vh;border:0;border-radius:10px;background:#000}
 .remaprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}.remaprow select{flex:1 1 180px;min-width:min(180px,100%);width:auto;height:44px}.remaprow button{flex:0 0 auto}
@@ -149,10 +149,10 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="panel-queue" class="tabpanel hidden">
 <section class="card"><h2>Insert Shopee Links</h2>
 <p><small>Click <b>Reserve 10 products</b> to get your own batch — most likely-to-sell first (🔥 Priority badge), not first-uploaded (Talyer → Regalo → Gadget → Bahay lane priority). Work top to bottom. Your queue shows only your reserved products — no other staff can reserve or insert them. Reservations expire after <b>24 hours</b>. Paste the exact product's Shopee link, then Save.</small></p>
-<div id="reserveBar"></div>
-<select id="laneFilter" onchange="renderQueue()"><option value="">All Pages</option></select>
-<input id="search" placeholder="Search product..." oninput="renderQueue()">
-<div id="queue"></div></section>
+<div id="reserveBar"></div><div id="queueLanes" class="lanes"></div>
+<select id="laneFilter" onchange="queuePage=1;renderQueue()"><option value="">All Pages</option></select>
+<input id="search" placeholder="Search product / row / staff..." oninput="queuePage=1;renderQueue()">
+<div id="queue"></div><div id="queuePager"></div></section>
 
 </div>
 </div>
@@ -416,12 +416,22 @@ function loadQueue(preserve){
       if(el) el.value=keep[row]; });
   }).catch(function(){});
 }
-var queueMeta={};
+var queueMeta={}; var queueLane='all', queuePage=1, QUEUE_PAGE_SIZE=10;
+function setQueueLane(l){queueLane=l;queuePage=1;renderQueue();}
+function queueLaneOf(x){ if(x.correction) return 'incorrect'; if(x.claim) return 'reserved'; return 'pool'; }
 function filteredQueueItems(){
   var laneEl=document.getElementById('laneFilter'), qEl=document.getElementById('search');
   var lane=laneEl?laneEl.value:'', q=qEl?qEl.value.toLowerCase():'';
   return queueData.filter(function(x){ return (!lane||x.page===lane) &&
-    x.name.toLowerCase().indexOf(q)>=0; }).slice(0,50);
+    (queueLane==='all'||queueLaneOf(x)===queueLane) &&
+    ((x.name+' row '+x.row+' '+(x.claim?x.claim.holder:'')+' '+(x.correction?x.correction.assignee+' '+x.correction.reasonLabel:'')).toLowerCase().indexOf(q)>=0); });
+}
+function renderQueueLanes(){
+  var el=document.getElementById('queueLanes'); if(!el) return;
+  var c={all:queueData.length,incorrect:0,reserved:0,pool:0};
+  queueData.forEach(function(x){c[queueLaneOf(x)]++;});
+  el.innerHTML=[['all','📋 All'],['incorrect','↩ Incorrect links'],['reserved','🔒 Reserved'],['pool','📦 Pool']].map(function(a){
+    return '<button class="'+(queueLane===a[0]?'active':'')+'" onclick="setQueueLane(\''+a[0]+'\')">'+a[1]+' ('+c[a[0]]+')</button>';}).join('');
 }
 function renderReserveBar(){
   var el=document.getElementById('reserveBar'); if(!el) return;
@@ -432,7 +442,7 @@ function renderReserveBar(){
   queueData.forEach(function(x){ if(x.claim&&x.claim.mine&&!seenMine[x.row]){seenMine[x.row]=1;mine++;} });
   if(!queueData.length) mine=queueMeta.myReserved||0;
   queueMeta.myReserved=mine;
-  var showing=filteredQueueItems().length;
+  var showing=Math.min(QUEUE_PAGE_SIZE,filteredQueueItems().length);
   var corr=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
   var corrBlocked=corr>=5; /* 5-incorrect rule: finish corrections before reserving new products */
   el.innerHTML=(capState.capReached?'<div class="correction">⏸ <b>Timer stopped at assigned hours</b> — you are still logged in. Work actions are paused until the next timer window. '+esc(capState.message||'')+'</div>':'')+(corrBlocked?'<div class="correction">⛔ <b>Reserve blocked — '+corr+' incorrect / returned corrections open (limit 5).</b> Finish and resubmit corrections until below 5 before reserving any new task/product.</div>':corr?'<div class="correction">↩ <b>'+corr+' returned correction(s)</b> — fix these first. Reason is labeled on each product below.'+(corr>=3?' <b>Warning: at 5, Reserve blocks until corrections are finished.</b>':'')+'</div>':'')+
@@ -507,7 +517,13 @@ async function releaseClaim(row){
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 function renderQueue(){
-  var items=filteredQueueItems();
+  renderQueueLanes();
+  var allItems=filteredQueueItems();
+  var pages=Math.max(1,Math.ceil(allItems.length/QUEUE_PAGE_SIZE));
+  if(queuePage>pages) queuePage=pages; if(queuePage<1) queuePage=1;
+  var items=allItems.slice((queuePage-1)*QUEUE_PAGE_SIZE,queuePage*QUEUE_PAGE_SIZE);
+  var pager=document.getElementById('queuePager');
+  if(pager) pager.innerHTML=allItems.length?'<div class="pager"><button class="ghost" '+(queuePage<=1?'disabled':'')+' onclick="queuePage--;renderQueue()">← Prev</button><small>Page '+queuePage+' / '+pages+' · showing '+items.length+' of '+allItems.length+' (10 per page)</small><button class="ghost" '+(queuePage>=pages?'disabled':'')+' onclick="queuePage++;renderQueue()">Next →</button></div>':'';
   if(role!=='owner') renderReserveBar();
   document.getElementById('queue').innerHTML = items.length ? items.map(function(x){
     var fid=driveFileId(x.video);
@@ -622,6 +638,32 @@ function refreshPresenceDetails(){
     });
   }).catch(function(){});
 }
+
+var ownerLaneData={}, ownerLaneSel={}, ownerLanePage={}, ownerLaneSearch={};
+function ownerLaneId(email){return 'ownerlane-'+String(email).replace(/[^a-z0-9]/gi,'_');}
+function setOwnerLane(email,lane){ownerLaneSel[email]=lane;ownerLanePage[email]=1;renderOwnerLane(email);}
+function setOwnerLanePage(email,d){ownerLanePage[email]=(ownerLanePage[email]||1)+d;renderOwnerLane(email);}
+function setOwnerLaneSearch(email,v){ownerLaneSearch[email]=v.toLowerCase();ownerLanePage[email]=1;renderOwnerLane(email,true);}
+function renderOwnerLane(email,keepFocus){
+  var host=document.getElementById(ownerLaneId(email)); if(!host) return;
+  var d=ownerLaneData[email]||{incorrect:[],reserved:[],done:[],fixed:[]};
+  var lane=ownerLaneSel[email]||'incorrect';
+  var q=ownerLaneSearch[email]||'';
+  var match=function(x){return JSON.stringify(x).toLowerCase().indexOf(q)>=0;};
+  var list=(d[lane]||[]).filter(match);
+  var pages=Math.max(1,Math.ceil(list.length/10));
+  var pg=Math.min(Math.max(1,ownerLanePage[email]||1),pages); ownerLanePage[email]=pg;
+  var slice=list.slice((pg-1)*10,pg*10);
+  var body='';
+  if(lane==='reserved') body=slice.length?slice.map(function(c){return '<p>'+(c.kind==='correction'?'↩ <b>Correction:</b> ':'🔒 ')+'<b>'+esc(c.product)+'</b> <small>row '+c.row+' · since '+esc(c.claimedAt)+(c.kind==='correction'?' · no expiry':' · until '+esc(c.expiresAt))+'</small> '+(c.kind==='correction'?'':'<button class="ghost" onclick="releaseClaim('+c.row+')">Release</button>')+'</p>';}).join(''):'<p><small>Nothing reserved.</small></p>';
+  else if(lane==='done') body=slice.length?'<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Status</th><th>Link</th></tr>'+slice.map(function(x){return '<tr><td>'+esc(String(x.datetime).slice(0,16))+'</td><td>'+esc(x.product)+'</td><td>'+esc((x.outputStatus||'').replace(/_/g,' '))+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td></tr>';}).join('')+'</table></div>':'<p><small>No done tasks today.</small></p>';
+  else body=slice.length?slice.map(corrCardHtml).join(''):'<p><small>None in this lane. 🎉</small></p>';
+  host.innerHTML='<div class="lanes">'+[['incorrect','↩ Incorrect links'],['reserved','🔒 Reserved'],['done','✅ Done today'],['fixed','✔ Fixed today']].map(function(a){
+    return '<button class="'+(lane===a[0]?'active':'')+'" onclick="setOwnerLane(\''+email+'\',\''+a[0]+'\')">'+a[1]+' ('+(d[a[0]]||[]).length+')</button>';}).join('')+'</div>'+
+    '<input placeholder="Search this lane (product / row / reason)..." value="'+esc(q)+'" oninput="setOwnerLaneSearch(\''+email+'\',this.value)">'+body+
+    '<div class="pager"><button class="ghost" '+(pg<=1?'disabled':'')+' onclick="setOwnerLanePage(\''+email+'\',-1)">← Prev</button><small>Page '+pg+' / '+pages+' · '+list.length+' items · 10 per page</small><button class="ghost" '+(pg>=pages?'disabled':'')+' onclick="setOwnerLanePage(\''+email+'\',1)">Next →</button></div>';
+  if(keepFocus){var i=host.querySelector('input'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}}
+}
 function loadOwner(){
   if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){if(role==='owner')loadOwner();},60000);
   var a=document.getElementById('ownerAsOf'); if(a)a.textContent='As of '+new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false})+' PH · auto-refresh 60s';
@@ -660,19 +702,11 @@ function loadOwner(){
       var online=/online/i.test(presence);
       var name=s.name||s.email.split('@')[0].replace(/[._-]+/g,' ');
       var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
+      ownerLaneData[s.email]={incorrect:openCorr,reserved:reserved,done:doneList,fixed:fixedList};
       var detail=
       '<div class="staffdetail'+(openStaffDetail===s.email?'':' hidden')+'" data-email="'+esc(s.email)+'">'+
         '<h4>✅ TOTAL tasks done all-time: '+totalDone+' · Done today: '+doneToday+' · 🏆 Verified Ready total: '+verifiedTotal+' · Verified today: '+t.linksToday+'</h4>'+
-        (doneList.length?'<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Status</th><th>Link</th></tr>'+
-          doneList.map(function(x){return '<tr><td>'+esc(String(x.datetime).slice(11,16))+'</td><td>'+esc(x.product)+'</td><td>'+esc((x.outputStatus||'').replace(/_/g,' '))+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td></tr>';}).join('')+'</table></div>'
-          :'<p><small>No links inserted today yet.</small></p>')+
-        '<h4>🔒 Reserved now ('+reserved.length+'/10)</h4>'+
-        (reserved.length?reserved.map(function(c){return '<p>'+(c.kind==='correction'?'↩ <b>Correction:</b> ':'🔒 ')+'<b>'+esc(c.product)+'</b> <small>row '+c.row+' · since '+esc(c.claimedAt)+(c.kind==='correction'?' · no expiry':' · until '+esc(c.expiresAt))+'</small> '+(c.kind==='correction'?'':'<button class="ghost" onclick="releaseClaim('+c.row+')">Release</button>')+'</p>';}).join('')
-          :'<p><small>Nothing reserved right now.</small></p>')+
-        '<h4>↩ Incorrect links today ('+incorrectToday+') · fixed today ('+fixedToday+')</h4>'+
-        (incorrectList.length?incorrectList.map(corrCardHtml).join(''):'<p><small>No incorrect links returned today. 🎉</small></p>')+
-        (fixedList.length?'<p><b>Fixed today:</b></p>'+fixedList.map(corrCardHtml).join(''):'')+
-        (openCorr.length?'<h4>Open corrections ('+openCorr.length+')</h4>'+openCorr.filter(function(c){return incorrectList.indexOf(c)<0;}).map(corrCardHtml).join(''):'')+
+        '<div id="'+ownerLaneId(s.email)+'"></div>'+
         '<details class="ops"><summary>Payroll · logs · settings · account</summary>'+
         stat(totalDone,'✅ TOTAL tasks done (all-time)')+stat(verifiedTotal,'🏆 Verified Ready TOTAL')+stat(pendingTotal,'⏳ pending FIRST verification')+stat(resubWaiting,'↩ resubmitted waiting')+stat(otherBucket,'other')+stat(incorrectOpen+' / 5','↩ incorrect OPEN'+(incorrectOpen>=5?' ⛔ RESERVE BLOCKED':''))+stat(fixedTotal,'↩ fixed total (verified)')+stat(t.skips,'skips')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','paid timer week')+stat('$'+t.payWeek,'pay week')+
@@ -729,7 +763,7 @@ function loadOwner(){
     document.getElementById('owner').innerHTML =
       '<p><small>Tap a staff card button to see done tasks, reserved, incorrect today, and fixed. Detail stays hidden until clicked.</small></p>'+
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
-    renderOwnerTotals(); refreshPresenceDetails(); if(window.renderOwnerLogs) renderOwnerLogs();
+    Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); renderOwnerTotals(); refreshPresenceDetails(); if(window.renderOwnerLogs) renderOwnerLogs();
   });
 }
 async function rejectLink(){
