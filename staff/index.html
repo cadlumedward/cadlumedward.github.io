@@ -512,8 +512,10 @@ function renderQueue(){
   document.getElementById('queue').innerHTML = items.length ? items.map(function(x){
     var fid=driveFileId(x.video);
     var c=x.claim||null, mine=!!(c&&c.mine), taken=!!(c&&!c.mine);
-    var canWork=(mine || (!c && role==='owner')) && !(role!=='owner'&&capState.capReached);
     var corr=x.correction||null;
+    var corrOpen=(queueMeta.myCorrections||[]).filter(function(cc){return cc.status==='returned';}).length;
+    var corrFreeze=role!=='owner' && corrOpen>=5 && !(corr && corr.status==='returned');
+    var canWork=(mine || (!c && role==='owner')) && !(role!=='owner'&&capState.capReached) && !corrFreeze;
     var corrHtml=corr?'<div class="correction">↩ <b>RETURNED FOR CORRECTION</b> · status: '+esc(corr.status)+
       '<br><span class="reason">Why returned: '+esc(corr.reasonLabel)+'</span>'+(corr.reasonDetail?' — '+esc(corr.reasonDetail):'')+
       (corr.advice?'<br><b>Advice — find this:</b> '+esc(corr.advice):'')+
@@ -547,11 +549,15 @@ function renderQueue(){
       '<div class="remaprow"><label><small>Category / Page:</small></label><select id="lane-'+x.row+'"'+(canWork?'':' disabled')+'>'+
         LANES.map(function(l){ return '<option'+(l===x.page?' selected':'')+'>'+l+'</option>'; }).join('')+
       '</select><button class="ghost" style="flex:0" onclick="remapLane('+x.row+')"'+(canWork?'':' disabled')+'>Remap</button></div>'+
-      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(capState.capReached&&role!=='owner'?'Timer stopped at assigned hours — actions paused (still logged in)':corr&&mine?'Paste CORRECTED exact-product link':taken?'Locked — reserved by another staff':mine||canWork?'Paste Shopee link (s.shopee.ph/...)':'Reserve your batch first')+'"'+(canWork?'':' disabled')+'>'+
+      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(capState.capReached&&role!=='owner'?'Timer stopped at assigned hours — actions paused (still logged in)':corrFreeze?'⛔ Frozen — finish corrections below 5 first':corr&&mine?'Paste CORRECTED exact-product link':taken?'Locked — reserved by another staff':mine||canWork?'Paste Shopee link (s.shopee.ph/...)':'Reserve your batch first')+'"'+(canWork?'':' disabled')+'>'+
       '<button style="flex:0" onclick="saveLink('+x.row+')"'+(canWork?'':' disabled')+'>Save</button></div></div>';
   }).join('') : (role==='owner'?'<p>No products waiting for links here. 🎉</p>':'<p>No reserved products yet — click <b>Reserve 10 products</b> above to get your batch.</p>');
 }
 function saveLink(row){
+  var corrOpen=(queueMeta.myCorrections||[]).filter(function(cc){return cc.status==='returned';}).length;
+  var item=queueData.filter(function(x){return x.row===row;})[0];
+  var isCorr=item && item.correction && item.correction.status==='returned';
+  if(role!=='owner' && corrOpen>=5 && !isCorr){ msg('⛔ Frozen: '+corrOpen+' incorrect open (limit 5). Finish corrections below 5 before working other reserved products.'); loadQueue(true); return; }
   var link=document.getElementById('link-'+row).value.trim();
   api('saveLink', {row:row, link:link}).then(function(r){
     if(!r.ok){ msg(r.error); loadQueue(true); return; }
