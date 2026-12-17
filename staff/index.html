@@ -377,16 +377,16 @@ function loadStats(){
   api('myStats').then(function(r){ if(!r.ok) return;
     if(r.cap) applyCap(r.cap,r.cap.capReached,'');
     var s=r.stats;
-    var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0));
+    var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0)); myPendingFirst=pendFirst; if(document.getElementById('reserveBar')) renderReserveBar();
     var otherB=Math.max(0,(s.submittedUnique||0)-(s.netOutput||0)-pendFirst-(s.correctionsResubmitted||0)-(s.correctionsReturned||0));
     document.getElementById('mystats').innerHTML =
-      stat(s.submittedUnique,'✅ TOTAL tasks done (all-time, unique products)')+stat(s.netOutput,'🏆 Verified Ready TOTAL (all-time)')+stat(s.linksToday,'Verified Ready today')+stat(pendFirst,'⏳ Pending FIRST verification')+stat(s.correctionsReturned+' / 5','↩ Incorrect OPEN — fix first'+(s.correctionsReturned>=5?' ⛔ RESERVE BLOCKED':''))+stat(s.correctionsResubmitted,'↩ Fixed/resubmitted WAITING verification')+stat(otherB,'Other (explain in audit)')+stat(s.skips,'skips (not output)')+
+      stat(s.submittedUnique,'✅ TOTAL tasks done (all-time, unique products)')+stat(s.netOutput,'🏆 Verified Ready TOTAL (all-time)')+stat(s.linksToday,'Verified Ready today')+stat(pendFirst+' / '+PENDING_RESERVE_LIMIT,'⏳ Pending FIRST verification'+(pendFirst>=PENDING_RESERVE_LIMIT?' ⛔ RESERVE BLOCKED':''))+stat(s.correctionsReturned+' / 5','↩ Incorrect OPEN — fix first'+(s.correctionsReturned>=5?' ⛔ RESERVE BLOCKED':''))+stat(s.correctionsResubmitted,'↩ Fixed/resubmitted WAITING verification')+stat(otherB,'Other (explain in audit)')+stat(s.skips,'skips (not output)')+
       stat(s.hoursToday+'h / '+r.hrsDay+'h','paid timer today (assigned cap)')+
       (r.cap?(r.cap.timerStopped?stat('⏸ stopped','timer at cap — still logged in, actions paused'):stat(Math.floor(r.cap.remainingMinutes/60)+'h '+(Math.round(r.cap.remainingMinutes%60))+'m','timer left before cap')):'')+
       stat(s.hoursWeek+'h / '+r.hrsWeek+'h','hours this week')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
       (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
-      '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, exact-match links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Next payday: '+(r.payroll?r.payroll.nextPayday:'Saturday')+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
+      '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, exact-match links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks) + Other. Reserve also blocks at 10 pending FIRST verification until audit brings pending below 10. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Next payday: '+(r.payroll?r.payroll.nextPayday:'Saturday')+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
       currentLogsHtml(s)+paymentHistoryHtml(r.payroll);
   });
 }
@@ -442,6 +442,7 @@ function loadQueue(preserve){
   }).catch(function(){});
 }
 var queueMeta={}; var queueLane='all', queuePage=1, QUEUE_PAGE_SIZE=10;
+var PENDING_RESERVE_LIMIT=10, myPendingFirst=null; /* Edward Dec17: pending cap 10 before reserving more */
 function setQueueLane(l){queueLane=l;queuePage=1;renderQueue();}
 function queueLaneOf(x){ if(x.correction) return 'incorrect'; if(x.claim) return 'reserved'; return 'pool'; }
 function filteredQueueItems(){
@@ -470,8 +471,9 @@ function renderReserveBar(){
   var showing=Math.min(QUEUE_PAGE_SIZE,filteredQueueItems().length);
   var corr=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
   var corrBlocked=corr>=5; /* 5-incorrect rule: finish corrections before reserving new products */
-  el.innerHTML=(capState.capReached?'<div class="correction">⏸ <b>Timer stopped at assigned hours</b> — you are still logged in. Work actions are paused until the next timer window. '+esc(capState.message||'')+'</div>':'')+(corrBlocked?'<div class="correction">⛔ <b>Reserve blocked — '+corr+' incorrect / returned corrections open (limit 5).</b> Finish and resubmit corrections until below 5 before reserving any new task/product.</div>':corr?'<div class="correction">↩ <b>'+corr+' returned correction(s)</b> — fix these first. Reason is labeled on each product below.'+(corr>=3?' <b>Warning: at 5, Reserve blocks until corrections are finished.</b>':'')+'</div>':'')+
-    '<p>'+stat(mine+' / 10','my reserved batch')+stat(showing,'showing now'+(showing<mine?' (lane/search filter hides '+(mine-showing)+' — clear filter to see all)':''))+stat(queueMeta.availableCount||0,'available to reserve')+stat(corr+' / 5','↩ incorrect open'+(corrBlocked?' — RESERVE BLOCKED':''))+'</p>'+(capState.capReached?'<p><small>Reserve paused — timer stopped at assigned hours (still logged in).</small></p>':corrBlocked?'<p><button class="gold" id="reserveBtn" disabled>⛔ Reserve blocked — finish '+corr+' corrections first (below 5)</button></p>':mine<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">📦 Reserve '+(mine?'more products (top up to 10)':'10 products')+'</button></p>':'<p><small>Batch full (10). Finish or release products, then reserve more.</small></p>');
+  var pend=(queueMeta.myPendingFirst!==undefined?queueMeta.myPendingFirst:myPendingFirst), pendBlocked=pend!==null&&pend!==undefined&&pend>=PENDING_RESERVE_LIMIT;
+  el.innerHTML=(capState.capReached?'<div class="correction">⏸ <b>Timer stopped at assigned hours</b> — you are still logged in. Work actions are paused until the next timer window. '+esc(capState.message||'')+'</div>':'')+(corrBlocked?'<div class="correction">⛔ <b>Reserve blocked — '+corr+' incorrect / returned corrections open (limit 5).</b> Finish and resubmit corrections until below 5 before reserving any new task/product.</div>':pendBlocked?'<div class="correction">⏳ <b>Reserve blocked — '+pend+' links pending FIRST verification (cap '+PENDING_RESERVE_LIMIT+').</b> Wait for audit to bring pending below '+PENDING_RESERVE_LIMIT+' before reserving more products.</div>':corr?'<div class="correction">↩ <b>'+corr+' returned correction(s)</b> — fix these first. Reason is labeled on each product below.'+(corr>=3?' <b>Warning: at 5, Reserve blocks until corrections are finished.</b> <b>⏳ Pending cap: at 10 links pending FIRST verification, Reserve blocks until audit brings pending below 10.</b>':'')+'</div>':'')+
+    '<p>'+stat(mine+' / 10','my reserved batch')+stat(showing,'showing now'+(showing<mine?' (lane/search filter hides '+(mine-showing)+' — clear filter to see all)':''))+stat(queueMeta.availableCount||0,'available to reserve')+stat(corr+' / 5','↩ incorrect open'+(corrBlocked?' — RESERVE BLOCKED':''))+stat((pend===null||pend===undefined?'—':pend)+' / '+PENDING_RESERVE_LIMIT,'⏳ pending FIRST verification'+(pendBlocked?' — RESERVE BLOCKED':''))+'</p>'+(capState.capReached?'<p><small>Reserve paused — timer stopped at assigned hours (still logged in).</small></p>':corrBlocked?'<p><button class="gold" id="reserveBtn" disabled>⛔ Reserve blocked — finish '+corr+' corrections first (below 5)</button></p>':pendBlocked?'<p><button class="gold" id="reserveBtn" disabled>⏳ Reserve blocked — '+pend+' pending verification (cap '+PENDING_RESERVE_LIMIT+')</button></p>':mine<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">📦 Reserve '+(mine?'more products (top up to 10)':'10 products')+'</button></p>':'<p><small>Batch full (10). Finish or release products, then reserve more.</small></p>');
 }
 var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
 function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -518,6 +520,8 @@ function typedLinks(){
 function reserveBatch(){
   var corr=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
   if(corr>=5){ msg('⛔ Reserve blocked: '+corr+' incorrect / returned corrections open (limit 5). Finish and resubmit corrections until below 5 before reserving new products.'); loadQueue(true); return; }
+  var pend=(queueMeta.myPendingFirst!==undefined?queueMeta.myPendingFirst:myPendingFirst);
+  if(pend!==null&&pend!==undefined&&pend>=PENDING_RESERVE_LIMIT){ msg('⏳ Reserve blocked: '+pend+' links pending FIRST verification (cap '+PENDING_RESERVE_LIMIT+'). Wait for audit to bring pending below '+PENDING_RESERVE_LIMIT+' before reserving more products.'); loadQueue(true); loadStats(); return; }
   var btn=document.getElementById('reserveBtn');
   if(btn){ if(btn.disabled) return; btn.disabled=true; btn.textContent='⏳ Reserving your 10 products…'; }
   api('reserveBatch').then(function(r){
