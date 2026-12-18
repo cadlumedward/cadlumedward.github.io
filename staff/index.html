@@ -130,6 +130,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Exact match only</b> — same product, not a similar one. If unsure, flag it and move on; never guess.</li>
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
+<li><b>Products only, no watermark:</b> dancing baby / pet / entertainment clips and watermarked videos are removed — they will not show in your queue. If you see one, Skip it: “not related”.</li>
 <li><b>↩ Incorrect:</b> fix first. Paste correct link → Save. At 5, Reserve stops.</li>
 <li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>✅ TOTAL tasks done (all-time)</b> = unique products ever submitted (resubmitting does not inflate it), <b>🏆 Verified Ready TOTAL</b> = verified Ready links only, your real output (formerly “net output”), <b>pending first verification</b> + <b>fixed/resubmitted waiting verification</b> + <b>incorrect open</b> (returned to you) — these buckets plus Verified Ready always add up to your TOTAL unique products, <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: same/close product links pass; only wrong product is returned.</li>
 <li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. <b>⛔ 'No commission on Shopee' is PERMANENT:</b> the product is removed forever and will never be given to anyone to reserve again — choose it only when Shopee truly shows no commission. Returned corrections cannot be skipped — fix or dispute them.</li>
@@ -435,7 +436,11 @@ function loadTopProducts(){
   }).catch(function(){});
 }
 var queueFirstLoad=true;
+var REMOVED_VIDEO_ROWS={5:1,11:1,12:1,13:1,24:1,42:1,101:1,107:1,120:1,156:1,157:1,158:1,159:1,163:1,174:1,175:1,176:1,177:1,178:1,179:1,180:1,181:1,183:1,184:1,188:1,194:1,195:1,202:1,213:1,220:1,229:1,230:1,231:1,314:1,341:1,344:1,345:1}; /* Dec18 audit: non-product/watermark/mismatch, Tracker status Removed */
+function isRemovedVideo(x){ return !!(x&&(REMOVED_VIDEO_ROWS[Number(x.row)]||String(x.status||'').toLowerCase()==='removed')); }
 function mergeCorrectionsIntoQueue(r){
+  r.queue=(r.queue||[]).filter(function(x){return !isRemovedVideo(x);});
+  r.myCorrections=(r.myCorrections||[]).filter(function(x){return !isRemovedVideo(x);});
   // Visibility fix Dec17: returned products keep their rejected Shopee link
   // in Tracker, so a queue built only from unlinked pool rows can omit them
   // even though myCorrections counts them. Merge every open correction for
@@ -759,7 +764,11 @@ function renderOwnerLane(email,keepFocus){
 }
 function loadOwner(){
   if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){if(role==='owner')loadOwner();},60000);
-  Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); return; } var totalsAll={}; if(res[1]&&res[1].ok)(res[1].staff||[]).forEach(function(x){totalsAll[String(x.staff).toLowerCase()]=x;});
+  Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); return; }
+    r.corrections=(r.corrections||[]).filter(function(x){return !isRemovedVideo(x);});
+    r.correctionHistory=(r.correctionHistory||[]).filter(function(x){return !isRemovedVideo(x);});
+    r.activeClaims=(r.activeClaims||[]).filter(function(x){return !isRemovedVideo(x);});
+    r.skips=(r.skips||[]).filter(function(x){return !isRemovedVideo(x);}); var totalsAll={}; if(res[1]&&res[1].ok)(res[1].staff||[]).forEach(function(x){totalsAll[String(x.staff).toLowerCase()]=x;});
     var today=manilaToday();
     var dateKey=function(v){ var t=dtLocal(v); if(t) return t.slice(0,10);
       var m=String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
