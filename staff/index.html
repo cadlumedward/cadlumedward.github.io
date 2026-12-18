@@ -634,20 +634,32 @@ function renderQueue(){
         LANES.map(function(l){ return '<option'+(l===x.page?' selected':'')+'>'+l+'</option>'; }).join('')+
       '</select><button class="ghost" style="flex:0" onclick="remapLane('+x.row+')"'+(canWork?'':' disabled')+'>Remap</button></div></details>'+
       '<div class="row"><input id="link-'+x.row+'" placeholder="'+(capState.capReached&&role!=='owner'?'Timer stopped':corrFreeze?'⛔ Frozen — finish corrections below 5 first':corr&&mine?'Paste correct link':taken?'Locked':mine||canWork?'Paste Shopee link':'Reserve first')+'"'+(canWork?'':' disabled')+'>'+
-      '<button style="flex:0" onclick="saveLink('+x.row+')"'+(canWork?'':' disabled')+'>Save</button></div></div>';
+      '<button style="flex:0" onclick="saveLink('+x.row+')"'+(canWork?'':' disabled')+'>'+(corr?'Save fix':'Save')+'</button></div></div>';
   }).join('') : (queueLane==='incorrect'?'<p>✅ No incorrect.</p>':role==='owner'?'<p>None here.</p>':'<p>None yet. Reserve above.</p>');
 }
 function saveLink(row){
-  var corrOpen=(queueMeta.myCorrections||[]).filter(function(cc){return cc.status==='returned';}).length;
   var item=queueData.filter(function(x){return x.row===row;})[0];
-  var isCorr=item && item.correction && item.correction.status==='returned';
+  var isCorr=!!(item && item.correction && item.correction.status==='returned');
   var link=document.getElementById('link-'+row).value.trim();
-  api('saveLink', {row:row, link:link}).then(function(r){
-    if(!r.ok){ msg(r.error); loadQueue(true); return; }
-    msg((r.message||'Saved')+' '+r.product+' (pending Muse verification)', true);
+  if(!link){ msg('Paste correct link first.'); return; }
+  if(isCorr && item.correction.rejectedLink &&
+     link.toLowerCase().replace(/\/+$/,'')===String(item.correction.rejectedLink).trim().toLowerCase().replace(/\/+$/,'')){
+    msg('Same wrong link. Paste a different correct link.'); return; }
+  /* Correction = REPLACE own incorrect link, not a duplicate insert.
+     Backend saveCorrectionReplacement_ handles it before duplicate check. */
+  api('saveLink', {row:row, link:link, correction:isCorr, replace:isCorr,
+    correctionId:isCorr?(item.correction.id||item.correction.correction_id||''):''}).then(function(r){
+    if(!r.ok){
+      var e=String(r.error||'Not saved. Try again.');
+      if(isCorr && /duplicate insert|already has a link/i.test(e))
+        e='Fix not saved yet — system updating. Your link is kept here. Try Save again later.';
+      else if(/duplicate insert|already has a link/i.test(e))
+        e='Already saved. Refresh.';
+      msg(e); loadQueue(true); return; }
+    msg(isCorr?'Fix saved — waiting re-check.':((r.message||'Saved')+' — waiting check.'), true);
     queueData=queueData.filter(function(x){ return x.row!==row; });
     renderQueue(); loadQueue(true); loadStats(); loadStatus();
-  });
+  }).catch(function(){ msg('No connection. Your link is kept here. Try Save again.'); });
 }
 var ownerTimer=null, openStaffDetail='';
 function toggleStaffDetail(email){
