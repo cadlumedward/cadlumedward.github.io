@@ -131,7 +131,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
 <li><b>↩ Incorrect:</b> fix first. Paste correct link → Save. At 5, Reserve stops.</li>
-<li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>✅ TOTAL tasks done (all-time)</b> = unique products ever submitted (resubmitting does not inflate it), <b>🏆 Verified Ready TOTAL</b> = verified Ready links only, your real output (formerly “net output”), <b>pending first verification</b> + <b>fixed/resubmitted waiting verification</b> + <b>incorrect open</b> (returned to you) — these buckets plus Verified Ready always add up to your TOTAL unique products, <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: only exact-match links that pass verification raise your total.</li>
+<li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>✅ TOTAL tasks done (all-time)</b> = unique products ever submitted (resubmitting does not inflate it), <b>🏆 Verified Ready TOTAL</b> = verified Ready links only, your real output (formerly “net output”), <b>pending first verification</b> + <b>fixed/resubmitted waiting verification</b> + <b>incorrect open</b> (returned to you) — these buckets plus Verified Ready always add up to your TOTAL unique products, <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: same/close product links pass; only wrong product is returned.</li>
 <li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. <b>⛔ 'No commission on Shopee' is PERMANENT:</b> the product is removed forever and will never be given to anyone to reserve again — choose it only when Shopee truly shows no commission. Returned corrections cannot be skipped — fix or dispute them.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
 <li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
@@ -141,7 +141,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Watch the video first</b> (Watch video / Preview here) before inserting any link — confirm the product in the video matches the product name.</li>
 <li><b>Wrong category?</b> Use the Category/Page dropdown + <b>Remap</b> to move the video to the correct lane (Gadget/Bahay/Talyer/Regalo). Every remap is logged with your email.</li>
 <li><b>No idle/cap logout:</b> you stay logged in until you log out yourself (or Edward logs you out) — even past your assigned hours. Log out when done so presence is correct; pay timer already stopped at your assigned cap.</li>
-<li><b>Payroll:</b> cutoff every <b>Saturday 12:01 AM</b>; payday is Saturday. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
+<li><b>Payroll:</b> cutoff every <b>Saturday 12:01 AM</b>. <b>This payout: Tuesday Dec 22.</b> Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
 <li><b>Daily limit:</b> your paid timer stops automatically at your assigned hours/day (currently 2h/day, 10h/week unless Edward changes it). You <b>may stay logged in</b> past the limit — no auto-logout — but reserve/insert/remap/skip/dispute pause until after <b>12:01 AM next day</b> (Philippine time; weekly cap: Monday). Edward can edit/deduct log time with a reason; pay follows the capped, adjusted timer.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
@@ -157,7 +157,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 
 <div id="panel-queue" class="tabpanel hidden">
 <section class="card"><h2>Insert Shopee Links</h2>
-<p><small>Click <b>Reserve 10 products</b> to get your own batch — most likely-to-sell first (🔥 Priority badge), not first-uploaded (Talyer → Regalo → Gadget → Bahay lane priority). Work top to bottom. Your queue shows only your reserved products — no other staff can reserve or insert them. Reservations expire after <b>24 hours</b>. Paste the exact product's Shopee link, then Save.</small></p>
+<p><small>Click <b>Reserve 10 products</b> to get your own batch — most likely-to-sell first (🔥 Priority badge), not first-uploaded (Talyer → Regalo → Gadget → Bahay lane priority). Work top to bottom. Your queue shows only your reserved products — no other staff can reserve or insert them. Reservations expire after <b>24 hours</b>. Paste same/close product Shopee link, then Save. Wrong product only returned.</small></p>
 <div id="reserveBar"></div><div id="queueLanes" class="lanes"></div>
 <select id="laneFilter" onchange="queuePage=1;renderQueue()"><option value="">All Pages</option></select>
 <input id="search" placeholder="Search product / row / staff..." oninput="queuePage=1;renderQueue()">
@@ -394,7 +394,7 @@ function loadStats(){
       stat(s.hoursWeek+'h / '+r.hrsWeek+'h','hours this week')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
       (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
-      '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, exact-match links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Next payday: '+(r.payroll?r.payroll.nextPayday:'Saturday')+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
+      '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Payout: Tuesday Dec 22 · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
       currentLogsHtml(s)+paymentHistoryHtml(r.payroll);
   });
 }
@@ -789,7 +789,7 @@ function loadOwner(){
         '<button class="gold" onclick="adjustLog(\''+s.email+'\',\'deduct\')">Deduct</button>'+
         '<button class="ghost" onclick="adjustLog(\''+s.email+'\',\'add\')">Add</button></div>'+
         '<input id="adjreason-'+s.email+'" placeholder="Reason for log edit (required)">'+
-        (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · cutoff Sat 12:01 AM · payday '+s.payroll.nextPayday+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
+        (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · cutoff Sat 12:01 AM · payout Tue Dec 22 · no reset until you click Paid'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
         '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
         paymentHistoryHtml(s.payroll):'')+
         '<div class="settingsrow"><label>Rate $/hr<input id="rate-'+s.email+'" type="number" step="0.01" value="'+s.rate+'"></label>'+
@@ -822,7 +822,7 @@ function loadOwner(){
       '<div class="row"><input id="corrRow" type="number" min="2" placeholder="Row">'+
       '<select id="corrReason">'+reasons.map(function(x){return '<option>'+esc(x)+'</option>';}).join('')+'</select></div>'+
       '<input id="corrDetail" placeholder="Why incorrect?">'+
-      '<input id="corrAdvice" placeholder="Find exact product">'+
+      '<input id="corrAdvice" placeholder="Find same product">'+
       '<p><button class="gold" onclick="rejectLink()">↩ Return</button></p></details>';
     document.getElementById('owner').innerHTML =
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
@@ -836,14 +836,14 @@ async function rejectLink(){
       advice=document.getElementById('corrAdvice').value.trim();
   if(!row) return msg('Enter the tracker row to return.');
   if(!reasonDetail) return msg('Why incorrect is required — staff must see why it was returned.');
-  if(!advice) return msg('Advice is required — exact correct title/material/feature to find.');
+  if(!advice) return msg('Advice required — product to find.');
   if(!await uiConfirm('Return row '+row+' to the staff who inserted it? Why: '+reasonLabel+' — '+reasonDetail+' Advice: '+advice+' Previous link stays visible for dispute.')) return;
   api('rejectLink',{row:row,reasonLabel:reasonLabel,reasonDetail:reasonDetail,advice:advice}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
   }).catch(function(e){msg('Connection error: '+e);});
 }
 async function verifyCorrection(row){
-  if(!await uiConfirm('Verified exact match? Mark this correction Ready?')) return;
+  if(!await uiConfirm('Same/close product? Mark Ready?')) return;
   api('verifyCorrection',{row:row}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
   }).catch(function(e){msg('Connection error: '+e);});
