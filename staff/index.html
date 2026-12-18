@@ -455,6 +455,8 @@ function mergeCorrectionsIntoQueue(r){
     var c=byRow[String(x.row)];
     if(c){
       if(!x.correction) x.correction=c;
+      if(!x.video) x.video=videoOf(c);
+      if(!c.video) c.video=x.video||'';
       if(!x.claim||String(c.assignee||myEmail).toLowerCase()===String(myEmail).toLowerCase())
         x.claim={mine:true,holder:c.assignee||myEmail,expiresAt:'no expiry (correction)'};
     }
@@ -462,7 +464,7 @@ function mergeCorrectionsIntoQueue(r){
   open.forEach(function(c){
     if(seen[String(c.row)]) return;
     r.queue.push({row:c.row,name:c.product||('Tracker row '+c.row),page:c.page||'',
-      video:c.video||'',claim:{mine:true,holder:c.assignee||myEmail,expiresAt:'no expiry (correction)'},
+      video:videoOf(c),claim:{mine:true,holder:c.assignee||myEmail,expiresAt:'no expiry (correction)'},
       correction:c});
   });
   r.queue.sort(function(a,b){
@@ -530,8 +532,18 @@ function driveFileId(url){
   var m=String(url).match(/\/file\/d\/([A-Za-z0-9_-]+)/) || String(url).match(/[?&]id=([A-Za-z0-9_-]+)/);
   return m?m[1]:'';
 }
-function togglePreview(row,fid){
-  var el=document.getElementById('vid-'+row); if(!el) return;
+function videoOf(x){
+  if(!x) return '';
+  return x.video||x.videoLink||x.video_link||x['Video Link']||x.videoUrl||x.video_url||'';
+}
+function videoHtml(video,uid){
+  var fid=driveFileId(video), id='vid-'+String(uid).replace(/[^a-z0-9_-]/gi,'_');
+  if(!video) return '<p class="videomissing">⚠️ Video missing — tell Edward.</p>';
+  return '<p class="videolinks">🎬 <a href="'+esc(video)+'" target="_blank" rel="noopener">Watch video</a>'+
+    (fid?' · <a href="#" onclick="togglePreview(\''+id+'\',\''+fid+'\');return false">▶ Preview here</a><span class="vidwrap hidden" id="'+id+'"></span>':'')+'</p>';
+}
+function togglePreview(id,fid){
+  var el=document.getElementById(id); if(!el) return;
   if(el.classList.contains('hidden')){
     if(!el.innerHTML) el.innerHTML='<iframe src="https://drive.google.com/file/d/'+fid+'/preview" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe><p><small>If the preview asks for access, use Watch video instead and tell Edward.</small></p>';
     el.classList.remove('hidden');
@@ -626,9 +638,8 @@ function renderQueue(){
         : (role==='owner' ? reassignHtml : '');
     var pr=x.priority||null;
     var prioHtml=pr?'<div><span class="prio">🔥 Priority '+esc(pr.score)+((pr.reasons&&pr.reasons.length)?' <small>· '+esc(pr.reasons.join(' · '))+'</small>':'')+'</span></div>':'';
-    return '<div class="qitem"><div class="lane">'+esc(x.page||'Unassigned')+'</div>'+prioHtml+'<b>'+esc(x.name)+'</b> '+
-      (x.video?'· <a href="'+esc(x.video)+'" target="_blank" rel="noopener">Watch video</a>':'')+
-      (fid?' · <a href="#" onclick="togglePreview('+x.row+',\''+fid+'\');return false">▶ Preview here</a><div class="vidwrap hidden" id="vid-'+x.row+'"></div>':'')+
+    return '<div class="qitem"><div class="lane">'+esc(x.page||'Unassigned')+'</div>'+prioHtml+'<b>'+esc(x.name)+'</b>'+
+      videoHtml(videoOf(x)||videoOf(corr),'queue-'+x.row)+
       corrHtml+claimHtml+'<div class="actions">'+claimBtns+'</div>'+
       '<details class="more"><summary>More actions</summary><div class="remaprow"><label><small>Page:</small></label><select id="lane-'+x.row+'"'+(canWork?'':' disabled')+'>'+
         LANES.map(function(l){ return '<option'+(l===x.page?' selected':'')+'>'+l+'</option>'; }).join('')+
@@ -688,7 +699,7 @@ function corrCardHtml(c){
   if(c.status==='resubmitted_pending_verification')actions+='<button class="gold" onclick="verifyCorrection('+c.row+')">Verify → Ready</button>';
   if(c.status==='returned_disputed')actions+='<button class="gold" onclick="resolveDispute('+c.row+',true)">Staff correct → Ready</button><button class="ghost" onclick="resolveDispute('+c.row+',false)">Keep incorrect</button>';
   if(bad)actions+='<button class="ghost" onclick="cancelCorrection('+c.row+')">Cancel</button>';
-  return '<div class="simple '+(bad?'bad':'good')+'"><span class="pill '+(bad?'red':'green')+'">'+plainStatus(c.status)+'</span>'+(c.page?'<span class="pill">'+esc(shortPage(c.page))+'</span>':'')+'<h4>'+esc(cleanName(c.product))+'</h4>'+(c.reasonLabel?'<p><b>Why:</b> '+esc(c.reasonLabel)+'</p>':'')+'<details class="more"><summary>More</summary>'+more.join('')+'</details>'+(actions?'<div class="actions">'+actions+'</div>':'')+'</div>';
+  return '<div class="simple '+(bad?'bad':'good')+'"><span class="pill '+(bad?'red':'green')+'">'+plainStatus(c.status)+'</span>'+(c.page?'<span class="pill">'+esc(shortPage(c.page))+'</span>':'')+'<h4>'+esc(cleanName(c.product))+'</h4>'+videoHtml(videoOf(c),'owner-corr-'+c.row+'-'+(c.assignee||''))+(c.reasonLabel?'<p><b>Why:</b> '+esc(c.reasonLabel)+'</p>':'')+'<details class="more"><summary>More</summary>'+more.join('')+'</details>'+(actions?'<div class="actions">'+actions+'</div>':'')+'</div>';
 }
 function presenceId(email){ return 'presence-'+String(email||'').replace(/[^a-z0-9]/gi,'_'); }
 function presenceDetailHtml(p){
@@ -737,8 +748,8 @@ function renderOwnerLane(email,keepFocus){
   var pg=Math.min(Math.max(1,ownerLanePage[email]||1),pages); ownerLanePage[email]=pg;
   var slice=list.slice((pg-1)*10,pg*10);
   var body='';
-  if(lane==='reserved') body=slice.length?slice.map(function(c){return '<div class="simple"><span class="pill">'+(c.kind==='correction'?'↩ Incorrect':'🔒 Reserved')+'</span><h4>'+esc(cleanName(c.product))+'</h4><details class="more"><summary>More</summary><small>Row '+c.row+' · Since '+esc(String(c.claimedAt||'').slice(0,16))+(c.kind==='correction'?'':' · Until '+esc(String(c.expiresAt||'').slice(0,16)))+'</small></details>'+(c.kind==='correction'?'':'<div class="actions"><button class="ghost" onclick="releaseClaim('+c.row+')">Release</button></div>')+'</div>';}).join(''):'<p>None.</p>';
-  else if(lane==='done') body=slice.length?slice.map(function(x){var st=String(x.outputStatus||'');return '<div class="simple"><span class="pill '+(st==='Ready'||st==='Posted'?'green':'')+'">'+esc(st.replace(/_/g,' ')||'Done')+'</span><h4>'+esc(cleanName(x.product))+'</h4><p><small>'+esc(String(x.datetime||'').slice(11,16))+'</small>'+(x.link?' · <a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee link</a>':'')+'</p></div>';}).join(''):'<p>None today.</p>';
+  if(lane==='reserved') body=slice.length?slice.map(function(c){return '<div class="simple"><span class="pill">'+(c.kind==='correction'?'↩ Incorrect':'🔒 Reserved')+'</span><h4>'+esc(cleanName(c.product))+'</h4>'+videoHtml(videoOf(c),'owner-res-'+c.row+'-'+email)+'<details class="more"><summary>More</summary><small>Row '+c.row+' · Since '+esc(String(c.claimedAt||'').slice(0,16))+(c.kind==='correction'?'':' · Until '+esc(String(c.expiresAt||'').slice(0,16)))+'</small></details>'+(c.kind==='correction'?'':'<div class="actions"><button class="ghost" onclick="releaseClaim('+c.row+')">Release</button></div>')+'</div>';}).join(''):'<p>None.</p>';
+  else if(lane==='done') body=slice.length?slice.map(function(x){var st=String(x.outputStatus||'');return '<div class="simple"><span class="pill '+(st==='Ready'||st==='Posted'?'green':'')+'">'+esc(st.replace(/_/g,' ')||'Done')+'</span><h4>'+esc(cleanName(x.product))+'</h4>'+(videoOf(x)?videoHtml(videoOf(x),'owner-done-'+(x.row||x.tracker_row||'')+'-'+email):'')+'<p><small>'+esc(String(x.datetime||'').slice(11,16))+'</small>'+(x.link?' · <a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee link</a>':'')+'</p></div>';}).join(''):'<p>None today.</p>';
   else body=slice.length?slice.map(corrCardHtml).join(''):'<p>None. 🎉</p>';
   host.innerHTML='<div class="lanes">'+[['incorrect','↩ Incorrect'],['reserved','🔒 Reserved'],['done','✅ Done'],['fixed','✔ Fixed']].map(function(a){
     return '<button class="'+(lane===a[0]?'active':'')+'" onclick="setOwnerLane(\''+email+'\',\''+a[0]+'\')">'+a[1]+' ('+(d[a[0]]||[]).length+')</button>';}).join('')+'</div>'+
@@ -828,7 +839,7 @@ function loadOwner(){
     }).join('');
     var skipHtml='<details class="ops"><summary>⏭ Skipped ('+((r.skips||[]).length)+')</summary>'+
       ((r.skips&&r.skips.length)?r.skips.map(function(k){
-        return '<div class="simple"><span class="pill">'+esc(shortPage(k.page))+'</span><h4>'+esc(cleanName(k.product))+'</h4><p><b>Why:</b> '+esc(k.reasonLabel)+'</p><details class="more"><summary>More</summary><small>'+esc(k.note||'')+'</small><small>'+esc(k.staff||'')+' · Row '+k.row+' · '+esc(String(k.skippedAt||'').slice(0,16))+'</small></details><div class="actions"><button class="gold" onclick="reviewSkip('+k.row+',true)">Requeue</button><button class="ghost" onclick="reviewSkip('+k.row+',false)">Confirm skip</button></div></div>';}).join('')
+        return '<div class="simple"><span class="pill">'+esc(shortPage(k.page))+'</span><h4>'+esc(cleanName(k.product))+'</h4>'+videoHtml(videoOf(k),'owner-skip-'+k.row)+'<p><b>Why:</b> '+esc(k.reasonLabel)+'</p><details class="more"><summary>More</summary><small>'+esc(k.note||'')+'</small><small>'+esc(k.staff||'')+' · Row '+k.row+' · '+esc(String(k.skippedAt||'').slice(0,16))+'</small></details><div class="actions"><button class="gold" onclick="reviewSkip('+k.row+',true)">Requeue</button><button class="ghost" onclick="reviewSkip('+k.row+',false)">Confirm skip</button></div></div>';}).join('')
       :'<p>None.</p>')+'</details>';
     var returnHtml='<details class="ops"><summary>↩ Return incorrect</summary>'+
       '<div class="row"><input id="corrRow" type="number" min="2" placeholder="Row">'+
