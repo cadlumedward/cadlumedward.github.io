@@ -42,6 +42,9 @@ ul{padding-left:20px;line-height:1.55}li{margin:7px 0}img,iframe{max-width:100%}
  header{padding-top:12px;padding-bottom:12px}h1{font-size:18px}h2{font-size:17px}
  .tabs{gap:6px}.tabs button{flex:1 1 42%;padding:11px 8px}.tabs .spacer{display:none}
  .stat{min-width:calc(50% - 12px);margin:4px 2px}
+ #reserveBar .stat{min-width:calc(25% - 6px);margin:2px;padding:8px 4px;font-size:11px;text-align:center}
+ #reserveBar .stat b{font-size:18px}
+ .lanes button{flex:1 1 42%}
  .row>button{flex:1 1 auto}
  table{min-width:520px;font-size:12.5px}
  .vidwrap iframe{width:100%}
@@ -158,11 +161,12 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 
 <div id="panel-queue" class="tabpanel hidden">
 <section class="card"><h2>Insert Shopee Links</h2>
-<p><small>Click <b>Reserve 10 products</b> to get your own batch — most likely-to-sell first (🔥 Priority badge), not first-uploaded (Talyer → Regalo → Gadget → Bahay lane priority). Work top to bottom. Your queue shows only your reserved products — no other staff can reserve or insert them. Reservations expire after <b>24 hours</b>. Paste same/close product Shopee link, then Save. Wrong product only returned.</small></p>
+<p><small>Your reserved products only. Paste same/close Shopee link → Save. Incorrect first.</small></p>
 <div id="reserveBar"></div><div id="queueLanes" class="lanes"></div>
+<div id="queue"></div><div id="queuePager"></div>
+<details class="more"><summary>Filter / search</summary>
 <select id="laneFilter" onchange="queuePage=1;renderQueue()"><option value="">All Pages</option></select>
-<input id="search" placeholder="Search product / row / staff..." oninput="queuePage=1;renderQueue()">
-<div id="queue"></div><div id="queuePager"></div></section>
+<input id="search" placeholder="Search product / row / staff..." oninput="queuePage=1;renderQueue()"></details></section>
 
 </div>
 </div>
@@ -476,7 +480,7 @@ function mergeCorrectionsIntoQueue(r){
     var ac=a.correction?0:1, bc=b.correction?0:1;
     return ac-bc || Number(a.row)-Number(b.row);
   });
-  return open.filter(function(c){return c.status==='returned';}).length;
+  return open.filter(function(c){return c.status==='returned'||c.status==='returned_disputed';}).length;
 }
 function loadQueue(preserve){
   var keep=preserve?typedLinks():{};
@@ -487,9 +491,11 @@ function loadQueue(preserve){
     sel.innerHTML='<option value="">All Pages</option>'+Object.keys(lanes).map(function(l){
       return '<option>'+l+'</option>'; }).join('');
     sel.value=lanes[keepLane]?keepLane:'';
-    if(queueFirstLoad&&returnedOpen>0&&role!=='owner'){ queueLane='incorrect'; queuePage=1; sel.value=''; var qEl=document.getElementById('search'); if(qEl) qEl.value=''; }
+    var firstIncorrect=queueFirstLoad&&returnedOpen>0&&role!=='owner';
+    if(firstIncorrect){ queueLane='incorrect'; queuePage=1; sel.value=''; var qEl=document.getElementById('search'); if(qEl) qEl.value=''; }
     queueFirstLoad=false;
     renderQueue();
+    if(firstIncorrect){ var qBox=document.getElementById('queue'); if(qBox) qBox.scrollIntoView({behavior:'smooth',block:'start'}); }
     Object.keys(keep).forEach(function(row){ var el=document.getElementById('link-'+row);
       if(el) el.value=keep[row]; });
   }).catch(function(){});
@@ -498,19 +504,22 @@ var queueMeta={}; var queueLane='all', queuePage=1, QUEUE_PAGE_SIZE=10;
 var PENDING_RESERVE_LIMIT=10, myPendingFirst=null; /* HOLD until Mon Dec21 23:00 PH: pending cap prepared, not enforced */
 function setQueueLane(l){queueLane=l;queuePage=1;renderQueue();}
 function queueLaneOf(x){ if(x.correction) return 'incorrect'; if(x.claim) return 'reserved'; return 'pool'; }
+function inQueueLane(x,l){ if(l==='all') return true; if(l==='incorrect') return !!x.correction;
+  if(l==='reserved') return !!(x.claim&&x.claim.mine); if(l==='pool') return !x.claim&&!x.correction; return true; }
 function filteredQueueItems(){
   var laneEl=document.getElementById('laneFilter'), qEl=document.getElementById('search');
   var lane=laneEl?laneEl.value:'', q=qEl?qEl.value.toLowerCase():'';
   return queueData.filter(function(x){
-    if(queueLane==='incorrect') return queueLaneOf(x)==='incorrect'; /* always visible: ignore page/search */
+    if(queueLane==='incorrect'||queueLane==='reserved') return inQueueLane(x,queueLane); /* always visible: ignore page/search */
     return (!lane||x.page===lane) &&
-    (queueLane==='all'||queueLaneOf(x)===queueLane) &&
+    inQueueLane(x,queueLane) &&
     ((x.name+' row '+x.row+' '+(x.claim?x.claim.holder:'')+' '+(x.correction?x.correction.assignee+' '+x.correction.reasonLabel:'')).toLowerCase().indexOf(q)>=0); });
 }
 function renderQueueLanes(){
   var el=document.getElementById('queueLanes'); if(!el) return;
   var c={all:queueData.length,incorrect:0,reserved:0,pool:0};
-  queueData.forEach(function(x){c[queueLaneOf(x)]++;});
+  queueData.forEach(function(x){ if(inQueueLane(x,'incorrect'))c.incorrect++;
+    if(inQueueLane(x,'reserved'))c.reserved++; if(inQueueLane(x,'pool'))c.pool++; });
   el.innerHTML=[['all','All'],['incorrect','↩ Incorrect'],['reserved','Reserved'],['pool','Pool']].map(function(a){
     return '<button class="'+(queueLane===a[0]?'active':'')+'" onclick="setQueueLane(\''+a[0]+'\')">'+a[1]+' ('+c[a[0]]+')</button>';}).join('');
 }
@@ -524,10 +533,12 @@ function renderReserveBar(){
   if(!queueData.length) mine=queueMeta.myReserved||0;
   queueMeta.myReserved=mine;
   var showing=Math.min(QUEUE_PAGE_SIZE,filteredQueueItems().length);
-  var corr=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
-  var corrBlocked=corr>=5; /* 5-incorrect rule: finish corrections before reserving new products */
+  var corrFix=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
+  var corrDisputed=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned_disputed';}).length;
+  var corr=corrFix+corrDisputed;
+  var corrBlocked=corrFix>=5; /* 5-incorrect rule: finish corrections before reserving new products */
   var pend=(queueMeta.myPendingFirst!==undefined?queueMeta.myPendingFirst:myPendingFirst), pendBlocked=false /* hold pending cap until Dec21 23:00 */;
-  el.innerHTML=(capState.capReached?'<div class="correction">⏸ <b>Timer stopped.</b></div>':'')+(corr?'<div class="correction">↩ <b>'+corr+' incorrect — fix first.</b> <button class="gold" onclick="setQueueLane(\'incorrect\')">See incorrect ('+corr+')</button></div>':'')+
+  el.innerHTML=(capState.capReached?'<div class="correction">⏸ <b>Timer stopped.</b></div>':'')+(corr?'<div class="correction">↩ <b>'+corr+' incorrect'+(corrFix?' — fix '+corrFix+' first':' — contested, waiting re-check')+'.</b> <button class="gold" onclick="setQueueLane(\'incorrect\')">See incorrect ('+corr+')</button></div>':'')+
     '<p>'+stat(corr,'↩ Incorrect')+stat(mine+' / 10','Reserved')+stat((pend===null||pend===undefined?'—':pend),'Pending check')+stat(queueMeta.availableCount||0,'Available')+'</p>'+(capState.capReached?'':corrBlocked?'<p><button class="gold" id="reserveBtn" disabled>⛔ Reserve stopped — fix incorrect first</button></p>':mine<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">Reserve '+(mine?'more':'10')+'</button></p>':'<p><small>Batch full (10).</small></p>');
 }
 var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
