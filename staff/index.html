@@ -224,13 +224,13 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 </div>
 
 <div id="panel-shift" class="tabpanel hidden">
-<section class="card"><h2>My Shift &amp; Pay</h2><div id="noRoleMsg"></div><div id="mystats"></div>
-<button class="ghost" onclick="logout()">Log out (end shift)</button></section>
+<section class="card"><h2>My Shift &amp; Pay</h2><div class="card" style="margin:8px 0"><b>✅ Workflow</b><br><small>QA: Clock In → Reserve → Watch → Save link → Clock Out &nbsp;|&nbsp; Capturer: Upload anytime → AI audit → Approved $0.075 / Rejected dispute+note &nbsp;|&nbsp; Owner changes reflect ≤20s, no relogin.</small></div><div id="noRoleMsg"></div><div id="mystats"></div>
+<button class="ghost" onclick="logout()">Log out (does not clock out)</button></section>
 </div>
 
 <div id="panel-sop" class="tabpanel hidden">
 <section class="card"><h2>SOP — Standard Operating Procedure (Read Before Working)</h2><ul>
-<li><b>Your role: encoder.</b> Encode/insert Shopee links accurately and monitor status — nothing beyond that.</li>
+<li><b>Workflow:</b> 🔗 QA Labeler: Clock In → Reserve → Watch video → insert exact Shopee link → Save → Clock Out. 🎬 Capturer: Upload anytime (no clock) → AI audit → approved = $0.075 + Needs Link queue; rejected → Dispute with note if wrong. Both roles: both lanes, pay adds up.</li>
 <li><b>Exact match only</b> — same product, not a similar one. If unsure, flag it and move on; never guess.</li>
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
@@ -245,7 +245,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li>Every link you save is verified before anything posts. A wrong link costs more than a delay.</li>
 <li><b>Watch the video first</b> (Watch video / Preview here) before inserting any link — confirm the product in the video matches the product name.</li>
 <li><b>Wrong category?</b> Use the Category/Page dropdown + <b>Remap</b> to move the video to the correct lane (Gadget/Bahay/Talyer/Regalo). Every remap is logged with your email.</li>
-<li><b>No idle/cap logout:</b> you stay logged in until you log out yourself (or Edward logs you out) — even past your assigned hours. Log out when done so presence is correct; pay timer already stopped at your assigned cap.</li>
+<li><b>No idle/cap logout:</b> you stay logged in until you log out yourself (or Edward logs you out) — even past your assigned hours. Clock Out when done link work; logout alone does not stop timer.</li>
 <li><b>Payroll:</b> cutoff <b>Sunday 12:01 AM to Saturday 11:59 PM PH</b>. <b>This payout: <span class="payoutDate">Tuesday</span>.</b> Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
 <li><b>No weekly work limit:</b> 10h/week is your paid <b>base</b> threshold, not a block — you can keep working even after 10h, including Saturday/Sunday with no daily cap. Time past base records as <b>excess overtime pending Edward approve/reject</b>: approved pays, rejected pays $0 and is final. <b>Weekday daily limit kept:</b> weekday work pauses at 2h/day + approved overtime until after 12:01 AM next day (Philippine time). You may stay logged in — no auto-logout.</li>
