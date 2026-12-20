@@ -135,7 +135,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 #ownerKpis .bigstats{grid-template-columns:repeat(4,1fr)}
 @media (max-width:640px){#ownerKpis .bigstats{grid-template-columns:repeat(2,1fr)}#panel-owner .staffcard .bigstats{grid-template-columns:repeat(4,1fr);gap:5px}#panel-owner .staffcard .bigstat b{font-size:16px}#panel-owner .staffcard .bigstat span{font-size:9px}}
 </style></head><body>
-<header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div></header>
+<header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div><div id="earningsBar" class="hidden" style="margin-top:8px;padding:10px 12px;border:2px solid #d9a441;border-radius:12px;background:rgba(217,164,65,.12)"><b>💰 Earnings</b> <small>loading role + rate…</small></div></header>
 <main>
 <div id="msg" class="msg"></div>
 
@@ -284,7 +284,7 @@ function applyClock(r){ if(!r) return; var c=r.clock||r; if(c.clockedIn!==undefi
   if(c.pendingLimit) clockState.pendingLimit=c.pendingLimit;
   if(c.clockRequired!==undefined) clockState.clockRequired=!!c.clockRequired;
   renderClockBar(); if(document.getElementById('reserveBar')) renderReserveBar(); }
-function renderClockBar(){ var el=document.getElementById('who'); if(!el||!myEmail) return;
+function renderClockBar(){ var el=document.getElementById('who'); if(typeof renderEarningsBar==='function')renderEarningsBar(); if(!el||!myEmail) return;
   if(role==='owner'){ el.innerHTML=esc(myEmail)+' · Owner <small id="liveSyncAsOf">🔄 Live · owner changes appear on staff within 20s</small>'; return; }
   if(typeof profileLoaded!=='undefined'&&!profileLoaded){ el.innerHTML=esc(myEmail)+' <small>Loading role…</small>'; return; }
   if(!clockRequired()){
@@ -741,7 +741,7 @@ function loadArchive(paymentId){
   }).catch(function(e){ el.innerHTML='<p><small>Connection error: '+esc(e)+'</small></p>'; });
 }
 function loadStats(){
-  api('myStats').then(function(r){ if(!r.ok) return; applyClock(r);
+  api('myStats').then(function(r){ if(!r.ok) return; myEarningsCache={payroll:r.payroll,rate:r.rate}; applyClock(r); renderEarningsBar();
     if(r.cap) applyCap(r.cap,r.cap.capReached,'');
     var s=r.stats;
     var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0)); myPendingFirst=pendFirst; if(document.getElementById('reserveBar')) renderReserveBar();
@@ -757,7 +757,7 @@ function loadStats(){
       stat(s.hoursWeek+'h','paid hours this week (base 10h + approved OT; no weekly limit)')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
       stat(money3(pendingPaymentOf(r.payroll,r.rate).amount),'💰 pending payment ('+pendingPaymentOf(r.payroll,r.rate).hours+'h link + upload)'))+
-      (capOnly?'<p><small><b>Capturer pay:</b> only AI-approved uploads earn $0.075 each. Pending/rejected/duplicate/disputed earn $0 until approved. Previous cutoff unpaid stays above until Edward marks paid; current running keeps adding. No clock, no hourly cap, no upload cap.</small></p>':'<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks only if product pool is 100+) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>')+ '<p><small>'+(capOnly?'Rate: $0.075 per approved upload':bothLanes?'Rate: $'+r.rate+'/hour link + $0.075 per approved upload (adds up)':'Rate: $'+r.rate+'/hour')+' · Cutoff Sun 12:01 AM–Sat 11:59 PM PH · Payout: '+nextPayoutLabel()+' · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
+      (capOnly?'<p><small><b>Capturer pay:</b> only AI-approved uploads earn $0.075 each. Pending/rejected/duplicate/disputed earn $0 until approved. Previous cutoff unpaid stays above until Edward marks paid; current running keeps adding. No clock, no hourly cap, no upload cap.</small></p>':'<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks only if product pool is 100+) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>')+ '<p><small>'+(capOnly?'Rate: $0.075 per approved upload':bothLanes?'Rate: $'+Number(r.rate).toFixed(2)+'/hour link + $0.075 per approved upload (adds up)':'Rate: $'+Number(r.rate).toFixed(2)+'/hour')+' · Cutoff Sun 12:01 AM–Sat 11:59 PM PH · Payout: '+nextPayoutLabel()+' · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
       (myPerms.link_lane?currentLogsHtml(s)+'<div id="myOvertime"></div>':'')+paymentHistoryHtml(r.payroll); if(myPerms.link_lane)loadOvertimeMine();
   });
 }
@@ -1093,10 +1093,39 @@ function pendingPaymentOf(payroll,rate){
     since:payroll&&payroll.lastPaid?payroll.lastPaid.datetime:'start',
     nextPayout:nextPayoutLabel(),openAmount:0,openHours:0};
 }
-function pendingPaymentHtml(payroll,rate){
-  var pp=pendingPaymentOf(payroll,rate), prev=pp.previous||{}, cur=pp.current||{};
-  var split=function(label,x){ return x&&x.amount?'<br><b>'+label+': '+money3(x.amount)+'</b> = link '+money3(x.linkAmount||0)+' ('+(x.linkHours||0)+'h) + upload '+money3(x.uploadAmount||0)+' ('+(x.uploadCount||0)+' approved × $0.075)':''; };
-  return '<div class="simple" style="border:2px solid #d9a441"><h3>💰 Pending payment: '+money3(pp.amount)+'</h3><p>Link <b>'+pp.hours+'h</b> at $'+pp.rate+'/hour + Upload <b>'+(pp.uploadCount||0)+' approved × $0.075 = '+money3(pp.uploadAmount||0)+'</b>'+split('Previous cutoff unpaid',prev)+split('Current running',cur)+(pp.openHours?' · includes current open session '+pp.openHours+'h ('+money3(pp.openAmount)+')':'')+'<br><small>Cutoff: Sunday 12:01 AM to Saturday 11:59 PM PH. Previous unpaid stays visible until Edward marks it paid; then only current running shows. Upload pay exact $0.075, never rounded.</small></p></div>';
+function rateLabel(perms,rate,pp){
+  var parts=[];
+  if(perms.link_lane||(pp&&(Number(pp.linkAmount)||Number(pp.hours)))) parts.push('🔗 $'+(Number(rate)||Number(pp&&pp.rate)||0).toFixed(2)+'/hr Shopee-link');
+  if(perms.upload_lane||(pp&&(Number(pp.uploadAmount)||Number(pp.uploadCount)))) parts.push('🎬 $0.075/approved upload');
+  return parts.length?parts.join(' + '):'No earning lane';
+}
+function earningsParts(pp,perms,rate){
+  var parts=[];
+  if(perms.link_lane||Number(pp.linkAmount)||Number(pp.hours)) parts.push('🔗 Link '+money3(pp.linkAmount||0)+' ('+(pp.hours||0)+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr)');
+  if(perms.upload_lane||Number(pp.uploadAmount)||Number(pp.uploadCount)) parts.push('🎬 Upload '+money3(pp.uploadAmount||0)+' ('+(pp.uploadCount||0)+' approved × $0.075)');
+  return parts.length?parts.join(' + '):'No earnings yet';
+}
+function earningsSplit(pp,perms,rate){
+  var f=function(label,x){ if(!x) return ''; var parts=[];
+    if(perms.link_lane||Number(x.linkAmount)||Number(x.linkHours)) parts.push('link '+money3(x.linkAmount||0)+' ('+(x.linkHours||0)+'h)');
+    if(perms.upload_lane||Number(x.uploadAmount)||Number(x.uploadCount)) parts.push('upload '+money3(x.uploadAmount||0)+' ('+(x.uploadCount||0)+'×$0.075)');
+    return '<br><b>'+label+': '+money3(x.amount||0)+'</b>'+(parts.length?' = '+parts.join(' + '):''); };
+  return f('Previous cutoff unpaid',pp.previous||{})+f('Current running',pp.current||{});
+}
+var myEarningsCache=null;
+function renderEarningsBar(){
+  var el=document.getElementById('earningsBar'); if(!el) return;
+  if(!myEmail||role==='owner'){ el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  if(typeof profileLoaded!=='undefined'&&!profileLoaded){ el.innerHTML='<b>💰 Earnings</b> <small>loading role + rate…</small>'; return; }
+  var pp=myEarningsCache?pendingPaymentOf(myEarningsCache.payroll,myEarningsCache.rate):pendingPaymentOf(null,0);
+  var rate=myEarningsCache?myEarningsCache.rate:pp.rate;
+  el.innerHTML='<b>💰 Earnings pending: '+money3(pp.amount)+'</b> · '+esc(jobRoleLabel(jobRole))+' · <b>'+esc(rateLabel(myPerms,rate,pp))+'</b><br><small>'+esc(earningsParts(pp,myPerms,rate))+earningsSplit(pp,myPerms,rate)+'<br>Previous unpaid stays until Edward marks paid; current keeps adding. Cutoff Sun 12:01 AM–Sat 11:59 PM PH.</small>';
+}
+function pendingPaymentHtml(payroll,rate,perms){
+  perms=perms||myPerms;
+  var pp=pendingPaymentOf(payroll,rate);
+  return '<div class="simple" style="border:2px solid #d9a441"><h3>💰 Pending payment: '+money3(pp.amount)+'</h3><p><b>Rate: '+esc(rateLabel(perms,rate,pp))+'</b><br>'+esc(earningsParts(pp,perms,rate))+earningsSplit(pp,perms,rate)+(pp.openHours&&perms.link_lane?' · includes current open session '+pp.openHours+'h ('+money3(pp.openAmount)+')':'')+'<br><small>Cutoff: Sunday 12:01 AM to Saturday 11:59 PM PH. Previous unpaid stays visible until Edward marks it paid; then only current running shows. Capturer $0.075 exact per approved upload; QA rate per hour clocked.</small></p></div>';
 }
 function manilaToday(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}); }
 function plainStatus(st){return {returned:'↩ Fixing',returned_disputed:'⚖ Contest',resubmitted_pending_verification:'👀 Check fix',verified_ready:'✅ Fixed'}[st]||String(st||'').replace(/_/g,' ');}
@@ -1190,8 +1219,8 @@ function showOwnerSection(name){
 }
 function renderOwnerOverview(){
   var host=document.getElementById('ownerKpis'); if(!host||role!=='owner') return;
-  var verified=0,incorrect=0,payDue=0,payHours=0;
-  (lastOwnerStaff||[]).forEach(function(s){ verified+=s.verified||0; incorrect+=s.incorrect||0; payDue+=Number(s.payrollDue)||0; payHours+=Number(s.unpaidHours)||0; });
+  var verified=0,incorrect=0,payDue=0,payHours=0,payLink=0,payUpload=0,payPrev=0,payCur=0;
+  (lastOwnerStaff||[]).forEach(function(s){ verified+=s.verified||0; incorrect+=s.incorrect||0; payDue+=Number(s.payrollDue)||0; payHours+=Number(s.unpaidHours)||0; var pp=s.pendingPayment||{}; payLink+=Number(pp.linkAmount)||0; payUpload+=Number(pp.uploadAmount)||0; payPrev+=Number((pp.previous||{}).amount)||0; payCur+=Number((pp.current||{}).amount)||0; });
   var m=ownerVideoMetrics||{pending:0,approved:0,rejected:0,duplicates:0};
   var output=verified+(m.approved||0);
   var denom=verified+incorrect;
@@ -1207,7 +1236,7 @@ function renderOwnerOverview(){
     big(incorrect,'Incorrect open',incorrect?'bad':'')+big(acc,'Accuracy')+
     big(m.pending||0,'🎬 Videos pending 🤖',m.pending?'bad':'')+big(m.approved||0,'🎬 Approved','good')+
     big(avail===null?'—':avail,'Available pool')+
-    big(money3(payDue),'💰 Pending payment ('+(Math.round(payHours*100)/100)+'h · payout '+nextPayoutLabel()+')','gold')+'</div>'+
+    big(money3(payDue),'💰 Pending payment · 🔗 link '+money3(payLink)+' ('+(Math.round(payHours*100)/100)+'h) + 🎬 upload '+money3(payUpload)+' · Prev '+money3(payPrev)+' / Current '+money3(payCur),'gold')+'</div>'+
     '<p><b>Bottleneck:</b> '+bottleneck+' · OT excess pending '+fmtHM(otPend)+'</p><p><small>🎬 Approval rate '+apprRate+' · Rejected '+(m.rejected||0)+' · ♻️ Duplicates '+(m.duplicates||0)+' · Accuracy = verified ÷ (verified+incorrect open). Pending payment always visible until paid.</small></p>';
 }
 function renderOwnerPayroll(){
@@ -1219,11 +1248,11 @@ function renderOwnerPayroll(){
     var pp=s.pendingPayment||pendingPaymentOf(null,s.rate);
     var due=Number(pp.amount)||0, hrs=Number(pp.hours)||0; total+=due; totalHrs+=hrs;
     var prev=pp.previous||{},cur=pp.current||{},which=prev.amount>0?'previous':'current',wb=which==='previous'?prev:cur;
-    return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(s.email)+'</small></td><td>'+hrs+'h</td><td>$'+pp.rate+'/hr + $0.075/video</td><td><b>'+money3(due)+'</b><br><small>Prev '+money3(prev.amount||0)+' · Current '+money3(cur.amount||0)+'<br>Link '+money3(pp.linkAmount||0)+' + Upload '+money3(pp.uploadAmount||0)+' ('+(pp.uploadCount||0)+')</small></td><td>Sun 00:01–Sat 23:59 PH</td><td>'+esc(pp.nextPayout||nextPayoutLabel())+'</td>'+
+    var perms=permsForRoleId(s.jobRole); return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(s.email)+'<br>'+esc(jobRoleLabel(s.jobRole))+'</small></td><td>'+(perms.link_lane||hrs?hrs+'h':'—')+'</td><td>'+esc(rateLabel(perms,s.rate,pp))+'</td><td><b>'+money3(due)+'</b><br><small>'+esc(earningsParts(pp,perms,s.rate))+earningsSplit(pp,perms,s.rate)+'</small></td><td>Sun 00:01–Sat 23:59 PH</td><td>'+esc(pp.nextPayout||nextPayoutLabel())+'</td>'+
       '<td><button class="gold" onclick="markPaid(\''+s.email+'\','+(Number(wb.amount)||0)+','+(Number(wb.linkHours)||0)+',\''+which+'\')">Mark '+which+' Paid</button></td></tr>';
   }).join('');
   host.innerHTML='<p><b>💰 Total pending payment: '+money3(total)+' ('+(Math.round(totalHrs*100)/100)+'h) · payout '+nextPayoutLabel()+'</b></p>'+
-    '<div class="summarywrap"><table><tr><th>Staff</th><th>Pending hours</th><th>Rate</th><th>Pending payment</th><th>Since</th><th>Payout</th><th></th></tr>'+rows+
+    '<div class="summarywrap"><table><tr><th>Staff · role</th><th>Link hours</th><th>Role rate</th><th>Pending payment</th><th>Since</th><th>Payout</th><th></th></tr>'+rows+
     '<tr><td><b>Total pending</b></td><td><b>'+(Math.round(totalHrs*100)/100)+'h</b></td><td></td><td><b>'+money3(total)+'</b></td><td></td><td></td><td></td></tr></table></div>'+
     '<p><small>Previous cutoff unpaid stays visible until paid. Mark Paid pays previous first (closed link + approved upload snapshot); open estimate never paid.</small></p>';
 }
@@ -1316,7 +1345,7 @@ function loadOwner(){
           big(verifiedTotal,'Ready','good')+big(pendingTotal+resubWaiting,'Pending')+
           big(incorrectOpen,'Incorrect'+(incorrectReserveBlocked(incorrectOpen)?' ⛔':''),incorrectOpen?'bad':'')+
           big(reserved.length,'Reserved')+big(fixedToday,'Fixed today','good')+
-          big(money3(pendingPaymentOf(s.payroll,s.rate).amount),'💰 Pending payment · link '+money3(pendingPaymentOf(s.payroll,s.rate).linkAmount||0)+' + upload '+money3(pendingPaymentOf(s.payroll,s.rate).uploadAmount||0)+' ('+(pendingPaymentOf(s.payroll,s.rate).uploadCount||0)+'×$0.075)')+
+          big(money3(pendingPaymentOf(s.payroll,s.rate).amount),'💰 Pending · '+esc(rateLabel(permsForRoleId(s.jobRole),s.rate,pendingPaymentOf(s.payroll,s.rate)))+' · '+esc(earningsParts(pendingPaymentOf(s.payroll,s.rate),permsForRoleId(s.jobRole),s.rate))+' · Prev '+money3((pendingPaymentOf(s.payroll,s.rate).previous||{}).amount||0)+' / Current '+money3((pendingPaymentOf(s.payroll,s.rate).current||{}).amount||0))+
         '</div>'+
 '<details class="more"><summary>How counts work</summary><small><b>'+totalDone+' total = '+verifiedTotal+' ready + '+pendingTotal+' pending + '+resubWaiting+' check fix + '+incorrectOpen+' incorrect'+(disputedWaiting?' + '+disputedWaiting+' contest':'')+' + '+otherBucket+' other = '+bucketSum+(bucketSum===totalDone?' ✓':' ⚠️')+'</b></small><small>Today counts are already inside total. Reserved is not submitted yet.</small></details>'+
         '<button class="gold stafftoggle" data-email="'+esc(s.email)+'" aria-expanded="'+(openStaffDetail===s.email)+'" onclick="toggleStaffDetail(\''+s.email+'\')">'+
@@ -1458,7 +1487,7 @@ function renderStaffSummary(){
     var acc=denom?Math.round(s.verified/denom*100)+'%':'—';
     return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(jobRoleLabel(s.jobRole))+'</small></td>'+
       '<td><b>'+(s.verified+v.approved)+'</b></td><td>'+s.verified+'</td><td>'+s.incorrect+'</td>'+
-      '<td>'+acc+'</td><td>'+(!permsForRoleId(s.jobRole).link_lane?'🎬 No clock':s.clockedIn?'🟢 In':'⚪ Out')+'<br><small>'+esc(!permsForRoleId(s.jobRole).link_lane?'per approved upload':(s.sessionType||''))+'</small></td><td>'+(s.pendingFirst!==undefined?s.pendingFirst+'/10':'—')+'</td><td>'+(s.pendingPayment?money3(s.pendingPayment.amount):'—')+'</td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td><td>'+(v.duplicates||0)+'</td></tr>';
+      '<td>'+acc+'</td><td>'+(!permsForRoleId(s.jobRole).link_lane?'🎬 No clock':s.clockedIn?'🟢 In':'⚪ Out')+'<br><small>'+esc(!permsForRoleId(s.jobRole).link_lane?'per approved upload':(s.sessionType||''))+'</small></td><td>'+(s.pendingFirst!==undefined?s.pendingFirst+'/10':'—')+'</td><td><b>'+(s.pendingPayment?money3(s.pendingPayment.amount):money3(0))+'</b><br><small>'+esc(rateLabel(permsForRoleId(s.jobRole),s.rate,s.pendingPayment))+'<br>Prev '+money3(((s.pendingPayment||{}).previous||{}).amount||0)+' / Current '+money3(((s.pendingPayment||{}).current||{}).amount||0)+'</small></td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td><td>'+(v.duplicates||0)+'</td></tr>';
   }).join('');
   host.innerHTML='<h3>📊 All staff summary</h3><div class="summarywrap"><table>'+
     '<tr><th>Staff · roles</th><th>Output</th><th>🔗 Verified</th><th>Incorrect</th><th>Accuracy</th><th>Clock</th><th>Pending/10</th><th>Pending pay</th>'+
