@@ -1156,17 +1156,17 @@ function renderStaffSummary(){
   var host=document.getElementById('ownerSummary'); if(!host||role!=='owner') return;
   if(!lastOwnerStaff.length){ host.innerHTML=''; return; }
   var rows=lastOwnerStaff.map(function(s){
-    var v=ownerVideoPerStaff[String(s.email).toLowerCase()]||{approved:0,pending:0,rejected:0};
+    var v=ownerVideoPerStaff[String(s.email).toLowerCase()]||{approved:0,pending:0,rejected:0,duplicates:0};
     var denom=s.verified+s.incorrect;
     var acc=denom?Math.round(s.verified/denom*100)+'%':'—';
     return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(jobRoleLabel(s.jobRole))+'</small></td>'+
       '<td><b>'+(s.verified+v.approved)+'</b></td><td>'+s.verified+'</td><td>'+s.incorrect+'</td>'+
-      '<td>'+acc+'</td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td></tr>';
+      '<td>'+acc+'</td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td><td>'+(v.duplicates||0)+'</td></tr>';
   }).join('');
   host.innerHTML='<h3>📊 All staff summary</h3><div class="summarywrap"><table>'+
     '<tr><th>Staff · roles</th><th>Total output</th><th>🔗 Verified</th><th>Incorrect open</th>'+
-    '<th>Accuracy</th><th>🎬 Approved</th><th>Pending</th><th>Rejected</th></tr>'+rows+'</table></div>'+
-    '<p><small>Total output = verified links + approved videos. Accuracy = verified ÷ (verified + incorrect open).</small></p>';
+    '<th>Accuracy</th><th>🎬 Approved</th><th>Pending</th><th>Rejected</th><th>♻️ Duplicates</th></tr>'+rows+'</table></div>'+
+    '<p><small>Total output = verified links + approved videos (duplicates never count). Accuracy = verified ÷ (verified + incorrect open).</small></p>';
 }
 function updateRoleCounts(){
   document.querySelectorAll('[data-rolecount]').forEach(function(el){
@@ -1270,22 +1270,28 @@ async function deleteRoleUI(roleId){
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 function videoStatusChip(v){
+  if(v.status==='duplicate') return '<span class="pill">♻️ Duplicate — moved to Duplicates folder, not counted as output'+(v.auditReason?' · '+esc(v.auditReason):'')+'</span>';
   if(v.status==='approved') return '<span class="pill green">Approved ✅ counts as output</span>';
   if(v.status==='rejected') return '<span class="pill red">Rejected'+(v.auditReason?' — '+esc(v.auditReason):'')+'</span>';
-  return '<span class="pill">Pending audit</span>';
+  return '<span class="pill">🤖 AI audit in queue — Muse audits hourly</span>';
 }
 function loadMyVideos(){
   var host=document.getElementById('myVideos'); if(!host) return;
   api('myVideos').then(function(r){
     if(!r.ok){ host.innerHTML='<p><small>'+esc(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet.':r.error)+'</small></p>'; return; }
-    var c=r.counts||{total:0,pending:0,approved:0,rejected:0};
+    var c=r.counts||{total:0,pending:0,approved:0,rejected:0,duplicates:0};
     var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
-    host.innerHTML='<div class="bigstats">'+big(c.total,'Uploaded')+big(c.pending,'Pending audit')+
-      big(c.approved,'Approved output','good')+big(c.rejected,'Rejected',c.rejected?'bad':'')+'</div>'+
+    host.innerHTML='<div class="bigstats">'+big(c.total,'Uploaded')+big(c.pending,'🤖 AI audit queue')+
+      big(c.approved,'Approved output','good')+big(c.rejected,'Rejected',c.rejected?'bad':'')+
+      big(c.duplicates||0,'♻️ Duplicates')+'</div>'+
       ((r.videos&&r.videos.length)?r.videos.map(function(v){
-        return '<div class="simple"><h4>'+esc(v.productName)+'</h4>'+videoStatusChip(v)+
-          '<p><small>'+esc(v.lane||'Unassigned')+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
-          (v.trackerRow?' · 🔗 queued for Shopee link (tracker row '+v.trackerRow+')':'')+'</small></p></div>';
+        return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
+          '<p><small>Category: <b>'+esc(v.lane||v.category||'pending AI audit')+'</b> · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
+          (v.fileName?' · '+esc(v.fileName):'')+
+          (v.trackerRow?' · 🔗 queued for Shopee link (tracker row '+v.trackerRow+')':'')+'</small></p>'+
+          (v.driveUrl?'<p><a href="'+esc(v.driveUrl)+'" target="_blank" rel="noopener">▶ Watch video</a>'+
+            (v.productFolderUrl?' · <a href="'+esc(v.productFolderUrl)+'" target="_blank" rel="noopener">📁 Product folder</a>':'')+'</p>':'')+
+          '</div>';
       }).join(''):'<p>None yet. Upload your first product video above.</p>');
   }).catch(function(){ host.innerHTML='<p><small>Could not load uploads — tap Refresh.</small></p>'; });
 }
@@ -1360,8 +1366,9 @@ function capSelectionChanged(){
     : '<small>No videos selected.</small>';
 }
 function capItemLine(it){
-  var icon={queued:'⏳',uploading:'⬆️',finishing:'⏳',done:'✅',failed:'❌'}[it.status]||'⏳';
-  var detail=it.status==='done'?'done — pending audit'
+  var icon={queued:'⏳',uploading:'⬆️',finishing:'⏳',done:'✅',duplicate:'♻️',failed:'❌'}[it.status]||'⏳';
+  var detail=it.status==='duplicate'?'♻️ Duplicate — moved to Duplicates folder, not counted as output'
+    : it.status==='done'?'done — pending audit'
     : it.status==='failed'?'failed — '+it.error
     : it.status==='queued'?'queued'
     : it.pct+'% · '+capFmtSize(it.done)+' / '+capFmtSize(it.file.size);
@@ -1370,8 +1377,8 @@ function capItemLine(it){
 function capRenderQueue(){
   var result=document.getElementById('capResult'); if(!result) return;
   var total=capQueue.reduce(function(a,it){return a+it.file.size;},0),
-      doneBytes=capQueue.reduce(function(a,it){return a+(it.status==='done'?it.file.size:it.done);},0),
-      doneCount=capQueue.filter(function(it){return it.status==='done';}).length,
+      doneBytes=capQueue.reduce(function(a,it){return a+((it.status==='done'||it.status==='duplicate')?it.file.size:it.done);},0),
+      doneCount=capQueue.filter(function(it){return it.status==='done'||it.status==='duplicate';}).length,
       failCount=capQueue.filter(function(it){return it.status==='failed';}).length,
       pct=total?Math.floor(doneBytes/total*100):0;
   result.innerHTML='<p><b>Overall: '+pct+'%</b> <small>'+doneCount+'/'+capQueue.length+
@@ -1388,8 +1395,8 @@ function capUpdateItem(it){
   var result=document.getElementById('capResult');
   if(result&&result.firstChild){
     var total=capQueue.reduce(function(a,x){return a+x.file.size;},0),
-        doneBytes=capQueue.reduce(function(a,x){return a+(x.status==='done'?x.file.size:x.done);},0),
-        doneCount=capQueue.filter(function(x){return x.status==='done';}).length,
+        doneBytes=capQueue.reduce(function(a,x){return a+((x.status==='done'||x.status==='duplicate')?x.file.size:x.done);},0),
+        doneCount=capQueue.filter(function(x){return x.status==='done'||x.status==='duplicate';}).length,
         failCount=capQueue.filter(function(x){return x.status==='failed';}).length,
         pct=total?Math.floor(doneBytes/total*100):0;
     result.firstChild.innerHTML='<b>Overall: '+pct+'%</b> <small>'+doneCount+'/'+capQueue.length+
@@ -1399,7 +1406,7 @@ function capUpdateItem(it){
 }
 function capSetStatus(it,status,error){
   it.status=status; if(error) it.error=error;
-  if(status==='done'){ it.done=it.file.size; it.pct=100; }
+  if(status==='done'||status==='duplicate'){ it.done=it.file.size; it.pct=100; }
   capUpdateItem(it);
 }
 function capUploadOne(it){
@@ -1438,7 +1445,7 @@ function capUploadOne(it){
         });
       });
     })
-    .then(function(){ capSetStatus(it,'done'); })
+    .then(function(r){ capSetStatus(it,(r&&(r.isDuplicate||r.status==='duplicate'))?'duplicate':'done'); })
     .catch(function(e){ capSetStatus(it,'failed',String(e&&e.message||e)); });
 }
 function capRunQueue(){
@@ -1461,8 +1468,10 @@ function capRunQueue(){
     if(btn){ btn.disabled=false; btn.textContent='Upload videos'; }
     capRenderQueue();
     var doneCount=capQueue.filter(function(it){return it.status==='done';}).length,
+        dupCount=capQueue.filter(function(it){return it.status==='duplicate';}).length,
         failCount=capQueue.filter(function(it){return it.status==='failed';}).length;
-    if(doneCount) msg(doneCount+' uploaded — pending audit.'+
+    if(doneCount||dupCount) msg(doneCount+' uploaded — pending audit.'+
+      (dupCount?' '+dupCount+' ♻️ duplicate(s) moved to Duplicates folder.':'')+
       (failCount?' '+failCount+' failed — tap Retry failed.':''),!failCount);
     else if(failCount) msg('All uploads failed — check connection, tap Retry failed.');
     loadMyVideos(); // once, after all files
@@ -1505,66 +1514,43 @@ function loadOwnerVideos(){
   var host=document.getElementById('ownerVideos'); if(!host||role!=='owner') return;
   api('ownerVideos').then(function(r){
     if(!r.ok){ host.innerHTML=/unknown action/i.test(r.error||'')?'<p><small>🎬 Video lane backend not deployed yet.</small></p>':''; return; }
-    var m=r.metrics||{today:0,pending:0,approved:0,rejected:0};
+    var m=r.metrics||{today:0,pending:0,approved:0,rejected:0,duplicates:0};
     ownerVideoPerStaff={}; (r.perStaff||[]).forEach(function(p){
       ownerVideoPerStaff[String(p.staffEmail).toLowerCase()]=p; });
     renderStaffSummary();
     var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
     var perStaff=(r.perStaff&&r.perStaff.length)
-      ? r.perStaff.map(function(p){ return '<p>🎬 <b>'+esc(p.staffName||p.staffEmail)+'</b>: '+p.uploaded+' uploaded · '+p.approved+' approved · '+p.pending+' pending · '+p.rejected+' rejected</p>'; }).join('')
+      ? r.perStaff.map(function(p){ return '<p>🎬 <b>'+esc(p.staffName||p.staffEmail)+'</b>: '+p.uploaded+' uploaded · '+p.approved+' approved · '+p.pending+' pending · '+p.rejected+' rejected · '+(p.duplicates||0)+' ♻️ duplicates</p>'; }).join('')
       : '<p><small>No video uploads yet.</small></p>';
     var pending=(r.pending&&r.pending.length)
       ? r.pending.map(function(v){
-          return '<div class="simple"><h4>'+esc(v.productName)+'</h4>'+
-            '<label>Product name <input id="vidproduct-'+v.id+'" value="'+esc(v.productName)+'"></label>'+
-            '<p><small>'+esc(v.staffName||v.staffEmail)+' · '+esc(v.lane)+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
-            (v.sourceNote?' · source: '+esc(v.sourceNote):'')+'</small></p>'+
-            '<p><a href="'+esc(v.driveUrl)+'" target="_blank" rel="noopener">▶ Watch in Drive</a></p>'+
-            '<label>Category <select id="vidlane-'+v.id+'" onchange="setVideoLaneUI(\''+v.id+'\',this.value)">'+
-            ['','Gadget','Bahay','Talyer','Regalo'].map(function(c){
-              return '<option value="'+c+'"'+(v.lane===c?' selected':'')+'>'+(c||'— assign category —')+'</option>'; }).join('')+
-            '</select></label>'+
-            '<div class="actions"><button class="gold" onclick="auditVideoUI(\''+v.id+'\',\'approved\')">✅ Approve = output</button>'+
-            '<button class="ghost" onclick="auditVideoUI(\''+v.id+'\',\'rejected\')">Reject</button></div></div>';
+          return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
+            '<p><small>'+esc(v.staffName||v.staffEmail)+' · Category: <b>'+esc(v.lane||v.category||'pending AI audit')+'</b> · '+
+            esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+(v.fileName?' · '+esc(v.fileName):'')+'</small></p>'+
+            (v.driveUrl?'<p><a href="'+esc(v.driveUrl)+'" target="_blank" rel="noopener">▶ Watch video</a></p>':'')+'</div>';
         }).join('')
-      : '<p>✅ No videos waiting for audit.</p>';
+      : '<p>✅ No videos waiting for AI audit.</p>';
     var movements=(r.movements&&r.movements.length)
       ? r.movements.slice(0,10).map(function(x){ return '<p><small>'+esc(String(x.datetime).slice(0,16))+'</small> '+esc(x.text)+'</p>'; }).join('')
       : '<p><small>No movements yet.</small></p>';
+    var dupList=(r.duplicates&&r.duplicates.length)
+      ? r.duplicates.map(function(v){
+          return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
+            '<p><small>'+esc(v.staffName||v.staffEmail)+' · Category: '+esc(v.lane||'pending AI audit')+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB</small></p>'+
+            (v.driveUrl?'<p><a href="'+esc(v.driveUrl)+'" target="_blank" rel="noopener">▶ Watch video</a></p>':'')+'</div>';
+        }).join('')
+      : '<p>No duplicates.</p>';
     host.innerHTML='<h3>🎬 Product videos</h3>'+
-      '<div class="bigstats">'+big(m.today,'Uploaded today')+big(m.pending,'Pending audit')+
-      big(m.approved,'Approved output','good')+big(m.rejected,'Rejected',m.rejected?'bad':'')+'</div>'+
+      '<div class="bigstats">'+big(m.today,'Uploaded today')+big(m.pending,'🤖 AI audit queue')+
+      big(m.approved,'Approved output','good')+big(m.rejected,'Rejected',m.rejected?'bad':'')+
+      big(m.duplicates||0,'♻️ Duplicates')+'</div>'+
       perStaff+
-      '<details class="ops"'+(m.pending?' open':'')+'><summary>⏳ Pending audit ('+m.pending+') — no faces · no watermark · not famous creators</summary>'+pending+'</details>'+
+      '<p><small>🤖 AI audit in queue — Muse audits hourly, owner does not need to approve. Duplicates are detected automatically.</small>'+
+      (r.duplicatesFolderUrl?' <a href="'+esc(r.duplicatesFolderUrl)+'" target="_blank" rel="noopener">📁 Duplicates folder</a>':'')+'</p>'+
+      '<details class="ops"><summary>♻️ Duplicates ('+(m.duplicates||0)+') — moved to Duplicates folder, not output</summary>'+dupList+'</details>'+
+      '<details class="ops"'+(m.pending?' open':'')+'><summary>🤖 AI audit in queue ('+m.pending+') — Muse audits hourly, owner does not need to approve · no faces · no watermark · not famous creators</summary>'+pending+'</details>'+
       '<details class="ops"><summary>Recent movements</summary>'+movements+'</details>';
   }).catch(function(){});
-}
-function setVideoLaneUI(id,lane){
-  api('setVideoLane',{id:id,lane:lane}).then(function(r){
-    if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Category backend not deployed yet.':r.error);
-    msg('✅ Category: '+(lane||'unassigned'),true); loadOwnerVideos();
-  }).catch(function(e){ msg('Connection error: '+e); });
-}
-async function auditVideoUI(id,decision){
-  var reason='';
-  if(decision==='rejected'){
-    reason=await uiPrompt('Reject reason (face / watermark / famous creator / other):','');
-    if(reason===null) return;
-    if(!reason.trim()) return msg('Rejection needs a reason.');
-  }
-  var laneEl=document.getElementById('vidlane-'+id),
-      lane=laneEl?laneEl.value:'',
-      prodEl=document.getElementById('vidproduct-'+id),
-      product=prodEl?prodEl.value.trim():'';
-  if(decision==='approved'){
-    if(!lane) return msg('Assign category first — approved videos are sorted to Approved/<Category>/<Product>/ and queued for Shopee link.');
-    if(!product) return msg('Enter the product name first — the file is renamed to it and queued under that name.');
-    if(!await uiConfirm('Approve "'+product+'" ('+lane+')? It counts as output, is renamed/sorted to its product folder, and enters the Shopee-link queue. Checked: no faces, no watermark, not a famous creator.')) return;
-  }
-  api('auditVideo',{id:id,decision:decision,reason:reason.trim(),lane:lane,productName:product}).then(function(r){
-    if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet.':r.error);
-    msg(r.message||'Done.',true); loadOwnerVideos(); if(role==='owner') loadOwner();
-  }).catch(function(e){ msg('Connection error: '+e); });
 }
 function setupBackups(){ api('setupBackups').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
 function runBackup(){ api('runBackup').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
