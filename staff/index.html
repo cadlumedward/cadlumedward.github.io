@@ -152,9 +152,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="panel-capturer" class="tabpanel hidden">
 <section class="card"><h2>🎬 Upload Product Videos</h2>
 <p><small>Upload new product videos here (not direct to Drive) so your output is counted. Rules: <b>no faces, no watermark, not from famous content creators.</b> Every video is audited first — it counts as output only after approval ✅.</small></p>
-<input id="capProduct" placeholder="Product name (e.g. Mini electric fan USB rechargeable)">
-<div class="row"><select id="capLane"><option>Gadget</option><option>Bahay</option><option>Talyer</option><option>Regalo</option></select>
-<input id="capSource" placeholder="Source note (where you got it)"></div>
+<input id="capProduct" placeholder="Product name (optional)">
 <input id="capFile" type="file" accept="video/*">
 <p><small>Max 20MB per video. Trim/compress big files first.</small></p>
 <button class="gold" id="capUploadBtn" onclick="uploadVideoUI()">Upload video</button>
@@ -1249,24 +1247,21 @@ function loadMyVideos(){
 }
 function uploadVideoUI(){
   var product=document.getElementById('capProduct').value.trim(),
-      lane=document.getElementById('capLane').value,
-      source=document.getElementById('capSource').value.trim(),
       fileInput=document.getElementById('capFile'),
       file=fileInput.files&&fileInput.files[0],
       btn=document.getElementById('capUploadBtn');
-  if(!product) return msg('Enter the product name first.');
   if(!file) return msg('Choose the video file first.');
   if(file.type&&file.type.indexOf('video/')!==0) return msg('Video files only (mp4, mov, webm, etc.).');
   if(file.size>20*1024*1024) return msg('Video too big ('+(file.size/1048576).toFixed(1)+'MB). Max 20MB — trim or compress, then upload again.');
   btn.disabled=true; btn.textContent='Uploading… please wait';
   var reader=new FileReader();
   reader.onload=function(){
-    api('uploadVideo',{productName:product,lane:lane,sourceNote:source,
+    api('uploadVideo',{productName:product,
       fileName:file.name,mimeType:file.type||'video/mp4',data:String(reader.result)}).then(function(r){
       btn.disabled=false; btn.textContent='Upload video';
       if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet — nothing was uploaded.':r.error);
-      document.getElementById('capResult').innerHTML='<p><b>✅ Uploaded:</b> '+esc(product)+' — <b>pending audit</b>. Counts as output only after approval.</p>';
-      document.getElementById('capProduct').value=''; document.getElementById('capSource').value=''; fileInput.value='';
+      document.getElementById('capResult').innerHTML='<p><b>✅ Uploaded</b>'+(product?': '+esc(product):'')+' — <b>pending audit</b>. Counts as output only after approval.</p>';
+      document.getElementById('capProduct').value=''; fileInput.value='';
       msg('Uploaded — pending audit.',true); loadMyVideos();
     }).catch(function(e){ btn.disabled=false; btn.textContent='Upload video'; msg('Upload failed: '+e+' — try again.'); });
   };
@@ -1291,6 +1286,10 @@ function loadOwnerVideos(){
             '<p><small>'+esc(v.staffName||v.staffEmail)+' · '+esc(v.lane)+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
             (v.sourceNote?' · source: '+esc(v.sourceNote):'')+'</small></p>'+
             '<p><a href="'+esc(v.driveUrl)+'" target="_blank" rel="noopener">▶ Watch in Drive</a></p>'+
+            '<label>Category <select onchange="setVideoLaneUI(\''+v.id+'\',this.value)">'+
+            ['','Gadget','Bahay','Talyer','Regalo'].map(function(c){
+              return '<option value="'+c+'"'+(v.lane===c?' selected':'')+'>'+(c||'— assign category —')+'</option>'; }).join('')+
+            '</select></label>'+
             '<div class="actions"><button class="gold" onclick="auditVideoUI(\''+v.id+'\',\'approved\')">✅ Approve = output</button>'+
             '<button class="ghost" onclick="auditVideoUI(\''+v.id+'\',\'rejected\')">Reject</button></div></div>';
         }).join('')
@@ -1305,6 +1304,12 @@ function loadOwnerVideos(){
       '<details class="ops"'+(m.pending?' open':'')+'><summary>⏳ Pending audit ('+m.pending+') — no faces · no watermark · not famous creators</summary>'+pending+'</details>'+
       '<details class="ops"><summary>Recent movements</summary>'+movements+'</details>';
   }).catch(function(){});
+}
+function setVideoLaneUI(id,lane){
+  api('setVideoLane',{id:id,lane:lane}).then(function(r){
+    if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Category backend not deployed yet.':r.error);
+    msg('✅ Category: '+(lane||'unassigned'),true); loadOwnerVideos();
+  }).catch(function(e){ msg('Connection error: '+e); });
 }
 async function auditVideoUI(id,decision){
   var reason='';
