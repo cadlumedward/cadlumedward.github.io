@@ -1054,15 +1054,19 @@ function renderOwnerOverview(){
   var denom=verified+incorrect;
   var acc=denom?Math.round(verified/denom*100)+'%':'—';
   var avail=lastStatusTotals?(lastStatusTotals.available||0):null;
+  var decided=(m.approved||0)+(m.rejected||0)+(m.duplicates||0);
+  var apprRate=decided?Math.round((m.approved||0)/decided*100)+'%':'—';
+  var otPend=0; (lastOwnerStaff||[]).forEach(function(s){ if(s.cap) otPend+=s.cap.pendingExcessWeekMinutes||0; });
+  var bottleneck=(m.pending>0?'🎬 '+m.pending+' videos awaiting AI audit':incorrect>0?'↩ '+incorrect+' incorrect open blocking Reserve':avail!==null&&avail<10?'⚠️ Available pool low ('+avail+') — need approved uploads':otPend>0?'⏰ OT excess pending Edward decision':'✅ No bottleneck');
   var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
   host.innerHTML='<div class="bigstats">'+
     big(output,'Total output','gold')+big(verified,'🔗 Verified','good')+
-    big(incorrect,'Incorrect open',incorrect?'bad':'')+big(acc,'Accuracy')+
+    big(incorrect,'Incorrect open',incorrect?'bad':'')+big(acc,'Accuracy (verified ÷ verified+incorrect open)')+big(apprRate,'🎬 Approval rate')+
     big(m.pending||0,'🎬 Videos pending 🤖')+big(m.approved||0,'🎬 Approved','good')+
     big(m.rejected||0,'🎬 Rejected',m.rejected?'bad':'')+big(m.duplicates||0,'♻️ Duplicates')+
     big(avail===null?'—':avail,'Available pool')+
     big(money3(payDue),'💰 Pending payment ('+(Math.round(payHours*100)/100)+'h · payout '+nextPayoutLabel()+')','gold')+'</div>'+
-    '<p><small>💰 Pending payment = unpaid since last payment (incl. current open session), always visible. Available pool = products staff can Reserve now. Videos are audited by Muse 🤖 — no owner approval needed.</small></p>';
+    '<p><b>Bottleneck:</b> '+bottleneck+' · OT excess pending '+fmtHM(otPend)+'</p><p><small>💰 Pending payment = unpaid since last payment (incl. current open session), always visible. Available pool = products staff can Reserve now. Videos are audited by Muse 🤖 — no owner approval needed.</small></p>';
 }
 function renderOwnerPayroll(){
   var host=document.getElementById('ownerPayrollList'); if(!host||role!=='owner') return;
