@@ -143,7 +143,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <input id="email" type="email" placeholder="Email" autocomplete="username">
 <div class="pwwrap"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('password',this)">👁</button></div>
 <button onclick="login()">Log in</button>
-<p><small>QA Labeler (Shopee-link lane): login does NOT clock you in — click Clock In to start paid timer. Capturer (upload lane): no clock, work anytime, paid per approved upload. Login lasts up to 48 hours.</small></p>
+<p><small>QA Labeler (Shopee-link lane): login does NOT clock you in — click Clock In to start earnings timer. Capturer (upload lane): no clock, work anytime, paid per approved upload. Login lasts up to 48 hours.</small></p>
 <p><a href="#" onclick="toggleForgot();return false">Forgot password?</a></p></section>
 
 <section id="forgotCard" class="card hidden"><h2>Reset your password</h2>
@@ -219,23 +219,23 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <button class="gold" id="capUploadBtn" onclick="uploadVideoUI()">Upload videos</button>
 <button class="ghost hidden" id="capRetryBtn" onclick="retryFailedUploads()">Retry failed</button>
 <div id="capResult"></div></section>
-<section class="card"><h2>My uploads</h2><div id="myVideos"><p><small>Loading…</small></p></div>
+<section class="card"><h2>My uploads</h2><div id="uploadEarningBox"></div><div id="myVideos"><p><small>Loading…</small></p></div>
 <button class="ghost" onclick="loadMyVideos()">Refresh</button></section>
 </div>
 
 <div id="panel-shift" class="tabpanel hidden">
-<section class="card"><h2>My Shift &amp; Pay</h2><p><small id="shiftWorkflow">✅ Workflow: Clock In → Reserve → Save link → Clock Out</small></p><div id="noRoleMsg"></div><div id="mystats"></div>
+<section class="card"><h2>My Shift &amp; Earnings</h2><p><small id="shiftWorkflow">✅ Workflow: Clock In → Reserve → Save link → Clock Out</small></p><div id="noRoleMsg"></div><div id="mystats"></div>
 <button class="ghost" onclick="logout()">Log out (does not clock out)</button></section>
 </div>
 
 <div id="panel-sop" class="tabpanel hidden">
 <section class="card"><h2>SOP — Standard Operating Procedure (Read Before Working)</h2><ul>
-<li><b>Workflow:</b> 🔗 QA Labeler: Clock In → Reserve → Watch video → insert exact Shopee link → Save → Clock Out. 🎬 Capturer: Upload anytime (no clock) → AI audit → approved = $0.075 + Needs Link queue; rejected → Dispute with note if wrong. Both roles: both lanes, pay adds up.</li>
+<li><b>Workflow:</b> 🔗 QA Labeler: Clock In → Reserve → Watch video → insert exact Shopee link → Save → Clock Out. 🎬 Capturer: Upload anytime (no clock) → AI audit → approved = $0.075 + Needs Link queue; rejected → Dispute with note if wrong. Both roles: both lanes, earnings add up.</li>
 <li><b>Exact match only</b> — same product, not a similar one. If unsure, flag it and move on; never guess.</li>
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
 <li><b>Products only, no watermark:</b> dancing baby / pet / entertainment clips and watermarked videos are removed — they will not show in your queue. If you see one, Skip it: “not related”.</li>
-<li><b>▶ Clock In/Out — QA Labeler only:</b> Shopee-link lane staff click <b>Clock In</b> beside email to start paid timer; <b>Clock Out</b> stops it. <b>🎬 Capturer-only: no Clock In/Out button, work anytime</b> — paid $0.075 per approved upload, no cap. Both roles: clock applies to link lane only, upload anytime. Site logout does not clock out. Incorrect open ≥1 = correction-only session. Pending cap: reserved + submitted pending = max 10, then finish before reserving more.</li><li><b>↩ Incorrect:</b> fix first. Paste correct link → Save. At 5 returned (not contested), Reserve stops ONLY when the product pool is 100 or more — while products are under 100, you can always Reserve. <b>Contested products do not block you:</b> they stay visible waiting re-check, do not count toward your 10, and you can Reserve more fresh products meanwhile.</li>
+<li><b>▶ Clock In/Out — QA Labeler only:</b> Shopee-link lane staff click <b>Clock In</b> beside email to start earnings timer; <b>Clock Out</b> stops it. <b>🎬 Capturer-only: no Clock In/Out button, work anytime</b> — earns $0.075 per approved upload, no cap. Both roles: clock applies to link lane only, upload anytime. Site logout does not clock out. Incorrect open ≥1 = correction-only session. Pending cap: reserved + submitted pending = max 10, then finish before reserving more.</li><li><b>↩ Incorrect:</b> fix first. Paste correct link → Save. At 5 returned (not contested), Reserve stops ONLY when the product pool is 100 or more — while products are under 100, you can always Reserve. <b>Contested products do not block you:</b> they stay visible waiting re-check, do not count toward your 10, and you can Reserve more fresh products meanwhile.</li>
 <li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>✅ TOTAL tasks done (all-time)</b> = unique products ever submitted (resubmitting does not inflate it), <b>🏆 Verified Ready TOTAL</b> = verified Ready links only, your real output (formerly “net output”), <b>pending first verification</b> + <b>fixed/resubmitted waiting verification</b> + <b>incorrect open</b> (returned to you) — these buckets plus Verified Ready always add up to your TOTAL unique products, <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: same/close product links pass; only wrong product is returned.</li>
 <li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. <b>⛔ 'No commission on Shopee' is PERMANENT:</b> the product is removed forever and will never be given to anyone to reserve again — choose it only when Shopee truly shows no commission. Returned corrections cannot be skipped — fix or dispute them.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
@@ -246,7 +246,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Watch the video first</b> (Watch video / Preview here) before inserting any link — confirm the product in the video matches the product name.</li>
 <li><b>Wrong category?</b> Use the Category/Page dropdown + <b>Remap</b> to move the video to the correct lane (Gadget/Bahay/Talyer/Regalo). Every remap is logged with your email.</li>
 <li><b>No idle/cap logout:</b> you stay logged in until you log out yourself (or Edward logs you out) — even past your assigned hours. Clock Out when done link work; logout alone does not stop timer.</li>
-<li><b>Payroll:</b> cutoff <b>Monday 12:01 AM to Sunday 11:59 PM PH</b>. <b>Salary: Tuesday</b> (<span class="payoutDate">Tuesday</span> for current cutoff). Previous unpaid stays visible until Edward marks it paid. Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
+<li><b>Payroll:</b> cutoff <b>Monday 12:01 AM to Sunday 11:59 PM PH</b>. <b>Salary: Tuesday</b> (<span class="payoutDate">Tuesday</span> for current cutoff). Previous unpaid stays visible until Edward marks it paid. Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Earnings. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
 <li><b>Shopee link lane:</b> 10 hours maximum a week. Overtime optional on weekends, subject to Edward approve/reject. Weekday work pauses at 2h/day + approved overtime.</li><li><b>Uploads:</b> no limit, upload anytime, no need to clock in. Approved upload = $0.075.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
@@ -264,7 +264,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="panel-queue" class="tabpanel hidden">
 <section class="card"><h2>Insert Shopee Links</h2>
 <p><small>Your reserved products only. Paste same/close Shopee link → Save. Incorrect first.</small></p>
-<div id="reserveBar"></div><div id="queueLanes" class="lanes"></div>
+<div id="linkEarningBox"></div><div id="reserveBar"></div><div id="queueLanes" class="lanes"></div>
 <div id="queue"></div><div id="queuePager"></div>
 <details class="more"><summary>Filter / search</summary>
 <select id="laneFilter" onchange="queuePage=1;renderQueue()"><option value="">All Pages</option></select>
@@ -289,7 +289,7 @@ function renderClockBar(){ var el=document.getElementById('who'); if(typeof rend
   if(typeof profileLoaded!=='undefined'&&!profileLoaded){ el.innerHTML=esc(myEmail)+' <small>Loading role…</small>'; return; }
   if(!clockRequired()){
     var legacy=clockState.clockedIn?'<button class="gold" onclick="clockOutUI()">⏹ Clock Out</button> ':'';
-    el.innerHTML=esc(myEmail)+' '+legacy+'<small>'+(clockState.clockedIn?'🟢 Previous link-lane timer still running — Clock Out to stop it. ':'')+'🎬 Capturer — no clock needed, work anytime · paid per approved upload ($0.075) · '+jobRoleLabel(jobRole)+'</small> <small id="liveSyncAsOf">🔄 Live sync 20s</small>'; return; }
+    el.innerHTML=esc(myEmail)+' '+legacy+'<small>'+(clockState.clockedIn?'🟢 Previous link-lane timer still running — Clock Out to stop it. ':'')+'🎬 Capturer — no clock needed, work anytime · earns per approved upload ($0.075) · '+jobRoleLabel(jobRole)+'</small> <small id="liveSyncAsOf">🔄 Live sync 20s</small>'; return; }
   var btn=clockState.clockedIn?'<button class="gold" onclick="clockOutUI()">⏹ Clock Out</button>'
     :'<button class="gold" onclick="clockInUI()">▶ Clock In</button>';
   el.innerHTML=esc(myEmail)+' '+btn+' <small>'+(clockState.clockedIn
@@ -589,7 +589,7 @@ function login(){
     if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
     applyCap(r.cap,r.capReached,r.message); applyClock(r);
     enterApp(r.mustChange);
-    msg(r.message||(clockRequired()?'Logged in. Click Clock In to start your paid timer.':'Logged in. Capturer: no clock needed — upload anytime.'), !r.capReached);
+    msg(r.message||(clockRequired()?'Logged in. Click Clock In to start your earnings timer.':'Logged in. Capturer: no clock needed — upload anytime.'), !r.capReached);
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 
@@ -598,7 +598,7 @@ function buildTabs(){
   if (role==='owner')
     tabs = [['owner','Owner Dashboard'],['queue','🔗 Link Queue'],['capturer','🎬 Upload Videos'],['sop','📋 SOP'],['status','Status Monitor']];
   else {
-    tabs = [['shift','My Shift & Pay']];
+    tabs = [['shift','My Shift & Earnings']];
     if (myPerms.link_lane) tabs.push(['queue','🔗 Insert Links']);
     if (myPerms.upload_lane) tabs.push(['capturer','🎬 Upload Videos']);
     tabs.push(['sop','📋 SOP'],['status','Status Monitor']);
@@ -675,7 +675,7 @@ function changePw(){
   });
 }
 async function logout(){
-  if(role!=='owner'&&clockRequired()&&clockState.clockedIn&&!await uiConfirm('You are still CLOCKED IN. Logging out of the site does NOT clock you out — paid timer keeps running. Log out anyway?')) return;
+  if(role!=='owner'&&clockRequired()&&clockState.clockedIn&&!await uiConfirm('You are still CLOCKED IN. Logging out of the site does NOT clock you out — earnings timer keeps running. Log out anyway?')) return;
   api('logout').catch(function(){ return {}; }).then(function(r){
     clearSession();
     msg(r.message||'Logged out.', true);
@@ -752,7 +752,7 @@ function loadStats(){
       '<div class="correction">'+(capOnly?'🎬 <b>Capturer</b> · $0.075/approved · no clock':clockState.clockedIn?'🟢 <b>Clocked in</b>'+(clockState.sessionType==='correction-only'?' · <b>fix '+clockState.incorrectOpen+' incorrect first</b>':''):'⚪ <b>Clocked out</b> — Clock In beside your email')+(myPerms.link_lane?' · Pending <b>'+(clockState.pendingFirst===null?'—':clockState.pendingFirst)+'/10</b>':'')+'</div>'
       + pendingPaymentHtml(r.payroll,r.rate)
       + (capOnly?'':
-        stat(s.correctionsReturned+' / 5','↩ incorrect open — fix first')+stat(pendFirst+(s.correctionsResubmitted||0),'⏳ waiting check')+stat(s.linksToday,'✅ verified today')+stat(s.hoursToday+'h'+(r.cap&&r.cap.isWeekend?'':' / '+capTodayHours(r.cap,r.hrsDay)+'h'),'paid today'))
+        stat(s.correctionsReturned+' / 5','↩ incorrect open — fix first')+stat(pendFirst+(s.correctionsResubmitted||0),'⏳ waiting check')+stat(s.linksToday,'✅ verified today')+stat(s.hoursToday+'h'+(r.cap&&r.cap.isWeekend?'':' / '+capTodayHours(r.cap,r.hrsDay)+'h'),'earnings today'))
       + '<details class="more"><summary>More details</summary>'
       + (capOnly?'':'<p>'+stat(s.submittedUnique,'total tasks (all-time)')+stat(s.netOutput,'verified Ready (all-time)')+stat(s.correctionsResubmitted,'fixed, waiting check')+stat(s.skips,'skips')+(r.cap?stat(fmtHM(r.cap.baseWeekMinutes!==undefined?r.cap.baseWeekMinutes:0)+' / '+fmtHM(r.cap.weeklyCapMinutes||600),'weekly base · excess pending '+fmtHM(r.cap.pendingExcessWeekMinutes||0)):'')+stat(s.hoursWeek+'h','paid this week')+'</p>')
       + '<p><small>Rate: '+esc(rateLabel(myPerms,r.rate,pendingPaymentOf(r.payroll,r.rate)))+' · Cutoff Monday 12:01 AM–Sunday 11:59 PM PH · Salary Tuesday · '+nextPayoutLabel()+(r.payroll&&r.payroll.lastPaid?' · Last paid $'+r.payroll.lastPaid.amount+' '+r.payroll.lastPaid.datetime:'')+'. Previous unpaid stays until Edward marks paid.'+(myPerms.upload_lane?' Only approved uploads earn $0.075.':'')+'</small></p>'
@@ -900,6 +900,7 @@ function incorrectReserveBlocked(corrFix){
   return poolProductCount()>=100 && corrFix>=5;
 }
 function renderReserveBar(){
+  renderLaneEarningBoxes();
   var el=document.getElementById('reserveBar'); if(!el) return;
   if(role==='owner'){ el.innerHTML='<p><small>Owner view: all unlinked products. Reserved items show who holds them; you can release or reassign. Unreserved pool: '+(queueMeta.availableCount||0)+'.</small></p>'; return; }
   // Count = unique visible reserved items in queueData (authoritative
@@ -1118,7 +1119,23 @@ function earningsSplit(pp,perms,rate){
   return f('Previous cutoff unpaid',pp.previous||{})+f('Current running',pp.current||{});
 }
 var myEarningsCache=null;
+function laneEarningBoxHtml(kind){
+  var pp=myEarningsCache?pendingPaymentOf(myEarningsCache.payroll,myEarningsCache.rate):null;
+  var rate=myEarningsCache?myEarningsCache.rate:(pp?pp.rate:0);
+  if(kind==='upload'){
+    if(!pp) return '<div class="simple" style="border:2px solid #d9a441"><p>🎬 <b>Upload earnings: loading…</b></p><p><small>Each approved upload = +$0.075</small></p></div>';
+    return '<div class="simple" style="border:2px solid #d9a441"><h3>🎬 Upload earnings: '+money3(pp.uploadAmount||0)+'</h3><p><small>'+(pp.uploadCount||0)+' approved × $0.075 · each new approve +$0.075 · synced to My Shift &amp; Earnings</small></p></div>';
+  }
+  if(!pp) return '<div class="simple" style="border:2px solid #d9a441"><p>🔗 <b>Shopee link earnings: loading…</b></p><p><small>Clocked hours × $1.20/hr</small></p></div>';
+  return '<div class="simple" style="border:2px solid #d9a441"><h3>🔗 Shopee link earnings: '+money3((Number(pp.linkAmount)||0)+(Number(pp.openAmount)||0))+'</h3><p><small>'+(pp.hours||0)+'h × $'+(Number(rate)||Number(pp.rate)||1.2).toFixed(2)+'/hr · synced to My Shift &amp; Earnings</small></p></div>';
+}
+function renderLaneEarningBoxes(){
+  if(role==='owner'){var ou=document.getElementById('uploadEarningBox');if(ou)ou.innerHTML='';var ol=document.getElementById('linkEarningBox');if(ol)ol.innerHTML='';return;}
+  var u=document.getElementById('uploadEarningBox'); if(u) u.innerHTML=laneEarningBoxHtml('upload');
+  var l=document.getElementById('linkEarningBox'); if(l) l.innerHTML=laneEarningBoxHtml('link');
+}
 function renderEarningsBar(){
+  renderLaneEarningBoxes();
   var el=document.getElementById('earningsBar'); if(!el) return;
   if(!myEmail||role==='owner'){ el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
@@ -1608,7 +1625,7 @@ async function deleteRoleUI(roleId){
 }
 function videoStatusChip(v){
   if(v.status==='duplicate') return '<span class="pill">♻️ Duplicate — moved to Duplicates folder, not counted as output'+(v.auditReason?' · '+esc(v.auditReason):'')+'</span>';
-  if(v.status==='approved') return '<span class="pill green">Approved ✅ counts as output · +$0.075 earning (in Pending payment)</span>';
+  if(v.status==='approved') return '<span class="pill green">Approved ✅ counts as output · +$0.075 earning (in Earnings)</span>';
   if(v.status==='disputed') return '<span class="pill">⚖️ Disputed — AI re-audit / owner review'+(v.disputeNote?' · '+esc(v.disputeNote):'')+'</span>';
   if(v.status==='rejected') return '<span class="pill red">Rejected'+(v.auditReason?' — '+esc(v.auditReason):'')+(v.disputeFinal?' · dispute final':'')+'</span>';
   return '<span class="pill">🤖 AI audit in queue — Muse audits hourly</span>';
@@ -1630,6 +1647,7 @@ function resolveDisputeUI(id,decision){
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 function loadMyVideos(){
+  renderLaneEarningBoxes(); if(role!=='owner') loadStats();
   var host=document.getElementById('myVideos'); if(!host) return;
   api('myVideos').then(function(r){
     if(!r.ok){ host.innerHTML='<p><small>'+esc(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet.':r.error)+'</small></p>'; return; }
