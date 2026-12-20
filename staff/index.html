@@ -86,6 +86,8 @@ details.more small{display:block;margin:5px 0;overflow-wrap:anywhere}
 .modalbtns button{min-width:110px}
 .toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10000;background:#241d14;border:2px solid #FFC531;color:#fff;border-radius:14px;padding:16px 20px;max-width:min(440px,90vw);text-align:center;box-shadow:0 18px 60px rgba(0,0,0,.65);pointer-events:none;font-weight:600;line-height:1.45}
 .toast.err{border-color:#F0542B;background:#3a1a10}.toast.okm{border-color:#9fe8a9;background:#17301b}
+.rolebadge{display:inline-block;background:#3a2f1f;color:#FFC531;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;margin:4px 6px 4px 0}
+.roleselect{width:auto;min-width:150px;height:38px;min-height:38px;margin:4px 0;padding:6px 8px;font-size:14px}
 tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a24!important;transition:background .6s}
 </style></head><body>
 <header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div></header>
@@ -120,15 +122,32 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <details class="ops" id="addStaffBox"><summary>➕ Add staff</summary>
 <div class="row"><input id="newStaffName" placeholder="Staff name (e.g. Maria Santos)">
 <input id="newStaffEmail" type="email" placeholder="Staff email (login)"></div>
+<label><small>Role</small><select id="newStaffJobRole"><option value="qa_labeler">🔗 QA Labeler — adds Shopee links</option><option value="capturer">🎬 Capturer — uploads product videos</option><option value="both">🔗🎬 Both</option></select></label>
 <div class="settingsrow"><label>Rate $/hr<input id="newStaffRate" type="number" step="0.01" min="0" value="1.20"></label>
 <label>Hours/day<input id="newStaffHd" type="number" step="0.5" min="0.5" max="24" value="2"></label>
 <label>Hours/week<input id="newStaffHw" type="number" step="0.5" min="0.5" max="168" value="10"></label>
 <button class="gold" onclick="addStaff()">Add staff</button></div>
 <p><small>Creates a staff login with a one-time temp password (shown once below). Staff must change it on first login. Defaults match current staff: $1.20/hr, 2h/day, 10h/week.</small></p>
 <div id="addStaffResult"></div></details>
+<div id="ownerVideos"></div>
 <div id="owner"></div><div id="ownerTotals"></div><div id="ownerLogs"></div><p><small id="ownerAsOf"></small></p><button class="ghost" onclick="loadOwner()">Refresh</button>
 <p><button class="ghost" onclick="setupBackups()">Enable daily backups (~2 AM)</button>
 <button class="ghost" onclick="runBackup()">Run backup now</button></p></section>
+</div>
+
+
+<div id="panel-capturer" class="tabpanel hidden">
+<section class="card"><h2>🎬 Upload Product Videos</h2>
+<p><small>Upload new product videos here (not direct to Drive) so your output is counted. Rules: <b>no faces, no watermark, not from famous content creators.</b> Every video is audited first — it counts as output only after approval ✅.</small></p>
+<input id="capProduct" placeholder="Product name (e.g. Mini electric fan USB rechargeable)">
+<div class="row"><select id="capLane"><option>Gadget</option><option>Bahay</option><option>Talyer</option><option>Regalo</option></select>
+<input id="capSource" placeholder="Source note (where you got it)"></div>
+<input id="capFile" type="file" accept="video/*">
+<p><small>Max 20MB per video. Trim/compress big files first.</small></p>
+<button class="gold" id="capUploadBtn" onclick="uploadVideoUI()">Upload video</button>
+<div id="capResult"></div></section>
+<section class="card"><h2>My uploads</h2><div id="myVideos"><p><small>Loading…</small></p></div>
+<button class="ghost" onclick="loadMyVideos()">Refresh</button></section>
 </div>
 
 <div id="panel-shift" class="tabpanel hidden">
@@ -158,6 +177,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
 <li><b>Daily limit:</b> your paid timer stops automatically at your assigned hours/day (currently 2h/day, 10h/week unless Edward changes it). You <b>may stay logged in</b> past the limit — no auto-logout — but reserve/insert/remap/skip/dispute pause until after <b>12:01 AM next day</b> (Philippine time; weekly cap: Monday). Edward can edit/deduct log time with a reason; pay follows the capped, adjusted timer.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
+<li><b>🎬 Capturers:</b> upload product videos in the Upload Videos tab only. No faces, no watermark, not from famous content creators. Uploaded ≠ output — only audit-approved videos count.</li>
 </ul></section>
 </div>
 
@@ -208,7 +228,10 @@ function uiModal(opts){ return new Promise(function(resolve){
 function uiConfirm(message,title){ return uiModal({title:title||'Please confirm',message:message,okLabel:'Confirm'}); }
 function uiPrompt(message,defaultValue){ return uiModal({title:'Input needed',message:message,input:true,defaultValue:defaultValue||'',okLabel:'Save'}); }
 window.uiConfirm=uiConfirm; window.uiPrompt=uiPrompt; window.uiToast=msg;
-var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1,ownerTotals:1};
+var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1,ownerTotals:1,myProfile:1,myVideos:1,ownerVideos:1};
+var jobRole='qa_labeler', currentTab='';
+function jobRoleLabel(jr){ return jr==='capturer'?'🎬 Capturer':jr==='both'?'🔗🎬 QA + Capturer':'🔗 QA Labeler'; }
+function loadProfile(){ api('myProfile').then(function(r){ if(r&&r.ok&&r.jobRole){ jobRole=r.jobRole; buildTabs(); } }).catch(function(){}); }
 function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user/i.test(r.error||''); }
 function apiOnce(action, extra){
   var body = Object.assign({action:action, token:token}, extra||{});
@@ -232,7 +255,7 @@ function enterApp(mustChange){
   document.getElementById('forgotCard').classList.add('hidden');
   if (mustChange) document.getElementById('changeCard').classList.remove('hidden');
   document.getElementById('app').classList.remove('hidden');
-  buildTabs(); startPresence(); startQueueRefresh(); startStatusRefresh(); if (role==='owner') loadOwner();
+  buildTabs(); loadProfile(); startPresence(); startQueueRefresh(); startStatusRefresh(); if (role==='owner') loadOwner();
   loadAll();
 }
 function restoreSession(){
@@ -262,22 +285,31 @@ function login(){
 }
 
 function buildTabs(){
-  var tabs = role==='owner'
-    ? [['owner','Owner Dashboard'],['sop','📋 SOP'],['status','Status Monitor'],['queue','Link Queue']]
-    : [['shift','My Shift & Pay'],['sop','📋 SOP'],['status','Status Monitor'],['queue','Insert Links']];
-  document.getElementById('tabbar').innerHTML = tabs.map(function(t,i){
-    return '<button id="tab-'+t[0]+'" class="'+(i===0?'active':'')+'" onclick="showTab(\''+t[0]+'\')">'+t[1]+'</button>';
+  var tabs;
+  if (role==='owner')
+    tabs = [['owner','Owner Dashboard'],['capturer','🎬 Upload Videos'],['sop','📋 SOP'],['status','Status Monitor'],['queue','Link Queue']];
+  else if (jobRole==='capturer')
+    tabs = [['shift','My Shift & Pay'],['capturer','🎬 Upload Videos'],['sop','📋 SOP'],['status','Status Monitor']];
+  else if (jobRole==='both')
+    tabs = [['shift','My Shift & Pay'],['queue','Insert Links'],['capturer','🎬 Upload Videos'],['sop','📋 SOP'],['status','Status Monitor']];
+  else
+    tabs = [['shift','My Shift & Pay'],['sop','📋 SOP'],['status','Status Monitor'],['queue','Insert Links']];
+  document.getElementById('tabbar').innerHTML = tabs.map(function(t){
+    return '<button id="tab-'+t[0]+'" onclick="showTab(\''+t[0]+'\')">'+t[1]+'</button>';
   }).join('') + '<span class="spacer"></span><button class="ghost" onclick="logout()">Log out</button>';
-  showTab(tabs[0][0]);
+  var keep = tabs.some(function(t){return t[0]===currentTab;}) ? currentTab : tabs[0][0];
+  showTab(keep);
 }
 function showTab(name){
-  ['owner','shift','sop','status','queue'].forEach(function(p){
+  currentTab=name;
+  ['owner','shift','sop','status','queue','capturer'].forEach(function(p){
     document.getElementById('panel-'+p).classList.toggle('hidden', p!==name);
     var b=document.getElementById('tab-'+p); if(b) b.classList.toggle('active', p===name);
   });
   if (name==='owner') loadOwner();
   if (name==='status') loadStatus();
   if (name==='shift') loadStats();
+  if (name==='capturer') loadMyVideos();
 }
 
 function phNow(){ return new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}); }
@@ -796,6 +828,7 @@ function renderOwnerLane(email,keepFocus){
   if(keepFocus){var i=host.querySelector('input'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}}
 }
 function loadOwner(){
+  loadOwnerVideos();
   if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){if(role==='owner')loadOwner();},60000);
   return Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); return; }
     r.corrections=(r.corrections||[]).filter(function(x){return !isRemovedVideo(x);});
@@ -865,7 +898,11 @@ function loadOwner(){
         '<button class="ghost" onclick="ownerReset(\''+s.email+'\')">Reset password</button></p></details>'+
       '</div>';
       return '<div class="staffcard">'+
-        '<div class="staffhead"><div><h3>'+esc(name)+'</h3><small>'+esc(s.email)+'</small></div>'+
+        '<div class="staffhead"><div><h3>'+esc(name)+'</h3><small>'+esc(s.email)+'</small><br>'+
+        '<span class="rolebadge">'+jobRoleLabel(s.jobRole||'qa_labeler')+'</span>'+
+        '<select class="roleselect" onchange="setJobRoleUI(\''+s.email+'\',this.value)">'+
+        ['qa_labeler','capturer','both'].map(function(jr){return '<option value="'+jr+'"'+((s.jobRole||'qa_labeler')===jr?' selected':'')+'>'+jobRoleLabel(jr)+'</option>';}).join('')+
+        '</select></div>'+
         '<div id="'+presenceId(s.email)+'" style="text-align:right"><span class="presence-main presence '+(online?'on':'off')+'">'+(online?'● ':'○ ')+esc(presence||'Offline')+'</span><br><small class="presence-detail">'+esc(presenceDetailHtml(s.presence))+'</small></div></div>'+
                 '<div class="bigstats">'+
           big(totalDone,'Total done','gold')+big(doneToday,'Done today')+
@@ -983,14 +1020,113 @@ async function addStaff(){
       email=document.getElementById('newStaffEmail').value.trim().toLowerCase(),
       rate=document.getElementById('newStaffRate').value,
       hd=document.getElementById('newStaffHd').value,
-      hw=document.getElementById('newStaffHw').value;
+      hw=document.getElementById('newStaffHw').value,
+      jr=document.getElementById('newStaffJobRole').value;
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return msg('Enter a valid staff email.');
-  if(!await uiConfirm('Add staff '+(name?name+' ':'')+'<'+email+'> at $'+rate+'/hr, '+hd+'h/day, '+hw+'h/week? A one-time temp password will be shown once.')) return;
-  api('addStaff',{staffName:name,staffEmail:email,rate:rate,hrsDay:hd,hrsWeek:hw}).then(function(r){
+  if(!await uiConfirm('Add staff '+(name?name+' ':'')+'<'+email+'> as '+jobRoleLabel(jr)+' at $'+rate+'/hr, '+hd+'h/day, '+hw+'h/week? A one-time temp password will be shown once.')) return;
+  api('addStaff',{staffName:name,staffEmail:email,rate:rate,hrsDay:hd,hrsWeek:hw,jobRole:jr}).then(function(r){
     if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Add Staff backend not deployed yet — nothing was added. Deploy the new Apps Script version first.':r.error);
-    document.getElementById('addStaffResult').innerHTML='<p><b>✅ Staff added:</b> '+esc(r.name)+' &lt;'+esc(r.staffEmail)+'&gt;<br><b>Temp password (shown once — send it to them):</b> <code>'+esc(r.tempPassword)+'</code><br><small>They log in at this same page and must change the password on first login.</small></p>';
+    document.getElementById('addStaffResult').innerHTML='<p><b>✅ Staff added:</b> '+esc(r.name)+' &lt;'+esc(r.staffEmail)+'&gt; · '+jobRoleLabel(jr)+'<br><b>Temp password (shown once — send it to them):</b> <code>'+esc(r.tempPassword)+'</code><br><small>They log in at this same page and must change the password on first login.</small></p>';
+    if(jr!=='qa_labeler'){ api('setJobRole',{staffEmail:r.staffEmail,jobRole:jr}).then(function(rr){
+      if(!rr.ok) msg(/unknown action/i.test(rr.error||'')?'Staff added as QA Labeler for now — roles backend not deployed yet. Set the role after deploy.':rr.error);
+      else loadOwner();
+    }).catch(function(){}); }
     document.getElementById('newStaffName').value=''; document.getElementById('newStaffEmail').value='';
     msg('Staff added: '+r.staffEmail+' — refreshing all owner data…',true); Promise.resolve(loadOwner()).then(function(){ if(window.renderOwnerLogs)window.renderOwnerLogs(); var reflected=document.getElementById('owner').innerHTML.toLowerCase().indexOf(r.staffEmail)>-1; msg(reflected?'✅ '+r.staffEmail+' now reflected in staff cards, totals and logs.':'Staff added, but card not visible yet — tap Refresh.',reflected); });
+  }).catch(function(e){ msg('Connection error: '+e); });
+}
+
+function setJobRoleUI(email,jr){
+  api('setJobRole',{staffEmail:email,jobRole:jr}).then(function(r){
+    if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Roles backend not deployed yet — role unchanged.':r.error);
+    msg('✅ '+email+' is now '+jobRoleLabel(jr),true); loadOwner();
+  }).catch(function(e){ msg('Connection error: '+e); loadOwner(); });
+}
+function videoStatusChip(v){
+  if(v.status==='approved') return '<span class="pill green">Approved ✅ counts as output</span>';
+  if(v.status==='rejected') return '<span class="pill red">Rejected'+(v.auditReason?' — '+esc(v.auditReason):'')+'</span>';
+  return '<span class="pill">Pending audit</span>';
+}
+function loadMyVideos(){
+  var host=document.getElementById('myVideos'); if(!host) return;
+  api('myVideos').then(function(r){
+    if(!r.ok){ host.innerHTML='<p><small>'+esc(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet.':r.error)+'</small></p>'; return; }
+    var c=r.counts||{total:0,pending:0,approved:0,rejected:0};
+    var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
+    host.innerHTML='<div class="bigstats">'+big(c.total,'Uploaded')+big(c.pending,'Pending audit')+
+      big(c.approved,'Approved output','good')+big(c.rejected,'Rejected',c.rejected?'bad':'')+'</div>'+
+      ((r.videos&&r.videos.length)?r.videos.map(function(v){
+        return '<div class="simple"><h4>'+esc(v.productName)+'</h4>'+videoStatusChip(v)+
+          '<p><small>'+esc(v.lane)+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB</small></p></div>';
+      }).join(''):'<p>None yet. Upload your first product video above.</p>');
+  }).catch(function(){ host.innerHTML='<p><small>Could not load uploads — tap Refresh.</small></p>'; });
+}
+function uploadVideoUI(){
+  var product=document.getElementById('capProduct').value.trim(),
+      lane=document.getElementById('capLane').value,
+      source=document.getElementById('capSource').value.trim(),
+      fileInput=document.getElementById('capFile'),
+      file=fileInput.files&&fileInput.files[0],
+      btn=document.getElementById('capUploadBtn');
+  if(!product) return msg('Enter the product name first.');
+  if(!file) return msg('Choose the video file first.');
+  if(file.type&&file.type.indexOf('video/')!==0) return msg('Video files only (mp4, mov, webm, etc.).');
+  if(file.size>20*1024*1024) return msg('Video too big ('+(file.size/1048576).toFixed(1)+'MB). Max 20MB — trim or compress, then upload again.');
+  btn.disabled=true; btn.textContent='Uploading… please wait';
+  var reader=new FileReader();
+  reader.onload=function(){
+    api('uploadVideo',{productName:product,lane:lane,sourceNote:source,
+      fileName:file.name,mimeType:file.type||'video/mp4',data:String(reader.result)}).then(function(r){
+      btn.disabled=false; btn.textContent='Upload video';
+      if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet — nothing was uploaded.':r.error);
+      document.getElementById('capResult').innerHTML='<p><b>✅ Uploaded:</b> '+esc(product)+' — <b>pending audit</b>. Counts as output only after approval.</p>';
+      document.getElementById('capProduct').value=''; document.getElementById('capSource').value=''; fileInput.value='';
+      msg('Uploaded — pending audit.',true); loadMyVideos();
+    }).catch(function(e){ btn.disabled=false; btn.textContent='Upload video'; msg('Upload failed: '+e+' — try again.'); });
+  };
+  reader.onerror=function(){ btn.disabled=false; btn.textContent='Upload video'; msg('Could not read the file — choose it again.'); };
+  reader.readAsDataURL(file);
+}
+function loadOwnerVideos(){
+  var host=document.getElementById('ownerVideos'); if(!host||role!=='owner') return;
+  api('ownerVideos').then(function(r){
+    if(!r.ok){ host.innerHTML=/unknown action/i.test(r.error||'')?'<p><small>🎬 Video lane backend not deployed yet.</small></p>':''; return; }
+    var m=r.metrics||{today:0,pending:0,approved:0,rejected:0};
+    var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
+    var perStaff=(r.perStaff&&r.perStaff.length)
+      ? r.perStaff.map(function(p){ return '<p>🎬 <b>'+esc(p.staffName||p.staffEmail)+'</b>: '+p.uploaded+' uploaded · '+p.approved+' approved · '+p.pending+' pending · '+p.rejected+' rejected</p>'; }).join('')
+      : '<p><small>No video uploads yet.</small></p>';
+    var pending=(r.pending&&r.pending.length)
+      ? r.pending.map(function(v){
+          return '<div class="simple"><h4>'+esc(v.productName)+'</h4>'+
+            '<p><small>'+esc(v.staffName||v.staffEmail)+' · '+esc(v.lane)+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
+            (v.sourceNote?' · source: '+esc(v.sourceNote):'')+'</small></p>'+
+            '<p><a href="'+esc(v.driveUrl)+'" target="_blank" rel="noopener">▶ Watch in Drive</a></p>'+
+            '<div class="actions"><button class="gold" onclick="auditVideoUI(\''+v.id+'\',\'approved\')">✅ Approve = output</button>'+
+            '<button class="ghost" onclick="auditVideoUI(\''+v.id+'\',\'rejected\')">Reject</button></div></div>';
+        }).join('')
+      : '<p>✅ No videos waiting for audit.</p>';
+    var movements=(r.movements&&r.movements.length)
+      ? r.movements.slice(0,10).map(function(x){ return '<p><small>'+esc(String(x.datetime).slice(0,16))+'</small> '+esc(x.text)+'</p>'; }).join('')
+      : '<p><small>No movements yet.</small></p>';
+    host.innerHTML='<h3>🎬 Product videos</h3>'+
+      '<div class="bigstats">'+big(m.today,'Uploaded today')+big(m.pending,'Pending audit')+
+      big(m.approved,'Approved output','good')+big(m.rejected,'Rejected',m.rejected?'bad':'')+'</div>'+
+      perStaff+
+      '<details class="ops"'+(m.pending?' open':'')+'><summary>⏳ Pending audit ('+m.pending+') — no faces · no watermark · not famous creators</summary>'+pending+'</details>'+
+      '<details class="ops"><summary>Recent movements</summary>'+movements+'</details>';
+  }).catch(function(){});
+}
+async function auditVideoUI(id,decision){
+  var reason='';
+  if(decision==='rejected'){
+    reason=await uiPrompt('Reject reason (face / watermark / famous creator / other):','');
+    if(reason===null) return;
+    if(!reason.trim()) return msg('Rejection needs a reason.');
+  } else if(!await uiConfirm('Approve this video? It will count as output. Checked: no faces, no watermark, not a famous creator.')) return;
+  api('auditVideo',{id:id,decision:decision,reason:reason.trim()}).then(function(r){
+    if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet.':r.error);
+    msg(r.message||'Done.',true); loadOwnerVideos();
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 function setupBackups(){ api('setupBackups').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
