@@ -143,7 +143,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <input id="email" type="email" placeholder="Email" autocomplete="username">
 <div class="pwwrap"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('password',this)">👁</button></div>
 <button onclick="login()">Log in</button>
-<p><small>Login does NOT clock you in. After logging in, click Clock In to start your paid timer; Clock Out stops it. Login lasts up to 48 hours and site logout does not clock you out.</small></p>
+<p><small>QA Labeler (Shopee-link lane): login does NOT clock you in — click Clock In to start paid timer. Capturer (upload lane): no clock, work anytime, paid per approved upload. Login lasts up to 48 hours.</small></p>
 <p><a href="#" onclick="toggleForgot();return false">Forgot password?</a></p></section>
 
 <section id="forgotCard" class="card hidden"><h2>Reset your password</h2>
@@ -235,7 +235,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
 <li><b>Products only, no watermark:</b> dancing baby / pet / entertainment clips and watermarked videos are removed — they will not show in your queue. If you see one, Skip it: “not related”.</li>
-<li><b>▶ Clock In/Out:</b> site login (up to 48 hours) does NOT clock you in. Click <b>Clock In</b> beside your email to start paid timer; <b>Clock Out</b> stops it. Site logout does not clock out. Link work needs clocked in; upload does not (per approved video $0.075, no cap). Incorrect open ≥1 = correction-only session. Pending cap: reserved + submitted pending = max 10, then finish before reserving more.</li><li><b>↩ Incorrect:</b> fix first. Paste correct link → Save. At 5 returned (not contested), Reserve stops ONLY when the product pool is 100 or more — while products are under 100, you can always Reserve. <b>Contested products do not block you:</b> they stay visible waiting re-check, do not count toward your 10, and you can Reserve more fresh products meanwhile.</li>
+<li><b>▶ Clock In/Out — QA Labeler only:</b> Shopee-link lane staff click <b>Clock In</b> beside email to start paid timer; <b>Clock Out</b> stops it. <b>🎬 Capturer-only: no Clock In/Out button, work anytime</b> — paid $0.075 per approved upload, no cap. Both roles: clock applies to link lane only, upload anytime. Site logout does not clock out. Incorrect open ≥1 = correction-only session. Pending cap: reserved + submitted pending = max 10, then finish before reserving more.</li><li><b>↩ Incorrect:</b> fix first. Paste correct link → Save. At 5 returned (not contested), Reserve stops ONLY when the product pool is 100 or more — while products are under 100, you can always Reserve. <b>Contested products do not block you:</b> they stay visible waiting re-check, do not count toward your 10, and you can Reserve more fresh products meanwhile.</li>
 <li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>✅ TOTAL tasks done (all-time)</b> = unique products ever submitted (resubmitting does not inflate it), <b>🏆 Verified Ready TOTAL</b> = verified Ready links only, your real output (formerly “net output”), <b>pending first verification</b> + <b>fixed/resubmitted waiting verification</b> + <b>incorrect open</b> (returned to you) — these buckets plus Verified Ready always add up to your TOTAL unique products, <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: same/close product links pass; only wrong product is returned.</li>
 <li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. <b>⛔ 'No commission on Shopee' is PERMANENT:</b> the product is removed forever and will never be given to anyone to reserve again — choose it only when Shopee truly shows no commission. Returned corrections cannot be skipped — fix or dispute them.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
@@ -275,20 +275,26 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 </main>
 <script>
 var capState={capReached:false,timerStopped:false,message:''};
-var clockState={clockedIn:false,sessionType:'clocked-out',incorrectOpen:0,pendingFirst:null,pendingLimit:10};
+var clockState={clockedIn:false,sessionType:'clocked-out',incorrectOpen:0,pendingFirst:null,pendingLimit:10,clockRequired:null};
+function clockRequired(){ return role!=='owner'&&!!(typeof myPerms!=='undefined'&&myPerms&&myPerms.link_lane); }
 function applyClock(r){ if(!r) return; var c=r.clock||r; if(c.clockedIn!==undefined) clockState.clockedIn=!!c.clockedIn;
   if(c.sessionType) clockState.sessionType=c.sessionType;
   if(c.incorrectOpen!==undefined) clockState.incorrectOpen=c.incorrectOpen;
   if(c.pendingFirst!==undefined&&c.pendingFirst!==null){clockState.pendingFirst=c.pendingFirst;myPendingFirst=c.pendingFirst;}
   if(c.pendingLimit) clockState.pendingLimit=c.pendingLimit;
+  if(c.clockRequired!==undefined) clockState.clockRequired=!!c.clockRequired;
   renderClockBar(); if(document.getElementById('reserveBar')) renderReserveBar(); }
 function renderClockBar(){ var el=document.getElementById('who'); if(!el||!myEmail) return;
   if(role==='owner'){ el.innerHTML=esc(myEmail)+' · Owner <small id="liveSyncAsOf">🔄 Live · owner changes appear on staff within 20s</small>'; return; }
+  if(typeof profileLoaded!=='undefined'&&!profileLoaded){ el.innerHTML=esc(myEmail)+' <small>Loading role…</small>'; return; }
+  if(!clockRequired()){
+    var legacy=clockState.clockedIn?'<button class="gold" onclick="clockOutUI()">⏹ Clock Out</button> ':'';
+    el.innerHTML=esc(myEmail)+' '+legacy+'<small>'+(clockState.clockedIn?'🟢 Previous link-lane timer still running — Clock Out to stop it. ':'')+'🎬 Capturer — no clock needed, work anytime · paid per approved upload ($0.075) · '+jobRoleLabel(jobRole)+'</small> <small id="liveSyncAsOf">🔄 Live sync 20s</small>'; return; }
   var btn=clockState.clockedIn?'<button class="gold" onclick="clockOutUI()">⏹ Clock Out</button>'
     :'<button class="gold" onclick="clockInUI()">▶ Clock In</button>';
   el.innerHTML=esc(myEmail)+' '+btn+' <small>'+(clockState.clockedIn
     ?('🟢 Clocked in'+(clockState.sessionType==='correction-only'?' — correction-only':''))
-    :'⚪ Clocked out — login does not start timer')+' · '+jobRoleLabel(jobRole)+' · site login up to 48 hours</small> <small id="liveSyncAsOf">🔄 Live sync 20s</small>'; }
+    :'⚪ Clocked out — login does not start timer')+' · '+jobRoleLabel(jobRole)+(myPerms.upload_lane?' · upload anytime, no clock':'')+' · site login up to 48 hours</small> <small id="liveSyncAsOf">🔄 Live sync 20s</small>'; }
 function clockInUI(){ api('clockIn').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadQueue(true); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function clockOutUI(){ api('clockOut').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=capState.capReached; capState.capReached=!!capReached; capState.timerStopped=!!capReached; if(message) capState.message=message; if(capState.capReached&&!was) msg(capState.message||'Assigned hours reached — timer stopped. You may stay logged in; work actions are paused.',false); }
@@ -486,7 +492,7 @@ function loadProfile(){ return api('myProfile').then(function(r){
       : permsForRoleId(jobRole);
     if(role==='owner') myPerms={link_lane:true,upload_lane:true};
     var changed=profileLoaded&&(prevRole!==jobRole||prevPerms!==JSON.stringify(myPerms));
-    profileLoaded=true; buildTabs();
+    profileLoaded=true; buildTabs(); renderClockBar();
     if(changed&&role!=='owner'){ msg('🔀 Your role updated: '+jobRoleLabel(jobRole)+' — lanes refreshed, no re-login needed.',true);
       if(myPerms.link_lane)loadQueue(true); if(myPerms.upload_lane)loadMyVideos(); loadStats(); }
     return changed; }
@@ -580,9 +586,10 @@ function login(){
     if(!r.ok) return msg(r.error);
     token = r.token; role = r.role; myEmail = r.email; saveSession();
     if (r.mustChange) localStorage.setItem('mustChange','1'); else localStorage.removeItem('mustChange');
-    applyCap(r.cap,r.capReached,r.message); applyClock(r); applyClock(r);
+    if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
+    applyCap(r.cap,r.capReached,r.message); applyClock(r);
     enterApp(r.mustChange);
-    msg(r.message||'Logged in. Click Clock In to start your paid timer.', !r.capReached);
+    msg(r.message||(clockRequired()?'Logged in. Click Clock In to start your paid timer.':'Logged in. Capturer: no clock needed — upload anytime.'), !r.capReached);
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 
@@ -668,7 +675,7 @@ function changePw(){
   });
 }
 async function logout(){
-  if(role!=='owner'&&clockState.clockedIn&&!await uiConfirm('You are still CLOCKED IN. Logging out of the site does NOT clock you out — paid timer keeps running. Log out anyway?')) return;
+  if(role!=='owner'&&clockRequired()&&clockState.clockedIn&&!await uiConfirm('You are still CLOCKED IN. Logging out of the site does NOT clock you out — paid timer keeps running. Log out anyway?')) return;
   api('logout').catch(function(){ return {}; }).then(function(r){
     clearSession();
     msg(r.message||'Logged out.', true);
@@ -739,7 +746,7 @@ function loadStats(){
     var s=r.stats;
     var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0)); myPendingFirst=pendFirst; if(document.getElementById('reserveBar')) renderReserveBar();
     var otherB=Math.max(0,(s.submittedUnique||0)-(s.netOutput||0)-pendFirst-(s.correctionsResubmitted||0)-(s.correctionsReturned||0));
-    document.getElementById('mystats').innerHTML = '<div class="correction">'+(clockState.clockedIn?'🟢 <b>Clocked in</b>'+(clockState.sessionType==='correction-only'?' — <b>correction-only: Finish corrections first ('+clockState.incorrectOpen+' incorrect open)</b>':' — full access'):'⚪ <b>Clocked out</b> — click Clock In beside your email to start paid timer')+' · Pending <b>'+(clockState.pendingFirst===null?'—':clockState.pendingFirst)+' / 10</b></div>' + pendingPaymentHtml(r.payroll,r.rate)+
+    document.getElementById('mystats').innerHTML = '<div class="correction">'+(!clockRequired()?'🎬 <b>Capturer — no clock needed.</b> Work anytime; paid $0.075 per approved upload.':clockState.clockedIn?'🟢 <b>Clocked in</b>'+(clockState.sessionType==='correction-only'?' — <b>correction-only: Finish corrections first ('+clockState.incorrectOpen+' incorrect open)</b>':' — full access'):'⚪ <b>Clocked out</b> — click Clock In beside your email to start paid timer')+' · Pending <b>'+(clockState.pendingFirst===null?'—':clockState.pendingFirst)+' / 10</b></div>' + pendingPaymentHtml(r.payroll,r.rate)+
       stat(s.submittedUnique,'✅ TOTAL tasks done (all-time, unique products)')+stat(s.netOutput,'🏆 Verified Ready TOTAL (all-time)')+stat(s.linksToday,'Verified Ready today')+stat(pendFirst,'⏳ Pending FIRST verification')+stat(s.correctionsReturned+' / 5','↩ Incorrect OPEN — fix first'+(incorrectReserveBlocked(s.correctionsReturned)?' ⛔ RESERVE BLOCKED':''))+stat(s.correctionsResubmitted,'↩ Fixed/resubmitted WAITING verification')+stat(otherB,'Other (explain in audit)')+stat(s.skips,'skips (not output)')+
       stat(s.hoursToday+'h'+(r.cap&&r.cap.isWeekend?'':' / '+capTodayHours(r.cap,r.hrsDay)+'h'),r.cap&&r.cap.isWeekend?'paid today (weekend, no daily cap)':'paid timer today (weekday daily cap)')+
       (r.cap?stat(fmtHM(r.cap.baseWeekMinutes!==undefined?r.cap.baseWeekMinutes:(r.cap.weekend?r.cap.weekend.weekUsedMinutes:0))+' / '+fmtHM(r.cap.weeklyCapMinutes||600),'🗓 weekly base (no weekly work limit) · excess pending '+fmtHM(r.cap.pendingExcessWeekMinutes||0)):'')+
@@ -1276,7 +1283,7 @@ function loadOwner(){
         '<div id="ot-'+esc(s.email)+'"><p><small>⏰ Loading overtime…</small></p></div>'+
         '<details class="ops"><summary>More: pay · logs · settings</summary>'+
         stat(totalDone,'✅ TOTAL tasks done (all-time)')+stat(verifiedTotal,'🏆 Verified Ready TOTAL')+stat(pendingTotal,'⏳ pending FIRST verification')+stat(resubWaiting,'↩ resubmitted waiting')+stat(otherBucket,'other')+stat(incorrectOpen+' / 5','↩ incorrect OPEN'+(incorrectReserveBlocked(incorrectOpen)?' ⛔ RESERVE BLOCKED':''))+stat(fixedTotal,'↩ fixed total (verified)')+stat(t.skips,'skips')+
-        stat(s.clockedIn?'🟢 Clocked in':'⚪ Clocked out',(s.sessionType||'')+' · incorrect '+(s.incorrectOpen||0)+' · pending '+(s.pendingFirst!==undefined?s.pendingFirst+'/10':'—'))+stat(t.hoursWeek+'h','paid week (base '+s.hrsWeek+'h + approved OT, no weekly limit)')+stat('$'+t.payWeek,'pay week')+
+        stat(!permsForRoleId(s.jobRole).link_lane?'🎬 No clock':s.clockedIn?'🟢 Clocked in':'⚪ Clocked out',!permsForRoleId(s.jobRole).link_lane?'Capturer · per approved upload':(s.sessionType||'')+' · incorrect '+(s.incorrectOpen||0)+' · pending '+(s.pendingFirst!==undefined?s.pendingFirst+'/10':'—'))+stat(t.hoursWeek+'h','paid week (base '+s.hrsWeek+'h + approved OT, no weekly limit)')+stat('$'+t.payWeek,'pay week')+
         (s.cap?stat(fmtHM(s.cap.timerTodayMinutes)+(s.cap.isWeekend?'':' / '+capTodayHours(s.cap,s.hrsDay)+'h'),s.cap.timerStopped?'⏸ weekday daily cap (still logged in)':s.cap.isWeekend?'paid today (weekend, no cap)':'paid timer today'):'')+
         (s.cap?stat(fmtHM(s.cap.baseWeekMinutes!==undefined?s.cap.baseWeekMinutes:0)+' / '+fmtHM(s.cap.weeklyCapMinutes||600),'🗓 weekly base · excess pending '+fmtHM(s.cap.pendingExcessWeekMinutes||0)):'')+
         currentLogsHtml(t,true)+
@@ -1448,7 +1455,7 @@ function renderStaffSummary(){
     var acc=denom?Math.round(s.verified/denom*100)+'%':'—';
     return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(jobRoleLabel(s.jobRole))+'</small></td>'+
       '<td><b>'+(s.verified+v.approved)+'</b></td><td>'+s.verified+'</td><td>'+s.incorrect+'</td>'+
-      '<td>'+acc+'</td><td>'+(s.clockedIn?'🟢 In':'⚪ Out')+'<br><small>'+esc(s.sessionType||'')+'</small></td><td>'+(s.pendingFirst!==undefined?s.pendingFirst+'/10':'—')+'</td><td>'+(s.pendingPayment?money3(s.pendingPayment.amount):'—')+'</td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td><td>'+(v.duplicates||0)+'</td></tr>';
+      '<td>'+acc+'</td><td>'+(!permsForRoleId(s.jobRole).link_lane?'🎬 No clock':s.clockedIn?'🟢 In':'⚪ Out')+'<br><small>'+esc(!permsForRoleId(s.jobRole).link_lane?'per approved upload':(s.sessionType||''))+'</small></td><td>'+(s.pendingFirst!==undefined?s.pendingFirst+'/10':'—')+'</td><td>'+(s.pendingPayment?money3(s.pendingPayment.amount):'—')+'</td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td><td>'+(v.duplicates||0)+'</td></tr>';
   }).join('');
   host.innerHTML='<h3>📊 All staff summary</h3><div class="summarywrap"><table>'+
     '<tr><th>Staff · roles</th><th>Output</th><th>🔗 Verified</th><th>Incorrect</th><th>Accuracy</th><th>Clock</th><th>Pending/10</th><th>Pending pay</th>'+
