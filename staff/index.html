@@ -237,7 +237,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>No idle/cap logout:</b> you stay logged in until you log out yourself (or Edward logs you out) — even past your assigned hours. Log out when done so presence is correct; pay timer already stopped at your assigned cap.</li>
 <li><b>Payroll:</b> cutoff every <b>Saturday 12:01 AM</b>. <b>This payout: <span class="payoutDate">Tuesday</span>.</b> Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
-<li><b>Daily limit:</b> weekdays your paid timer stops automatically at your assigned hours/day (currently 2h/day, 10h/week unless Edward changes it). <b>Weekends:</b> Saturday+Sunday combined you may complete <b>10 hours total</b> in any split (e.g. Sat 4h + Sun 6h) to render lost hours; excess beyond that pays only if Edward approves overtime. You <b>may stay logged in</b> past the limit — no auto-logout — but reserve/insert/remap/skip/dispute pause until after <b>12:01 AM next day</b> (Philippine time; weekly cap: Monday). Edward can edit/deduct log time with a reason; pay follows the capped, adjusted timer.</li>
+<li><b>Daily limit:</b> weekdays your paid timer stops automatically at your assigned hours/day (currently 2h/day, 10h/week unless Edward changes it). <b>Weekends:</b> Saturday and Sunday you may work <b>more than 2 hours</b> to render <b>lost/remaining hours</b>, as long as your Mon–Sun total stays within <b>10 hours a week</b> (e.g. Mon–Fri 6h + Sat 1h = Sunday cap 3h; if you already completed 10h, weekend cap is 0). Excess beyond that pays only if Edward approves overtime. You <b>may stay logged in</b> past the limit — no auto-logout — but reserve/insert/remap/skip/dispute pause until after <b>12:01 AM next day</b> (Philippine time; weekly cap: Monday). Edward can edit/deduct log time with a reason; pay follows the capped, adjusted timer.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
 <li><b>Roles:</b> you can have multiple roles. 🔗 QA Labeler = insert Shopee links only. 🎬 Capturer = upload product videos only. Staff with both roles see both lanes. Your tabs show only the lanes your roles allow. No faces, no watermark, not from famous content creators. Uploaded ≠ output — only audit-approved videos count.</li>
 </ul></section>
@@ -593,10 +593,10 @@ function loadStats(){
     var otherB=Math.max(0,(s.submittedUnique||0)-(s.netOutput||0)-pendFirst-(s.correctionsResubmitted||0)-(s.correctionsReturned||0));
     document.getElementById('mystats').innerHTML =
       stat(s.submittedUnique,'✅ TOTAL tasks done (all-time, unique products)')+stat(s.netOutput,'🏆 Verified Ready TOTAL (all-time)')+stat(s.linksToday,'Verified Ready today')+stat(pendFirst,'⏳ Pending FIRST verification')+stat(s.correctionsReturned+' / 5','↩ Incorrect OPEN — fix first'+(incorrectReserveBlocked(s.correctionsReturned)?' ⛔ RESERVE BLOCKED':''))+stat(s.correctionsResubmitted,'↩ Fixed/resubmitted WAITING verification')+stat(otherB,'Other (explain in audit)')+stat(s.skips,'skips (not output)')+
-      stat(s.hoursToday+'h / '+capTodayHours(r.cap,r.hrsDay)+'h',r.cap&&r.cap.weekend&&r.cap.weekend.isWeekend?'paid timer today (weekend cap)':'paid timer today (assigned cap)')+
-      (r.cap&&r.cap.weekend?stat(fmtHM(r.cap.weekend.usedMinutes)+' / '+fmtHM(r.cap.weekend.totalCapMinutes),'🗓 Sat+Sun weekend used · '+fmtHM(r.cap.weekend.remainingMinutes)+' left'):'')+
+      stat(s.hoursToday+'h / '+capTodayHours(r.cap,r.hrsDay)+'h',r.cap&&r.cap.weekend&&r.cap.weekend.isWeekend?'paid timer today (remaining weekly hours)':'paid timer today (assigned cap)')+
+      (r.cap&&r.cap.weekend?stat(fmtHM(r.cap.weekend.weekUsedMinutes!==undefined?r.cap.weekend.weekUsedMinutes:r.cap.weekend.usedMinutes)+' / '+fmtHM(r.cap.weekend.totalCapMinutes),'🗓 week used of 10h · '+fmtHM(r.cap.weekend.remainingMinutes)+' left to render'):'')+
       (r.cap?(r.cap.timerStopped?stat('⏸ stopped','timer at cap — still logged in, actions paused'):stat(Math.floor(r.cap.remainingMinutes/60)+'h '+(Math.round(r.cap.remainingMinutes%60))+'m','timer left before cap')):'')+
-      stat(s.hoursWeek+'h / '+(r.cap&&r.cap.effectiveWeeklyCapMinutes!==undefined?Math.round(r.cap.effectiveWeeklyCapMinutes/60*100)/100:r.hrsWeek)+'h','hours this week (weekday + weekend)')+
+      stat(s.hoursWeek+'h / '+(r.cap&&r.cap.effectiveWeeklyCapMinutes!==undefined?Math.round(r.cap.effectiveWeeklyCapMinutes/60*100)/100:r.hrsWeek)+'h','hours this week (10h/week total)')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
       (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
       '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks only if product pool is 100+) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Payout: '+nextPayoutLabel()+' · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
@@ -1102,7 +1102,7 @@ function loadOwner(){
         stat(totalDone,'✅ TOTAL tasks done (all-time)')+stat(verifiedTotal,'🏆 Verified Ready TOTAL')+stat(pendingTotal,'⏳ pending FIRST verification')+stat(resubWaiting,'↩ resubmitted waiting')+stat(otherBucket,'other')+stat(incorrectOpen+' / 5','↩ incorrect OPEN'+(incorrectReserveBlocked(incorrectOpen)?' ⛔ RESERVE BLOCKED':''))+stat(fixedTotal,'↩ fixed total (verified)')+stat(t.skips,'skips')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','paid timer week')+stat('$'+t.payWeek,'pay week')+
         (s.cap?stat(Math.floor(s.cap.timerTodayMinutes/60)+'h '+Math.round(s.cap.timerTodayMinutes%60)+'m / '+capTodayHours(s.cap,s.hrsDay)+'h',s.cap.timerStopped?'⏸ timer stopped at cap (still logged in)':'paid timer today'):'')+
-        (s.cap&&s.cap.weekend?stat(fmtHM(s.cap.weekend.usedMinutes)+' / '+fmtHM(s.cap.weekend.totalCapMinutes),'🗓 Sat+Sun weekend · '+fmtHM(s.cap.weekend.remainingMinutes)+' left'):'')+
+        (s.cap&&s.cap.weekend?stat(fmtHM(s.cap.weekend.weekUsedMinutes!==undefined?s.cap.weekend.weekUsedMinutes:s.cap.weekend.usedMinutes)+' / '+fmtHM(s.cap.weekend.totalCapMinutes),'🗓 week used of 10h · '+fmtHM(s.cap.weekend.remainingMinutes)+' left'):'')+
         currentLogsHtml(t,true)+
         '<div class="adjrow"><label>Date<input id="adjdate-'+s.email+'" type="date" value="'+(s.cap?s.cap.date:'')+'"></label>'+
         '<label>Deduct/add hours<input id="adjh-'+s.email+'" type="number" min="0" step="1" value="0"></label>'+
@@ -1666,10 +1666,10 @@ function loadOwnerVideos(){
 function setupBackups(){ api('setupBackups').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
 function runBackup(){ api('runBackup').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
 function fmtHM(mins){ mins=Math.round(mins||0); return Math.floor(mins/60)+'h '+(mins%60)+'m'; }
-/* Weekend hours v10: Sat+Sun combined 10h total, any split. */
+/* Weekend hours v10 corrected: Sat/Sun render lost/remaining hours within 10h/week total. */
 function weekendHtml(w){
   if(!w) return '';
-  return '🗓 Weekend Sat+Sun <b>'+fmtHM(w.totalCapMinutes)+' total</b> · used <b>'+fmtHM(w.usedMinutes)+'</b> (Sat '+fmtHM(w.saturdayPaidMinutes)+' + Sun '+fmtHM(w.sundayPaidMinutes)+') · remaining <b>'+fmtHM(w.remainingMinutes)+'</b>'+(w.isWeekend?' · today cap <b>'+fmtHM(w.todayCapMinutes)+'</b>':'');
+  return '🗓 Week <b>'+fmtHM(w.totalCapMinutes)+' total</b> · used <b>'+fmtHM(w.weekUsedMinutes!==undefined?w.weekUsedMinutes:w.usedMinutes)+'</b> (weekday '+fmtHM(w.weekdayPaidMinutes||0)+' + Sat '+fmtHM(w.saturdayPaidMinutes)+' + Sun '+fmtHM(w.sundayPaidMinutes)+') · remaining <b>'+fmtHM(w.remainingMinutes)+'</b>'+(w.isWeekend?' · today cap (lost/remaining hours) <b>'+fmtHM(w.todayCapMinutes)+'</b>':'');
 }
 function capTodayHours(cap,fallbackHrs){
   if(cap&&cap.effectiveDailyCapMinutes!==undefined) return Math.round(cap.effectiveDailyCapMinutes/60*100)/100;
@@ -1721,7 +1721,7 @@ function loadOvertimeMine(){
   api('overtimeStatus').then(function(r){
     var host=document.getElementById('myOvertime'); if(!host||!r.ok||!r.me) return;
     var o=r.me;
-    host.innerHTML=(o.weekend?'<p><small>'+weekendHtml(o.weekend)+(o.weekend.isWeekend?' — render lost hours today up to the weekend cap':'')+'</small></p>':'')+
+    host.innerHTML=(o.weekend?'<p><small>'+weekendHtml(o.weekend)+(o.weekend.isWeekend?' — render lost/remaining hours today within 10h/week total':'')+'</small></p>':'')+
       '<p><small>⏰ Overtime: excess today '+fmtHM(o.excessTodayMinutes)+
       ' · approved overtime today <b>'+fmtHM(o.approvedOvertimeTodayMinutes)+'</b>'+
       (o.approvedOvertimeTodayMinutes?' (paid, timer extended)':' — excess pays only if Edward approves it')+'</small></p>';
