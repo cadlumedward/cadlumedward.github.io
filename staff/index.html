@@ -235,7 +235,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Watch the video first</b> (Watch video / Preview here) before inserting any link — confirm the product in the video matches the product name.</li>
 <li><b>Wrong category?</b> Use the Category/Page dropdown + <b>Remap</b> to move the video to the correct lane (Gadget/Bahay/Talyer/Regalo). Every remap is logged with your email.</li>
 <li><b>No idle/cap logout:</b> you stay logged in until you log out yourself (or Edward logs you out) — even past your assigned hours. Log out when done so presence is correct; pay timer already stopped at your assigned cap.</li>
-<li><b>Payroll:</b> cutoff every <b>Saturday 12:01 AM</b>. <b>This payout: Tuesday Dec 22.</b> Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
+<li><b>Payroll:</b> cutoff every <b>Saturday 12:01 AM</b>. <b>This payout: <span class="payoutDate">Tuesday</span>.</b> Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
 <li><b>Daily limit:</b> your paid timer stops automatically at your assigned hours/day (currently 2h/day, 10h/week unless Edward changes it). You <b>may stay logged in</b> past the limit — no auto-logout — but reserve/insert/remap/skip/dispute pause until after <b>12:01 AM next day</b> (Philippine time; weekly cap: Monday). Edward can edit/deduct log time with a reason; pay follows the capped, adjusted timer.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
@@ -290,7 +290,7 @@ function uiModal(opts){ return new Promise(function(resolve){
 function uiConfirm(message,title){ return uiModal({title:title||'Please confirm',message:message,okLabel:'Confirm'}); }
 function uiPrompt(message,defaultValue){ return uiModal({title:'Input needed',message:message,input:true,defaultValue:defaultValue||'',okLabel:'Save'}); }
 window.uiConfirm=uiConfirm; window.uiPrompt=uiPrompt; window.uiToast=msg;
-var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1,ownerTotals:1,myProfile:1,myVideos:1,ownerVideos:1,listRoles:1};
+var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1,ownerTotals:1,myProfile:1,myVideos:1,ownerVideos:1,listRoles:1,overtimeStatus:1,getTopProducts:1};
 var jobRole='qa_labeler', currentTab='';
 var myPerms={link_lane:true,upload_lane:false};
 var FALLBACK_ROLES=[
@@ -527,7 +527,7 @@ function logout(){
     setTimeout(function(){ location.reload(); }, 1500);
   });
 }
-function loadAll(){ if(role==='owner'||myPerms.link_lane) loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); } // queue first: reserve must not wait behind stats/status
+function loadAll(){ document.querySelectorAll('.payoutDate').forEach(function(el){ el.textContent=nextPayoutLabel(); }); if(role==='owner'||myPerms.link_lane) loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); } // queue first: reserve must not wait behind stats/status
 function fmtDurH(h){ var m=Math.round((Number(h)||0)*60); return Math.floor(m/60)+':'+('0'+(m%60)).slice(-2); }
 function dtLocal(v){ if(!v) return ''; var t=String(v).trim(), m;
   if(t.indexOf('T')>=0 && /Z$|[+-]\d{2}:?\d{2}$/.test(t)){ var d=new Date(t); if(!isNaN(d)) return d.toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(',','').slice(0,16).replace(' ','T'); }
@@ -544,21 +544,21 @@ function sessionsTable(sessions, editable){
   if(!sessions||!sessions.length) return '<p><small>No sessions in this period yet.</small></p>';
   return '<div class="tablewrap"><table><tr><th>Start / Login</th><th>End / Logout</th><th>Logged in (actual)</th><th>Paid timer (capped)</th><th>Pay</th>'+(editable?'<th>Edit start/end + PAID duration H:MM · reason · Save / Delete</th>':'')+'</tr>'+
     sessions.map(function(x){ var canEdit=editable&&x.sheetRow&&!x.open;
-      var startCell=canEdit?'<div class="logedit"><label>Start<input class="dt" type="datetime-local" id="start-'+x.sheetRow+'" value="'+dtLocal(x.login)+'" aria-label="Start date and time" oninput="syncSessionDur('+x.sheetRow+')"></label></div>':fmtDT(x.login);
-      var endCell=canEdit?'<div class="logedit"><label>End<input class="dt" type="datetime-local" id="end-'+x.sheetRow+'" value="'+dtLocal(x.logout)+'" aria-label="End date and time" oninput="syncSessionDur('+x.sheetRow+')"></label></div>':fmtDT(x.logout)+(x.timerStopped?' <small>(timer stopped at cap)</small>':'');
-      return '<tr data-logrow="Sessions-'+x.sheetRow+'"><td>'+startCell+'</td><td>'+endCell+'</td><td id="actual-'+x.sheetRow+'">'+(x.actualHours!==undefined?x.actualHours:x.hours)+'h</td><td>'+(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+x.pay+'</td>'+
+      var startCell=canEdit?'<div class="logedit"><label>Start<input class="dt" type="datetime-local" id="start-'+x.sheetRow+'" value="'+dtLocal(x.login)+'" aria-label="Start date and time" oninput="syncSessionDur('+x.sheetRow+')"></label></div>':esc(fmtDT(x.login));
+      var endCell=canEdit?'<div class="logedit"><label>End<input class="dt" type="datetime-local" id="end-'+x.sheetRow+'" value="'+dtLocal(x.logout)+'" aria-label="End date and time" oninput="syncSessionDur('+x.sheetRow+')"></label></div>':esc(fmtDT(x.logout))+(x.timerStopped?' <small>(timer stopped at cap)</small>':'');
+      return '<tr data-logrow="Sessions-'+x.sheetRow+'"><td>'+startCell+'</td><td>'+endCell+'</td><td id="actual-'+x.sheetRow+'">'+esc(x.actualHours!==undefined?x.actualHours:x.hours)+'h</td><td>'+esc(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+esc(x.pay)+'</td>'+
       (canEdit?'<td><div class="logedit"><label>Paid H:MM<input class="dur" id="dur-'+x.sheetRow+'" value="'+fmtDurH(x.paidHours!==undefined?x.paidHours:x.hours)+'" placeholder="1:30" pattern="[0-9]+:[0-5][0-9]" aria-label="Paid duration H:MM" title="Paid duration H:MM — auto-syncs to End minus Start; lower it only to deduct idle inside the session"></label><input class="rsn" id="rsn-'+x.sheetRow+'" placeholder="Reason (required)" aria-label="Reason"><button class="gold" onclick="saveSessionInline('+x.sheetRow+')">Save</button><button class="ghost" onclick="deleteLogRow(\'Sessions\','+x.sheetRow+')">Delete</button></div><small>Changing start/end auto-fills Paid = actual; daily cap may lower paid/pay after Save.</small></td>':editable?'<td><small>open session</small></td>':'')+'</tr>'; }).join('')+'</table></div>';
 }
 function adjustmentsHtml(stats){
   if(!stats.adjustments||!stats.adjustments.length) return '';
   return '<p><small><b>Log adjustments by Edward:</b><br>'+stats.adjustments.map(function(a){
-    return (a.minutes<0?'−':'+')+Math.abs(a.minutes)+' min · '+a.date+' · '+esc(a.reason)+' ('+a.datetime+')';
+    return (a.minutes<0?'−':'+')+Math.abs(a.minutes)+' min · '+esc(a.date)+' · '+esc(a.reason)+' ('+esc(a.datetime)+')';
   }).join('<br>')+'</small></p>';
 }
 function insertionsTable(ins, editable){
   if(!ins||!ins.length) return '<p><small>No links inserted in this period yet.</small></p>';
   return '<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Link</th>'+(editable?'<th>Delete</th>':'')+'</tr>'+
-    ins.map(function(x){ return '<tr data-logrow="Insertions-'+x.sheetRow+'"><td>'+fmtDT(x.datetime)+'</td><td>'+esc(x.product)+'</td><td>'+(x.link?'<a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td>'+(editable?(x.sheetRow?'<td><button class="ghost" onclick="deleteLogRow(\'Insertions\','+x.sheetRow+')">Delete</button></td>':'<td></td>'):'')+'</tr>'; }).join('')+'</table></div>';
+    ins.map(function(x){ return '<tr data-logrow="Insertions-'+x.sheetRow+'"><td>'+esc(fmtDT(x.datetime))+'</td><td>'+esc(x.product)+'</td><td>'+(x.link?'<a href="'+esc(safeUrl(x.link))+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td>'+(editable?(x.sheetRow?'<td><button class="ghost" onclick="deleteLogRow(\'Insertions\','+x.sheetRow+')">Delete</button></td>':'<td></td>'):'')+'</tr>'; }).join('')+'</table></div>';
 }
 function currentLogsHtml(stats, editable){
   return '<p><small><b>Current period logs</b> (since last payment'+(stats.currentPeriodSince&&stats.currentPeriodSince!=='start'?' · '+stats.currentPeriodSince:'')+') — paid logs are archived under payment history below.</small></p>'+
@@ -568,11 +568,11 @@ function paymentHistoryHtml(payroll){
   if(!payroll||!payroll.history||!payroll.history.length) return '<p><small>No payment history yet.</small></p>';
   return '<p><small><b>Payment history</b> — expand a payment to see its archived logs.</small></p>'+
     payroll.history.map(function(p){
-      var head='Paid $'+p.amount+' · '+p.hours+'h · '+p.datetime+' · period '+p.periodStart+' → '+p.periodEnd;
+      var head='Paid $'+esc(p.amount)+' · '+esc(p.hours)+'h · '+esc(p.datetime)+' · period '+esc(p.periodStart)+' → '+esc(p.periodEnd);
       if(!p.paymentId) return '<p><small>'+head+'<br>(archived logs unavailable — payment before archive feature)</small></p>';
       return '<details><summary>'+head+'</summary>'+
         '<p><button class="ghost" onclick="loadArchive(\''+p.paymentId+'\')">View archived logs</button></p>'+
-        '<div id="arch-'+p.paymentId+'"></div></details>';
+        '<div id="arch-'+esc(p.paymentId)+'"></div></details>';
     }).join('');
 }
 function loadArchive(paymentId){
@@ -580,7 +580,7 @@ function loadArchive(paymentId){
   el.innerHTML='<p><small>Loading archived logs…</small></p>';
   api('getPaymentArchive', {paymentId:paymentId}).then(function(r){
     if(!r.ok){ el.innerHTML='<p><small>'+esc(r.error||'Could not load archive.')+'</small></p>'; return; }
-    el.innerHTML='<p><small>Archived logs for payment on '+r.paidAt+' — '+r.hours+'h, $'+r.amount+'</small></p>'+
+    el.innerHTML='<p><small>Archived logs for payment on '+esc(r.paidAt)+' — '+esc(r.hours)+'h, $'+esc(r.amount)+'</small></p>'+
       '<p><small><b>Sessions</b></small></p>'+sessionsTable(r.sessions)+
       '<p><small><b>Links inserted</b></small></p>'+insertionsTable(r.insertions);
   }).catch(function(e){ el.innerHTML='<p><small>Connection error: '+esc(e)+'</small></p>'; });
@@ -598,11 +598,11 @@ function loadStats(){
       stat(s.hoursWeek+'h / '+r.hrsWeek+'h','hours this week')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
       (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
-      '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks only if product pool is 100+) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Payout: Tuesday Dec 22 · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
+      '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks only if product pool is 100+) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Payout: '+nextPayoutLabel()+' · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
       currentLogsHtml(s)+'<div id="myOvertime"></div>'+paymentHistoryHtml(r.payroll); loadOvertimeMine();
   });
 }
-function stat(v,l){ return '<span class="stat"><b>'+v+'</b>'+l+'</span>'; }
+function stat(v,l){ return '<span class="stat"><b>'+esc(v)+'</b>'+esc(l)+'</span>'; }
 function fmtDT(v){ if(!v) return ''; var t=dtLocal(v); return t?t.replace('T',' '):String(v); } /* naive = Manila wall, no browser-tz shift */
 var statusTimer=null;
 function startStatusRefresh(){
@@ -640,14 +640,13 @@ function loadTopProducts(){
     if(!r.ok){ el.innerHTML='<p><small>Top products will appear after the next backend update.</small></p>'; return; }
     if(!r.top.length){ el.innerHTML='<p><small>No posted products yet.</small></p>'; return; }
     el.innerHTML='<div class="tablewrap"><table><tr><th>#</th><th>Product</th><th>Page</th><th>Views</th><th>Reactions</th><th>Comments</th><th>Shares</th><th>Links</th></tr>'+
-      r.top.map(function(p,i){ return '<tr><td>'+(i+1)+'</td><td>'+p.product+(p.posts>1?' <small>('+p.posts+' posts)</small>':'')+'</td><td>'+p.page+'</td><td><b>'+p.views.toLocaleString()+'</b></td><td>'+p.reactions+'</td><td>'+p.comments+'</td><td>'+p.shares+'</td><td>'+
-        (p.postLink?'<a href="'+p.postLink+'" target="_blank">Reel</a>':'')+(p.postLink&&p.shopeeLink?' · ':'')+
-        (p.shopeeLink?'<a href="'+p.shopeeLink+'" target="_blank">Shopee</a>':'')+'</td></tr>'; }).join('')+'</table></div>';
+      r.top.map(function(p,i){ return '<tr><td>'+(i+1)+'</td><td>'+esc(p.product)+(Number(p.posts)>1?' <small>('+Number(p.posts)+' posts)</small>':'')+'</td><td>'+esc(p.page)+'</td><td><b>'+(Number(p.views)||0).toLocaleString()+'</b></td><td>'+(Number(p.reactions)||0)+'</td><td>'+(Number(p.comments)||0)+'</td><td>'+(Number(p.shares)||0)+'</td><td>'+
+        (p.postLink?'<a href="'+esc(safeUrl(p.postLink))+'" target="_blank" rel="noopener">Reel</a>':'')+(p.postLink&&p.shopeeLink?' · ':'')+
+        (p.shopeeLink?'<a href="'+esc(safeUrl(p.shopeeLink))+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td></tr>'; }).join('')+'</table></div>';
   }).catch(function(){});
 }
 var queueFirstLoad=true;
-var REMOVED_VIDEO_ROWS={5:1,11:1,12:1,13:1,24:1,42:1,101:1,107:1,120:1,156:1,157:1,158:1,159:1,163:1,174:1,175:1,176:1,177:1,178:1,179:1,180:1,181:1,183:1,184:1,188:1,194:1,195:1,202:1,213:1,220:1,229:1,230:1,231:1,314:1,341:1,344:1,345:1}; /* Dec18 audit: non-product/watermark/mismatch, Tracker status Removed */
-function isRemovedVideo(x){ return !!(x&&(REMOVED_VIDEO_ROWS[Number(x.row)]||String(x.status||'').toLowerCase()==='removed')); }
+function isRemovedVideo(x){ return !!(x&&String(x.status||'').trim().toLowerCase()==='removed'); } /* v9: backend pool excludes Removed; no hardcoded row list */
 function mergeCorrectionsIntoQueue(r){
   r.queue=(r.queue||[]).filter(function(x){return !isRemovedVideo(x);});
   r.myCorrections=(r.myCorrections||[]).filter(function(x){return !isRemovedVideo(x);});
@@ -695,7 +694,7 @@ function loadQueue(preserve){
     var lanes={}; queueData.forEach(function(q){ if(q.page) lanes[q.page]=1; });
     var sel=document.getElementById('laneFilter'), keepLane=sel.value;
     sel.innerHTML='<option value="">All Pages</option>'+Object.keys(lanes).map(function(l){
-      return '<option>'+l+'</option>'; }).join('');
+      return '<option value="'+esc(l)+'">'+esc(l)+'</option>'; }).join('');
     sel.value=lanes[keepLane]?keepLane:'';
     var firstIncorrect=queueFirstLoad&&returnedOpen>0&&role!=='owner';
     if(firstIncorrect){ queueLane='incorrect'; queuePage=1; sel.value=''; var qEl=document.getElementById('search'); if(qEl) qEl.value=''; }
@@ -761,7 +760,8 @@ function renderReserveBar(){
     '<p>'+stat(corr,'↩ Incorrect')+stat(actionable+' / 10','Reserved')+stat((pend===null||pend===undefined?'—':pend),'Pending check')+stat(queueMeta.availableCount||0,'Available')+'</p>'+(capState.capReached?'':corrBlocked?'<p><button class="gold" id="reserveBtn" disabled>⛔ Reserve stopped — fix incorrect first</button></p>':actionable<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">Reserve '+(actionable?'more':'10')+'</button></p>':'<p><small>Batch full (10).</small></p>');
 }
 var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
-function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function safeUrl(v){ var u=String(v||'').trim(); return /^https?:\/\//i.test(u)?u:'#'; } /* sheet links: http(s) only, never javascript:/data: */
 function driveFileId(url){
   if(!url) return '';
   var m=String(url).match(/\/file\/d\/([A-Za-z0-9_-]+)/) || String(url).match(/[?&]id=([A-Za-z0-9_-]+)/);
@@ -774,7 +774,7 @@ function videoOf(x){
 function videoHtml(video,uid){
   var fid=driveFileId(video), id='vid-'+String(uid).replace(/[^a-z0-9_-]/gi,'_');
   if(!video) return '<p class="videomissing">⚠️ Video missing — tell Edward.</p>';
-  return '<p class="videolinks">🎬 <a href="'+esc(video)+'" target="_blank" rel="noopener">Watch video</a>'+
+  return '<p class="videolinks">🎬 <a href="'+esc(safeUrl(video))+'" target="_blank" rel="noopener">Watch video</a>'+
     (fid?' · <a href="#" onclick="togglePreview(\''+id+'\',\''+fid+'\');return false">▶ Preview here</a><span class="vidwrap hidden" id="'+id+'"></span>':'')+'</p>';
 }
 function togglePreview(id,fid){
@@ -855,7 +855,7 @@ function renderQueue(){
     var corrOpen=(queueMeta.myCorrections||[]).filter(function(cc){return cc.status==='returned';}).length;
     var corrFreeze=false; /* HOLD save-freeze until Mon Dec21 23:00 PH */
     var canWork=(mine || (!c && role==='owner')) && !(role!=='owner'&&capState.capReached) && !corrFreeze;
-    var corrHtml=corr?'<div class="correction">↩ <b>Incorrect</b><br><b>Why:</b> '+esc(corr.reasonLabel)+(corr.advice?'<br><b>Find:</b> '+esc(corr.advice):'')+(corr.disputeNote?'<br><small>Contest sent — waiting.</small>':'')+((corr.reasonDetail||corr.rejectedLink)?'<details class="more"><summary>More</summary>'+(corr.reasonDetail?'<small>'+esc(corr.reasonDetail)+'</small>':'')+(corr.rejectedLink?'<small>Old link: <a href="'+esc(corr.rejectedLink)+'" target="_blank" rel="noopener">view</a></small>':'')+'</details>':'')+'</div>':'';
+    var corrHtml=corr?'<div class="correction">↩ <b>Incorrect</b><br><b>Why:</b> '+esc(corr.reasonLabel)+(corr.advice?'<br><b>Find:</b> '+esc(corr.advice):'')+(corr.disputeNote?'<br><small>Contest sent — waiting.</small>':'')+((corr.reasonDetail||corr.rejectedLink)?'<details class="more"><summary>More</summary>'+(corr.reasonDetail?'<small>'+esc(corr.reasonDetail)+'</small>':'')+(corr.rejectedLink?'<small>Old link: <a href="'+esc(safeUrl(corr.rejectedLink))+'" target="_blank" rel="noopener">view</a></small>':'')+'</details>':'')+'</div>':'';
     var claimHtml = corr ? ''
       : taken ? '<p class="taken">🔒 Reserved by '+esc(c.holder)+'.</p>'
       : mine ? '<p class="mine">✅ Yours.</p>'
@@ -919,6 +919,11 @@ function toggleStaffDetail(email){
   if(openStaffDetail){ var d=document.querySelector('.staffdetail[data-email="'+openStaffDetail+'"]');
     if(d) d.scrollIntoView({behavior:'smooth',block:'nearest'}); }
 }
+function nextPayoutLabel(){ /* payout every Tuesday (Manila); today if Tuesday */
+  var parts=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}).split('-');
+  var d=new Date(Date.UTC(+parts[0],+parts[1]-1,+parts[2]));
+  d.setUTCDate(d.getUTCDate()+((2-d.getUTCDay()+7)%7));
+  return d.toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'short',day:'numeric'}); }
 function manilaToday(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}); }
 function plainStatus(st){return {returned:'↩ Fixing',returned_disputed:'⚖ Contest',resubmitted_pending_verification:'👀 Check fix',verified_ready:'✅ Fixed'}[st]||String(st||'').replace(/_/g,' ');}
 function cleanName(v){return String(v||'Product').replace(/\.mp4$/i,'');}
@@ -928,7 +933,7 @@ function corrCardHtml(c){
   if(c.reasonDetail)more.push('<small>'+esc(c.reasonDetail)+'</small>');
   if(c.advice)more.push('<small><b>Find:</b> '+esc(c.advice)+'</small>');
   if(c.disputeNote)more.push('<small><b>Staff:</b> '+esc(c.disputeNote)+'</small>');
-  if(c.rejectedLink)more.push('<small>Old link: <a href="'+esc(c.rejectedLink)+'" target="_blank" rel="noopener">view</a></small>');
+  if(c.rejectedLink)more.push('<small>Old link: <a href="'+esc(safeUrl(c.rejectedLink))+'" target="_blank" rel="noopener">view</a></small>');
   more.push('<small>Row '+c.row+(c.returnedAt?' · Returned '+esc(String(c.returnedAt).slice(0,16)):'')+(c.resubmittedAt?' · Fix sent '+esc(String(c.resubmittedAt).slice(0,16)):'')+(c.resolvedAt?' · Done '+esc(String(c.resolvedAt).slice(0,16)):'')+'</small>');
   var actions='';
   if(c.status==='resubmitted_pending_verification')actions+='<button class="gold" onclick="verifyCorrection('+c.row+')">Verify → Ready</button>';
@@ -984,7 +989,7 @@ function renderOwnerLane(email,keepFocus){
   var slice=list.slice((pg-1)*10,pg*10);
   var body='';
   if(lane==='reserved') body=slice.length?slice.map(function(c){return '<div class="simple"><span class="pill">'+(c.kind==='correction'?'↩ Incorrect':'🔒 Reserved')+'</span><h4>'+esc(cleanName(c.product))+'</h4>'+videoHtml(videoOf(c),'owner-res-'+c.row+'-'+email)+'<details class="more"><summary>More</summary><small>Row '+c.row+' · Since '+esc(String(c.claimedAt||'').slice(0,16))+(c.kind==='correction'?'':' · Until '+esc(String(c.expiresAt||'').slice(0,16)))+'</small></details>'+(c.kind==='correction'?'':'<div class="actions"><button class="ghost" onclick="releaseClaim('+c.row+')">Release</button></div>')+'</div>';}).join(''):'<p>None.</p>';
-  else if(lane==='done') body=slice.length?slice.map(function(x){var st=String(x.outputStatus||'');return '<div class="simple"><span class="pill '+(st==='Ready'||st==='Posted'?'green':'')+'">'+esc(st.replace(/_/g,' ')||'Done')+'</span><h4>'+esc(cleanName(x.product))+'</h4>'+(videoOf(x)?videoHtml(videoOf(x),'owner-done-'+(x.row||x.tracker_row||'')+'-'+email):'')+'<p><small>'+esc(String(x.datetime||'').slice(11,16))+'</small>'+(x.link?' · <a href="'+esc(x.link)+'" target="_blank" rel="noopener">Shopee link</a>':'')+'</p></div>';}).join(''):'<p>None today.</p>';
+  else if(lane==='done') body=slice.length?slice.map(function(x){var st=String(x.outputStatus||'');return '<div class="simple"><span class="pill '+(st==='Ready'||st==='Posted'?'green':'')+'">'+esc(st.replace(/_/g,' ')||'Done')+'</span><h4>'+esc(cleanName(x.product))+'</h4>'+(videoOf(x)?videoHtml(videoOf(x),'owner-done-'+(x.row||x.tracker_row||'')+'-'+email):'')+'<p><small>'+esc(String(x.datetime||'').slice(11,16))+'</small>'+(x.link?' · <a href="'+esc(safeUrl(x.link))+'" target="_blank" rel="noopener">Shopee link</a>':'')+'</p></div>';}).join(''):'<p>None today.</p>';
   else body=slice.length?slice.map(corrCardHtml).join(''):'<p>None. 🎉</p>';
   host.innerHTML='<div class="lanes">'+[['incorrect','↩ Incorrect'],['reserved','🔒 Reserved'],['done','✅ Done'],['fixed','✔ Fixed']].map(function(a){
     return '<button class="'+(lane===a[0]?'active':'')+'" onclick="setOwnerLane(\''+email+'\',\''+a[0]+'\')">'+a[1]+' ('+(d[a[0]]||[]).length+')</button>';}).join('')+'</div>'+
@@ -1004,6 +1009,7 @@ function showOwnerSection(name){
   });
   if(name==='overview') renderOwnerOverview();
   if(name==='payroll') renderOwnerPayroll();
+  if(name==='logs'){ renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs(); } /* lazy: Logs/Totals only when opened */
 }
 function renderOwnerOverview(){
   var host=document.getElementById('ownerKpis'); if(!host||role!=='owner') return;
@@ -1038,7 +1044,7 @@ function renderOwnerPayroll(){
 }
 function loadOwner(){
   loadOwnerVideos();
-  if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){if(role==='owner')loadOwner();},60000);
+  if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){ if(role!=='owner')return; if(window.ownerLogsState&&window.ownerLogsState.editing>=0)return; /* never clobber a log edit */ loadOwner(); },60000);
   return Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); return; }
     r.corrections=(r.corrections||[]).filter(function(x){return !isRemovedVideo(x);});
     r.correctionHistory=(r.correctionHistory||[]).filter(function(x){return !isRemovedVideo(x);});
@@ -1102,7 +1108,7 @@ function loadOwner(){
         '<button class="gold" onclick="adjustLog(\''+s.email+'\',\'deduct\')">Deduct</button>'+
         '<button class="ghost" onclick="adjustLog(\''+s.email+'\',\'add\')">Add</button></div>'+
         '<input id="adjreason-'+s.email+'" placeholder="Reason for log edit (required)">'+
-        (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · cutoff Sat 12:01 AM · payout Tue Dec 22 · no reset until you click Paid'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
+        (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · cutoff Sat 12:01 AM · payout '+nextPayoutLabel()+' · no reset until you click Paid'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
         '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
         paymentHistoryHtml(s.payroll):'')+
         '<div class="settingsrow"><label>Rate $/hr<input id="rate-'+s.email+'" type="number" step="0.01" value="'+s.rate+'"></label>'+
@@ -1140,7 +1146,7 @@ function loadOwner(){
       '<p><button class="gold" onclick="rejectLink()">↩ Return</button></p></details>';
     document.getElementById('owner').innerHTML =
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
-    Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); loadOvertime(); renderStaffSummary(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts(); renderOwnerTotals(); renderOwnerOverview(); renderOwnerPayroll(); refreshPresenceDetails(); if(window.renderOwnerLogs) renderOwnerLogs(); markUpdated('ownerAsOf');
+    Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); loadOvertime(); renderStaffSummary(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts(); if(ownerSection==='logs'){ renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs(); } renderOwnerOverview(); renderOwnerPayroll(); refreshPresenceDetails(); markUpdated('ownerAsOf');
   }).catch(function(){ markStale('ownerAsOf'); });
 }
 async function rejectLink(){
@@ -1244,7 +1250,7 @@ async function addStaff(){
       else loadOwner();
     }).catch(function(){}); }
     document.getElementById('newStaffName').value=''; document.getElementById('newStaffEmail').value='';
-    msg('Staff added: '+r.staffEmail+' — refreshing all owner data…',true); Promise.resolve(loadOwner()).then(function(){ if(window.renderOwnerLogs)window.renderOwnerLogs(); var reflected=document.getElementById('owner').innerHTML.toLowerCase().indexOf(r.staffEmail)>-1; msg(reflected?'✅ '+r.staffEmail+' now reflected in staff cards, totals and logs.':'Staff added, but card not visible yet — tap Refresh.',reflected); });
+    msg('Staff added: '+r.staffEmail+' — refreshing all owner data…',true); Promise.resolve(loadOwner()).then(function(){ if(window.renderOwnerLogs)window.renderOwnerLogs(); var reflected=document.getElementById('owner').innerHTML.toLowerCase().indexOf(r.staffEmail)>-1; if(reflected) showOwnerSection('staff'); msg(reflected?'✅ '+r.staffEmail+' now reflected in staff cards (Staff section), totals and logs.':'Staff added, but card not visible yet — tap Refresh.',reflected); });
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 
@@ -1391,8 +1397,8 @@ function loadMyVideos(){
           '<p><small>Category: <b>'+esc(v.lane||v.category||'pending AI audit')+'</b> · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
           (v.fileName?' · '+esc(v.fileName):'')+
           (v.trackerRow?' · 🔗 queued for Shopee link (tracker row '+v.trackerRow+')':'')+'</small></p>'+
-          (v.driveUrl?'<p><a href="'+esc(v.driveUrl)+'" target="_blank" rel="noopener">▶ Watch video</a>'+
-            (v.productFolderUrl?' · <a href="'+esc(v.productFolderUrl)+'" target="_blank" rel="noopener">📁 Product folder</a>':'')+'</p>':'')+
+          (v.driveUrl?'<p><a href="'+esc(safeUrl(v.driveUrl))+'" target="_blank" rel="noopener">▶ Watch video</a>'+
+            (v.productFolderUrl?' · <a href="'+esc(safeUrl(v.productFolderUrl))+'" target="_blank" rel="noopener">📁 Product folder</a>':'')+'</p>':'')+
           '</div>';
       }).join(''):'<p>None yet. Upload your first product video above.</p>');
   }).catch(function(){ host.innerHTML='<p><small>Could not load uploads — tap Refresh.</small></p>'; });
@@ -1630,7 +1636,7 @@ function loadOwnerVideos(){
           return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
             '<p><small>'+esc(v.staffName||v.staffEmail)+' · Category: <b>'+esc(v.lane||v.category||'pending AI audit')+'</b> · '+
             esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+(v.fileName?' · '+esc(v.fileName):'')+'</small></p>'+
-            (v.driveUrl?'<p><a href="'+esc(v.driveUrl)+'" target="_blank" rel="noopener">▶ Watch video</a></p>':'')+'</div>';
+            (v.driveUrl?'<p><a href="'+esc(safeUrl(v.driveUrl))+'" target="_blank" rel="noopener">▶ Watch video</a></p>':'')+'</div>';
         }).join('')
       : '<p>✅ No videos waiting for AI audit.</p>';
     var movements=(r.movements&&r.movements.length)
@@ -1640,7 +1646,7 @@ function loadOwnerVideos(){
       ? r.duplicates.map(function(v){
           return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
             '<p><small>'+esc(v.staffName||v.staffEmail)+' · Category: '+esc(v.lane||'pending AI audit')+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB</small></p>'+
-            (v.driveUrl?'<p><a href="'+esc(v.driveUrl)+'" target="_blank" rel="noopener">▶ Watch video</a></p>':'')+'</div>';
+            (v.driveUrl?'<p><a href="'+esc(safeUrl(v.driveUrl))+'" target="_blank" rel="noopener">▶ Watch video</a></p>':'')+'</div>';
         }).join('')
       : '<p>No duplicates.</p>';
     host.innerHTML='<h3>🎬 Product videos</h3>'+
@@ -1649,7 +1655,7 @@ function loadOwnerVideos(){
       big(m.duplicates||0,'♻️ Duplicates')+'</div>'+
       perStaff+
       '<p><small>🤖 AI audit in queue — Muse audits hourly, owner does not need to approve. Duplicates are detected automatically.</small>'+
-      (r.duplicatesFolderUrl?' <a href="'+esc(r.duplicatesFolderUrl)+'" target="_blank" rel="noopener">📁 Duplicates folder</a>':'')+'</p>'+
+      (r.duplicatesFolderUrl?' <a href="'+esc(safeUrl(r.duplicatesFolderUrl))+'" target="_blank" rel="noopener">📁 Duplicates folder</a>':'')+'</p>'+
       '<details class="ops"><summary>♻️ Duplicates ('+(m.duplicates||0)+') — moved to Duplicates folder, not output</summary>'+dupList+'</details>'+
       '<details class="ops"'+(m.pending?' open':'')+'><summary>🤖 AI audit in queue ('+m.pending+') — Muse audits hourly, owner does not need to approve · no faces · no watermark · not famous creators</summary>'+pending+'</details>'+
       '<details class="ops"><summary>Recent movements</summary>'+movements+'</details>';
@@ -1668,15 +1674,15 @@ function loadOvertime(){
       var host=document.getElementById('ot-'+o.email); if(!host) return;
       var excessH=Math.round(o.excessTodayMinutes/60*100)/100;
       var pend=(o.pendingExcessDays||[]).map(function(d){
-        return '<p><small>⏰ '+d.date+': excess '+fmtHM(d.excessMinutes)+' unapproved</small></p>'; }).join('');
+        return '<p><small>⏰ '+esc(d.date)+': excess '+fmtHM(d.excessMinutes)+' unapproved</small></p>'; }).join('');
       var recent=(o.recentApprovals||[]).slice(0,5).map(function(a){
-        return '<p><small>✅ '+a.date+': +'+a.approvedHours+'h overtime approved'+(a.reason?' — '+esc(a.reason):'')+'</small></p>'; }).join('');
+        return '<p><small>✅ '+esc(a.date)+': +'+esc(a.approvedHours)+'h overtime approved'+(a.reason?' — '+esc(a.reason):'')+'</small></p>'; }).join('');
       host.innerHTML='<div class="simple"><h4>⏰ Overtime — '+esc(o.email)+'</h4>'+
         '<p>Actual today <b>'+fmtHM(o.actualTodayMinutes)+'</b> / cap '+fmtHM(o.dailyCapMinutes)+
         ' · Excess today <b>'+fmtHM(o.excessTodayMinutes)+'</b>'+
         ' · Approved OT today <b>'+fmtHM(o.approvedOvertimeTodayMinutes)+'</b>'+
         ' · Excess this week '+fmtHM(o.excessWeekMinutes)+'</p>'+pend+
-        '<div class="adjrow"><label>Date<input id="otdate-'+esc(o.email)+'" type="date" value="'+o.date+'"></label>'+
+        '<div class="adjrow"><label>Date<input id="otdate-'+esc(o.email)+'" type="date" value="'+esc(o.date)+'"></label>'+
         '<label>Approve overtime (hours)<input id="oth-'+esc(o.email)+'" type="number" min="0" step="0.25" value="'+excessH+'"></label>'+
         '<button class="gold" onclick="approveOvertimeUI(\''+o.email+'\')">Approve overtime</button></div>'+
         '<input id="otreason-'+esc(o.email)+'" placeholder="Reason (optional)">'+recent+'</div>';
@@ -1771,7 +1777,9 @@ function setOwnerTotalsRange(r){ ownerTotalsRange=r; renderOwnerTotals(); }
 function parseWall(v){ var t=dtLocal(v); return t?new Date(t+':00Z'):null; } /* Manila wall as UTC pseudo-instant: diffs/date-keys tz-proof */
 function manilaTodayKey(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}); }
 function totalsTableHtml(staff, note){
-  var rows=(staff||[]).filter(function(x){ return ['cadlume@gmail.com','emcadlum@gmail.com'].indexOf(String(x.staff||'').toLowerCase())<0; });
+  var testEmails={}; (lastOwnerStaff||[]).forEach(function(s){ if(/\(test\)/i.test(s.name||'')) testEmails[String(s.email).toLowerCase()]=1; });
+  var rows=(staff||[]).filter(function(x){ var e=String(x.staff||'').toLowerCase();
+    return e!==String(myEmail||'').toLowerCase() && !testEmails[e] && !x.isOwner && !x.isTest; });
   var btn=function(r,label){ return '<button class="'+(ownerTotalsRange===r?'gold':'ghost')+'" onclick="setOwnerTotalsRange(\''+r+'\')">'+label+'</button>'; };
   var head='<h3>Totals</h3><div class="row" style="justify-content:flex-start">'+btn('all','All-time')+btn('today','Today')+btn('period','This period')+'</div>';
   if(!rows.length) return head+'<p>None.</p>';
@@ -1861,7 +1869,7 @@ function saveSettings(email){
  */
 (function () {
   var TABS = ['Presence', 'Sessions', 'Insertions', 'Reservations', 'Corrections', 'Skips'];
-  var state = { tab: 'Sessions', rows: [], editing: -1 };
+  var state = { tab: 'Sessions', rows: [], editing: -1 }; window.ownerLogsState = state;
   function call(a, p) {
     if (typeof window.OWNER_LOG_API === 'function') return window.OWNER_LOG_API(a, p);
     if (typeof window.api === 'function') return window.api(a, p);
