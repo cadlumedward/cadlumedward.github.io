@@ -301,7 +301,15 @@ function renderClockBar(){ var el=document.getElementById('who'); if(typeof rend
 function clockInUI(){ api('clockIn').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadQueue(true); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function clockOutUI(){ api('clockOut').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=capState.capReached; capState.capReached=!!capReached; capState.timerStopped=!!capReached; if(message) capState.message=message; if(capState.capReached&&!was) msg(capState.message||'Assigned hours reached — timer stopped. You may stay logged in; work actions are paused.',false); }
-var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = localStorage.getItem('tok') || '', queueData = [], role = localStorage.getItem('role') || '', myEmail = localStorage.getItem('email') || '';
+var WORKSPACES={edward:{id:'edward',name:'Budol Staff Platform',label:'Edward workspace',ownerName:'Edward',ownerEmail:'cadlume@gmail.com',api:'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec',lanes:['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'],prefix:'',fallback:[{email:'juliuskarlvargas2@gmail.com',name:'Julius',jobRole:'qa_labeler,capturer'},{email:'mangauangirizze@gmail.com',name:'Irizze',jobRole:'qa_labeler'},{email:'maicaalahid@gmail.com',name:'Jamaica',jobRole:'qa_labeler,capturer'},{email:'emcadlum@gmail.com',name:'Edward (test)',jobRole:'qa_labeler,capturer'}]},rem:{id:'rem',name:'REM Staff Platform',label:'REM workspace',ownerName:'REM Owner',ownerEmail:'hr.remblockchain@gmail.com',api:'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec',lanes:['KusinaBudol PH','BeautyBudol PH','PetBudol PH'],prefix:'rem_',fallback:[{email:'odanagremilyn@gmail.com',name:'REM Tester',jobRole:'qa_labeler,capturer'}]}};
+var WS_ID=new URLSearchParams(location.search).get('ws')==='rem'?'rem':'edward',WS=WORKSPACES[WS_ID];
+function wsKey(k){return WS.prefix+k;}
+var API=WS.api,token=localStorage.getItem(wsKey('tok'))||'',queueData=[],role=localStorage.getItem(wsKey('role'))||'',myEmail=localStorage.getItem(wsKey('email'))||'';
+document.title=WS.name;
+window.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('h1').forEach(function(e){if(/Staff Platform/.test(e.textContent))e.textContent=WS.name;});
+document.querySelectorAll('*').forEach(function(e){if(e.children.length===0&&e.textContent==='Staff workspace')e.textContent=WS.label;});
+if(WS_ID==='rem'){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){n.nodeValue=n.nodeValue.replace(/Edward/g,'REM Owner').replace(/Gadget\/Bahay\/Talyer\/Regalo/g,'Kusina/Beauty/Pet').replace(/Talyer → Regalo → Gadget → Bahay/g,'Kusina → Beauty → Pet');}}
+if(WS.api.indexOf('PENDING')===0){var b=document.createElement('div');b.style.cssText='background:#7a1f1f;color:#fff;padding:12px;text-align:center;font-weight:700';b.textContent='REM workspace setup pending — backend not deployed yet';document.body.prepend(b);}});
 function toggleEye(id,btn){ var i=document.getElementById(id); var show=i.type==='password'; i.type=show?'text':'password'; btn.textContent=show?'🙈':'👁'; btn.setAttribute('aria-label',show?'Hide password':'Show password'); i.focus(); }
 var toastTimer=null;
 function msg(t, ok){ var m=document.getElementById('msg'); m.textContent=t; m.className='toast '+(ok?'okm':'err'); m.style.display='block';
@@ -413,11 +421,7 @@ function roleLockHtml(lock){
   return '<small>Role can be changed anytime — reflects immediately.</small>';
 }
 
-var FALLBACK_STAFF=[
- {email:'juliuskarlvargas2@gmail.com',name:'Julius',jobRole:'qa_labeler,capturer'},
- {email:'mangauangirizze@gmail.com',name:'Irizze',jobRole:'qa_labeler'},
- {email:'maicaalahid@gmail.com',name:'Jamaica',jobRole:'qa_labeler,capturer'},
- {email:'emcadlum@gmail.com',name:'Edward (test)',jobRole:'qa_labeler,capturer'}];
+var FALLBACK_STAFF=WS.fallback;
 function roleDropdownValue(jr){ var ids=parseRoleIds(jr);
   if(ids.indexOf('qa_labeler')>-1&&ids.indexOf('capturer')>-1) return 'qa_labeler,capturer';
   if(ids.indexOf('capturer')>-1) return 'capturer';
@@ -557,8 +561,8 @@ function api(action, extra, tries){
     throw e;
   });
 }
-function saveSession(){ localStorage.setItem('tok',token); localStorage.setItem('role',role); localStorage.setItem('email',myEmail); }
-function clearSession(){ localStorage.removeItem('tok'); localStorage.removeItem('role'); localStorage.removeItem('email'); localStorage.removeItem('mustChange'); sessionStorage.removeItem('tok'); token=''; role=''; myEmail=''; }
+function saveSession(){ localStorage.setItem(wsKey('tok'),token); localStorage.setItem(wsKey('role'),role); localStorage.setItem(wsKey('email'),myEmail); }
+function clearSession(){ localStorage.removeItem(wsKey('tok')); localStorage.removeItem(wsKey('role')); localStorage.removeItem(wsKey('email')); localStorage.removeItem(wsKey('mustChange')); sessionStorage.removeItem('tok'); token=''; role=''; myEmail=''; }
 function enterApp(mustChange){
   lastActivity=Date.now();
   renderClockBar();
@@ -574,13 +578,13 @@ function restoreSession(){
   // Show the app immediately from saved session; validate in background.
   // Only an explicit auth error ends the session — transient/network/backend
   // errors must never log the user out.
-  if (role && myEmail){ enterApp(localStorage.getItem('mustChange')==='1'); msg('Welcome back, '+myEmail, true); }
+  if (role && myEmail){ enterApp(localStorage.getItem(wsKey('mustChange'))==='1'); msg('Welcome back, '+myEmail, true); }
   api('myStats').then(function(r){
     if (isAuthError(r)){ clearSession(); msg('Session expired — please log in again.', false);
       setTimeout(function(){ location.reload(); }, 1500); return; }
     if (!r.ok){ msg('Connection hiccup — you are still logged in. Data will refresh shortly.', false); return; }
     myEmail = r.email || myEmail; saveSession();
-    if (!role){ role='staff'; saveSession(); enterApp(localStorage.getItem('mustChange')==='1'); }
+    if (!role){ role='staff'; saveSession(); enterApp(localStorage.getItem(wsKey('mustChange'))==='1'); }
   }).catch(function(){ msg('Connection hiccup — you are still logged in. Please wait a moment and refresh data.', false); });
 }
 function login(){
@@ -588,7 +592,7 @@ function login(){
     password:document.getElementById('password').value}).then(function(r){
     if(!r.ok) return msg(r.error);
     token = r.token; role = r.role; myEmail = r.email; saveSession();
-    if (r.mustChange) localStorage.setItem('mustChange','1'); else localStorage.removeItem('mustChange');
+    if (r.mustChange) localStorage.setItem(wsKey('mustChange'),'1'); else localStorage.removeItem(wsKey('mustChange'));
     if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
     applyCap(r.cap,r.capReached,r.message); applyClock(r);
     enterApp(r.mustChange);
@@ -674,7 +678,7 @@ async function forceLogout(email){
 function changePw(){
   api('changePassword', {newPassword:document.getElementById('newpw').value}).then(function(r){
     if(!r.ok) return msg(r.error);
-    localStorage.removeItem('mustChange'); document.getElementById('changeCard').classList.add('hidden'); msg('Password saved.', true);
+    localStorage.removeItem(wsKey('mustChange')); document.getElementById('changeCard').classList.add('hidden'); msg('Password saved.', true);
   });
 }
 async function logout(){
@@ -925,7 +929,7 @@ function renderReserveBar(){
   el.innerHTML=(capState.capReached?'<div class="correction">⏸ <b>Timer stopped.</b></div>':'')+(corr?'<div class="correction">↩ <b>'+corr+' incorrect'+(corrFix?' — fix '+corrFix+' first':'')+(corrDisputed?' · '+corrDisputed+' contested, waiting re-check — reserve more below':'')+'.</b> <button class="gold" onclick="setQueueLane(\'incorrect\')">See incorrect ('+corr+')</button></div>':'')+
     '<p>'+stat(corr,'↩ Incorrect')+stat(actionable+' / 10','Reserved')+stat((pend===null||pend===undefined?'—':pend+' / 10'),'Pending (reserved+submitted)')+stat(queueMeta.availableCount||0,'Available')+'</p>'+(capState.capReached?'':!clockState.clockedIn?'<p><button class="gold" id="reserveBtn" disabled>▶ Clock in first to Reserve</button></p>':corr>0?'<p><button class="gold" id="reserveBtn" disabled>⛔ Finish corrections first ('+corr+' incorrect open)</button></p>':pendBlocked?'<p><button class="gold" id="reserveBtn" disabled>⛔ Pending cap '+pend+'/10 — finish pending first</button></p>':actionable<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">Reserve '+(actionable?'more':'10')+'</button></p>':'<p><small>Batch full (10).</small></p>');
 }
-var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
+var LANES=WS.lanes;
 function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function safeUrl(v){ var u=String(v||'').trim(); return /^https?:\/\//i.test(u)?u:'#'; } /* sheet links: http(s) only, never javascript:/data: */
 function driveFileId(url){
