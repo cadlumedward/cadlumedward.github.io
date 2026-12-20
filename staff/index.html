@@ -125,6 +125,15 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 @media (max-width:640px){#panel-owner .bigstats,#ownerKpis .bigstats{grid-template-columns:repeat(3,1fr)}
  .ownernav button{flex:1 1 30%;font-size:12.5px;padding:8px 4px}}
 @media (max-width:400px){#panel-owner .bigstats,#ownerKpis .bigstats{grid-template-columns:repeat(2,1fr)}}
+/* v21 owner compact audit */
+#panel-owner .rolechange{padding:8px 10px;margin:8px 0}
+#panel-owner .rolechange select{margin:4px 0;height:42px;min-height:42px}
+#panel-owner .staffhead h3{font-size:17px}
+#panel-owner .presence-detail{font-size:11.5px}
+#panel-owner .stafftoggle{min-height:40px;padding:9px 14px}
+#panel-owner p{margin:6px 0}
+#ownerKpis .bigstats{grid-template-columns:repeat(4,1fr)}
+@media (max-width:640px){#ownerKpis .bigstats{grid-template-columns:repeat(2,1fr)}#panel-owner .staffcard .bigstats{grid-template-columns:repeat(4,1fr);gap:5px}#panel-owner .staffcard .bigstat b{font-size:16px}#panel-owner .staffcard .bigstat span{font-size:9px}}
 </style></head><body>
 <header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div></header>
 <main>
@@ -167,7 +176,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="ownersec-overview" class="ownersection"><h2>Overview</h2>
 <div id="ownerKpis"><p><small>Loading…</small></p></div>
 <div id="ownerSummary"></div></div>
-<div id="ownersec-staff" class="ownersection hidden"><h2>Staff</h2><p><b>👥 All staff — assign role:</b> pick from the <b>dropdown</b> beside each staff. It saves and reflects <b>immediately</b> (no Save button).</p><div id="ownerStaffRoles"></div>
+<div id="ownersec-staff" class="ownersection hidden"><h2>Staff / Roles</h2><p><small>👥 Change role in each staff card dropdown — saves &amp; reflects <b>immediately</b>, no Save button, no lock.</small></p><div id="ownerStaffRoles"></div>
 <details class="ops" id="addStaffBox"><summary>➕ Add staff</summary>
 <div class="row"><input id="newStaffName" placeholder="Staff name (e.g. Maria Santos)">
 <input id="newStaffEmail" type="email" placeholder="Staff email (login)"></div>
@@ -435,10 +444,11 @@ function assignRoleDropdown(email,sel){
 }
 function renderOwnerStaffRoles(){
   var host=document.getElementById('ownerStaffRoles'); if(!host) return;
-  var list=(lastOwnerStaff&&lastOwnerStaff.length)?lastOwnerStaff:FALLBACK_STAFF;
+  if(lastOwnerStaff&&lastOwnerStaff.length){ host.innerHTML=''; return; } /* live staff cards below already carry the role dropdown — no duplicate list */
+  var list=FALLBACK_STAFF;
   host.innerHTML='<div class="staffgrid">'+list.map(function(s){
     return '<div class="staffcard"><h3>'+esc(s.name||s.email)+'</h3><small>'+esc(s.email)+'</small><br>'+roleDropdownHtml(s,'stafftop')+'</div>';
-  }).join('')+'</div>'+((lastOwnerStaff&&lastOwnerStaff.length)?'':'<p><small>Showing staff list — live data loading/refreshing…</small></p>');
+  }).join('')+'</div><p><small>Showing staff list — live data loading/refreshing…</small></p>';
 }
 function roleChangeHtml(s,scope){
   return '<div class="rolechange"><h4>🔀 Change Role / Lane — '+esc(s.name||s.email)+'</h4>'+roleDropdownHtml(s,scope)+'</div>';
@@ -1162,6 +1172,7 @@ function showOwnerSection(name){
     if(btn) btn.classList.toggle('active',x===name);
   });
   if(name==='overview') renderOwnerOverview();
+  if(name==='videos'){ lastOwnerVideosAt=Date.now(); loadOwnerVideos(); }
   if(name==='roles'){ renderStaffRoleAssign(); renderLaneAccess(); }
   if(name==='staff'){ renderOwnerStaffRoles(); if(typeof loadOwner==='function') loadOwner(); }
   if(name==='payroll') renderOwnerPayroll();
@@ -1183,12 +1194,11 @@ function renderOwnerOverview(){
   var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
   host.innerHTML='<div class="bigstats">'+
     big(output,'Total output','gold')+big(verified,'🔗 Verified','good')+
-    big(incorrect,'Incorrect open',incorrect?'bad':'')+big(acc,'Accuracy (verified ÷ verified+incorrect open)')+big(apprRate,'🎬 Approval rate')+
-    big(m.pending||0,'🎬 Videos pending 🤖')+big(m.approved||0,'🎬 Approved','good')+
-    big(m.rejected||0,'🎬 Rejected',m.rejected?'bad':'')+big(m.duplicates||0,'♻️ Duplicates')+
+    big(incorrect,'Incorrect open',incorrect?'bad':'')+big(acc,'Accuracy')+
+    big(m.pending||0,'🎬 Videos pending 🤖',m.pending?'bad':'')+big(m.approved||0,'🎬 Approved','good')+
     big(avail===null?'—':avail,'Available pool')+
     big(money3(payDue),'💰 Pending payment ('+(Math.round(payHours*100)/100)+'h · payout '+nextPayoutLabel()+')','gold')+'</div>'+
-    '<p><b>Bottleneck:</b> '+bottleneck+' · OT excess pending '+fmtHM(otPend)+'</p><p><small>💰 Pending payment = unpaid since last payment (incl. current open session), always visible. Available pool = products staff can Reserve now. Videos are audited by Muse 🤖 — no owner approval needed.</small></p>';
+    '<p><b>Bottleneck:</b> '+bottleneck+' · OT excess pending '+fmtHM(otPend)+'</p><p><small>🎬 Approval rate '+apprRate+' · Rejected '+(m.rejected||0)+' · ♻️ Duplicates '+(m.duplicates||0)+' · Accuracy = verified ÷ (verified+incorrect open). Pending payment always visible until paid.</small></p>';
 }
 function renderOwnerPayroll(){
   var host=document.getElementById('ownerPayrollList'); if(!host||role!=='owner') return;
@@ -1204,11 +1214,12 @@ function renderOwnerPayroll(){
   }).join('');
   host.innerHTML='<p><b>💰 Total pending payment: '+money3(total)+' ('+(Math.round(totalHrs*100)/100)+'h) · payout '+nextPayoutLabel()+'</b></p>'+
     '<div class="summarywrap"><table><tr><th>Staff</th><th>Pending hours</th><th>Rate</th><th>Pending payment</th><th>Since</th><th>Payout</th><th></th></tr>'+rows+
-    '<tr><td><b>Total pending</b></td><td><b>'+(Math.round(totalHrs*100)/100)+'h</b></td><td></td><td><b>$'+(Math.round(total*100)/100)+'</b></td><td></td><td></td><td></td></tr></table></div>'+
+    '<tr><td><b>Total pending</b></td><td><b>'+(Math.round(totalHrs*100)/100)+'h</b></td><td></td><td><b>'+money3(total)+'</b></td><td></td><td></td><td></td></tr></table></div>'+
     '<p><small>Previous cutoff unpaid stays visible until paid. Mark Paid pays previous first (closed link + approved upload snapshot); open estimate never paid.</small></p>';
 }
+var lastOwnerVideosAt=0,lastPresenceAt=0;
 function loadOwner(){
-  loadOwnerVideos();
+  if(ownerSection==='videos'||Date.now()-lastOwnerVideosAt>60000){ lastOwnerVideosAt=Date.now(); loadOwnerVideos(); }
   /* owner auto-refresh via v20 liveSync 20s (edit-guarded) */
   renderOwnerStaffRoles(); return Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); renderOwnerStaffRoles(); msg('⚠️ Staff live data failed: '+(r.error||'unknown')+' — staff list still shown above, tap Refresh.',false); return; } r.staff=r.staff||[];
     r.corrections=(r.corrections||[]).filter(function(x){return !isRemovedVideo(x);});
@@ -1314,7 +1325,7 @@ function loadOwner(){
       '<p><button class="gold" onclick="rejectLink()">↩ Return</button></p></details>';
     document.getElementById('owner').innerHTML =
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
-    renderOwnerStaffRoles(); Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); loadOvertime(); renderStaffSummary(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts(); if(ownerSection==='logs'){ renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs(); } renderOwnerOverview(); renderOwnerPayroll(); refreshPresenceDetails(); markUpdated('ownerAsOf');
+    renderOwnerStaffRoles(); Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); loadOvertime(); renderStaffSummary(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts(); if(ownerSection==='logs'){ renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs(); } renderOwnerOverview(); renderOwnerPayroll(); if(Date.now()-lastPresenceAt>60000){lastPresenceAt=Date.now();refreshPresenceDetails();} markUpdated('ownerAsOf');
   }).catch(function(e){ markStale('ownerAsOf'); renderOwnerStaffRoles(); msg('⚠️ Staff loading error — staff list shown above, tap Refresh.',false); });
 }
 async function rejectLink(){
@@ -1437,11 +1448,11 @@ function renderStaffSummary(){
     var acc=denom?Math.round(s.verified/denom*100)+'%':'—';
     return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(jobRoleLabel(s.jobRole))+'</small></td>'+
       '<td><b>'+(s.verified+v.approved)+'</b></td><td>'+s.verified+'</td><td>'+s.incorrect+'</td>'+
-      '<td>'+acc+'</td><td>'+(s.clockedIn?'🟢 In':'⚪ Out')+'<br><small>'+esc(s.sessionType||'')+'</small></td><td>'+(s.incorrectOpen!==undefined?s.incorrectOpen:s.incorrect)+'</td><td>'+(s.pendingFirst!==undefined?s.pendingFirst+'/10':'—')+'</td><td>'+(s.pendingPayment?money3(s.pendingPayment.amount):'—')+'</td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td><td>'+(v.duplicates||0)+'</td></tr>';
+      '<td>'+acc+'</td><td>'+(s.clockedIn?'🟢 In':'⚪ Out')+'<br><small>'+esc(s.sessionType||'')+'</small></td><td>'+(s.pendingFirst!==undefined?s.pendingFirst+'/10':'—')+'</td><td>'+(s.pendingPayment?money3(s.pendingPayment.amount):'—')+'</td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td><td>'+(v.duplicates||0)+'</td></tr>';
   }).join('');
   host.innerHTML='<h3>📊 All staff summary</h3><div class="summarywrap"><table>'+
-    '<tr><th>Staff · roles</th><th>Total output</th><th>🔗 Verified</th><th>Incorrect open</th><th>Clock</th><th>Incorrect</th><th>Pending</th><th>Pending pay</th>'+
-    '<th>Accuracy</th><th>🎬 Approved</th><th>Pending</th><th>Rejected</th><th>♻️ Duplicates</th></tr>'+rows+'</table></div>'+
+    '<tr><th>Staff · roles</th><th>Output</th><th>🔗 Verified</th><th>Incorrect</th><th>Accuracy</th><th>Clock</th><th>Pending/10</th><th>Pending pay</th>'+
+    '<th>🎬 Approved</th><th>🎬 Pending</th><th>Rejected</th><th>♻️ Dup</th></tr>'+rows+'</table></div>'+
     '<p><small>Total output = verified links + approved videos (duplicates never count). Accuracy = verified ÷ (verified + incorrect open).</small></p>';
 }
 function updateRoleCounts(){
