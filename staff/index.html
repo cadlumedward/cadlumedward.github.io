@@ -246,9 +246,9 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Watch the video first</b> (Watch video / Preview here) before inserting any link — confirm the product in the video matches the product name.</li>
 <li><b>Wrong category?</b> Use the Category/Page dropdown + <b>Remap</b> to move the video to the correct lane (Gadget/Bahay/Talyer/Regalo). Every remap is logged with your email.</li>
 <li><b>No idle/cap logout:</b> you stay logged in until you log out yourself (or Edward logs you out) — even past your assigned hours. Clock Out when done link work; logout alone does not stop timer.</li>
-<li><b>Payroll:</b> cutoff <b>Sunday 12:01 AM to Saturday 11:59 PM PH</b>. <b>This payout: <span class="payoutDate">Tuesday</span>.</b> Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
+<li><b>Payroll:</b> cutoff <b>Monday 12:01 AM to Sunday 11:59 PM PH</b>. <b>Salary: Tuesday</b> (<span class="payoutDate">Tuesday</span> for current cutoff). Previous unpaid stays visible until Edward marks it paid. Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Pay. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
-<li><b>No weekly work limit:</b> 10h/week is your paid <b>base</b> threshold, not a block — you can keep working even after 10h, including Saturday/Sunday with no daily cap. Time past base records as <b>excess overtime pending Edward approve/reject</b>: approved pays, rejected pays $0 and is final. <b>Weekday daily limit kept:</b> weekday work pauses at 2h/day + approved overtime until after 12:01 AM next day (Philippine time). You may stay logged in — no auto-logout.</li>
+<li><b>Shopee link lane:</b> 10 hours maximum a week. Overtime optional on weekends, subject to Edward approve/reject. Weekday work pauses at 2h/day + approved overtime.</li><li><b>Uploads:</b> no limit, upload anytime, no need to clock in. Approved upload = $0.075.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
 <li><b>Roles:</b> you can have multiple roles. 🔗 QA Labeler = insert Shopee links only. 🎬 Capturer = upload product videos only. Staff with both roles see both lanes. Your tabs show only the lanes your roles allow. No faces, no watermark, not from famous content creators. Uploaded ≠ output — only audit-approved videos count.</li>
 </ul></section>
@@ -755,7 +755,7 @@ function loadStats(){
         stat(s.correctionsReturned+' / 5','↩ incorrect open — fix first')+stat(pendFirst+(s.correctionsResubmitted||0),'⏳ waiting check')+stat(s.linksToday,'✅ verified today')+stat(s.hoursToday+'h'+(r.cap&&r.cap.isWeekend?'':' / '+capTodayHours(r.cap,r.hrsDay)+'h'),'paid today'))
       + '<details class="more"><summary>More details</summary>'
       + (capOnly?'':'<p>'+stat(s.submittedUnique,'total tasks (all-time)')+stat(s.netOutput,'verified Ready (all-time)')+stat(s.correctionsResubmitted,'fixed, waiting check')+stat(s.skips,'skips')+(r.cap?stat(fmtHM(r.cap.baseWeekMinutes!==undefined?r.cap.baseWeekMinutes:0)+' / '+fmtHM(r.cap.weeklyCapMinutes||600),'weekly base · excess pending '+fmtHM(r.cap.pendingExcessWeekMinutes||0)):'')+stat(s.hoursWeek+'h','paid this week')+'</p>')
-      + '<p><small>Rate: '+esc(rateLabel(myPerms,r.rate,pendingPaymentOf(r.payroll,r.rate)))+' · Cutoff Sun 12:01 AM–Sat 11:59 PM PH · Payout '+nextPayoutLabel()+(r.payroll&&r.payroll.lastPaid?' · Last paid $'+r.payroll.lastPaid.amount+' '+r.payroll.lastPaid.datetime:'')+'. Previous unpaid stays until Edward marks paid.'+(myPerms.upload_lane?' Only approved uploads earn $0.075.':'')+'</small></p>'
+      + '<p><small>Rate: '+esc(rateLabel(myPerms,r.rate,pendingPaymentOf(r.payroll,r.rate)))+' · Cutoff Monday 12:01 AM–Sunday 11:59 PM PH · Salary Tuesday · '+nextPayoutLabel()+(r.payroll&&r.payroll.lastPaid?' · Last paid $'+r.payroll.lastPaid.amount+' '+r.payroll.lastPaid.datetime:'')+'. Previous unpaid stays until Edward marks paid.'+(myPerms.upload_lane?' Only approved uploads earn $0.075.':'')+'</small></p>'
       + (myPerms.link_lane?'<div id="myOvertime"></div>'+currentLogsHtml(s):'')
       + paymentHistoryHtml(r.payroll)
       + '</details>';
@@ -1081,10 +1081,14 @@ function toggleStaffDetail(email){
   if(openStaffDetail){ var d=document.querySelector('.staffdetail[data-email="'+openStaffDetail+'"]');
     if(d) d.scrollIntoView({behavior:'smooth',block:'nearest'}); }
 }
-function nextPayoutLabel(){ /* payout every Tuesday (Manila); today if Tuesday */
+function nextTuesdayLabel(){ var parts=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}).split('-');
+  var d=new Date(Date.UTC(+parts[0],+parts[1]-1,+parts[2]));
+  d.setUTCDate(d.getUTCDate()+((2-d.getUTCDay()+7)%7||7));
+  return d.toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'short',day:'numeric'}); }
+function nextPayoutLabel(){ /* current Mon-Sun cutoff salary: Tuesday after Sunday */
   var parts=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}).split('-');
   var d=new Date(Date.UTC(+parts[0],+parts[1]-1,+parts[2]));
-  d.setUTCDate(d.getUTCDate()+((2-d.getUTCDay()+7)%7));
+  d.setUTCDate(d.getUTCDate()+((7-d.getUTCDay())%7)+2);
   return d.toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'short',day:'numeric'}); }
 function money3(n){ var v=Math.round((Number(n)||0)*1000)/1000; return '$'+v.toFixed(3).replace(/0$/,''); }
 function pendingPaymentOf(payroll,rate){
@@ -1102,8 +1106,8 @@ function rateLabel(perms,rate,pp){
 }
 function earningsParts(pp,perms,rate){
   var parts=[];
-  if(perms.link_lane||Number(pp.linkAmount)||Number(pp.hours)) parts.push('🔗 Link '+money3(pp.linkAmount||0)+' ('+(pp.hours||0)+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr)');
-  if(perms.upload_lane||Number(pp.uploadAmount)||Number(pp.uploadCount)) parts.push('🎬 Upload '+money3(pp.uploadAmount||0)+' ('+(pp.uploadCount||0)+' approved × $0.075)');
+  if(perms.link_lane||Number(pp.linkAmount)||Number(pp.hours)) parts.push('🔗 Shopee link earning: '+money3((Number(pp.linkAmount)||0)+(Number(pp.openAmount)||0))+' ('+(pp.hours||0)+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr)');
+  if(perms.upload_lane||Number(pp.uploadAmount)||Number(pp.uploadCount)) parts.push('🎬 Upload earning: '+money3(pp.uploadAmount||0)+' ('+(pp.uploadCount||0)+' approved × $0.075)');
   return parts.length?parts.join(' + '):'No earnings yet';
 }
 function earningsSplit(pp,perms,rate){
@@ -1121,12 +1125,19 @@ function renderEarningsBar(){
   if(typeof profileLoaded!=='undefined'&&!profileLoaded){ el.innerHTML='<b>💰 Earnings</b> <small>loading role + rate…</small>'; return; }
   var pp=myEarningsCache?pendingPaymentOf(myEarningsCache.payroll,myEarningsCache.rate):pendingPaymentOf(null,0);
   var rate=myEarningsCache?myEarningsCache.rate:pp.rate;
-  el.innerHTML='<b>💰 Pending: '+money3(pp.amount)+'</b> · '+esc(jobRoleLabel(jobRole))+' · <b>'+esc(rateLabel(myPerms,rate,pp))+'</b>'+((myPerms.upload_lane||pp.uploadCount)?' · '+(pp.uploadCount||0)+' approved':'')+'<br><small>Previous: '+money3((pp.previous||{}).amount||0)+' · Current: '+money3((pp.current||{}).amount||0)+'</small>';
+  el.innerHTML='🎬 <b>Upload earning: '+money3(pp.uploadAmount||0)+'</b> <small>('+(pp.uploadCount||0)+' approved × $0.075)</small><br>🔗 <b>Shopee link earning: '+money3((Number(pp.linkAmount)||0)+(Number(pp.openAmount)||0))+'</b> <small>('+(pp.hours||0)+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr)</small><br>💰 <b>Total earning: '+money3(pp.amount)+'</b> <small>· Previous unpaid '+money3((pp.previous||{}).amount||0)+' · Current '+money3((pp.current||{}).amount||0)+'</small>';
 }
 function pendingPaymentHtml(payroll,rate,perms){
   perms=perms||myPerms;
   var pp=pendingPaymentOf(payroll,rate);
-  return '<div class="simple" style="border:2px solid #d9a441"><h3>💰 Pending payment: '+money3(pp.amount)+'</h3><p>'+esc(earningsParts(pp,perms,rate))+'<br><small><b>Previous cutoff unpaid: '+money3((pp.previous||{}).amount||0)+'</b> · <b>Current running: '+money3((pp.current||{}).amount||0)+'</b></small></p></div>';
+  return '<div class="simple" style="border:2px solid #d9a441">'
+    +'<p>🎬 <b>Upload earning: '+money3(pp.uploadAmount||0)+'</b> <small>('+(pp.uploadCount||0)+' approved × $0.075)</small></p>'
+    +'<p>🔗 <b>Shopee link earning: '+money3((Number(pp.linkAmount)||0)+(Number(pp.openAmount)||0))+'</b> <small>('+(pp.hours||0)+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr)</small></p>'
+    +'<h3>💰 Total earning: '+money3(pp.amount)+'</h3>'
+    +'<p><small><b>Previous unpaid: '+money3((pp.previous||{}).amount||0)+'</b> · <b>Current: '+money3((pp.current||{}).amount||0)+'</b></small></p>'
+    +'<p><small>Cutoff: Monday 12:01 AM to Sunday 11:59 PM · Salary: Tuesday<br>'
+    +'Shopee link lane: 10 hours maximum a week, overtime optional on weekends.<br>'
+    +'Uploads: no limit, can upload anytime, no need to clock in.</small></p></div>';
 }
 function manilaToday(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}); }
 function plainStatus(st){return {returned:'↩ Fixing',returned_disputed:'⚖ Contest',resubmitted_pending_verification:'👀 Check fix',verified_ready:'✅ Fixed'}[st]||String(st||'').replace(/_/g,' ');}
@@ -1249,7 +1260,7 @@ function renderOwnerPayroll(){
     var pp=s.pendingPayment||pendingPaymentOf(null,s.rate);
     var due=Number(pp.amount)||0, hrs=Number(pp.hours)||0; total+=due; totalHrs+=hrs;
     var prev=pp.previous||{},cur=pp.current||{},which=prev.amount>0?'previous':'current',wb=which==='previous'?prev:cur;
-    var perms=permsForRoleId(s.jobRole); return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(s.email)+'<br>'+esc(jobRoleLabel(s.jobRole))+'</small></td><td>'+(perms.link_lane||hrs?hrs+'h':'—')+'</td><td>'+esc(rateLabel(perms,s.rate,pp))+'</td><td><b>'+money3(due)+'</b><br><small>'+esc(earningsParts(pp,perms,s.rate))+earningsSplit(pp,perms,s.rate)+'</small></td><td>Sun 00:01–Sat 23:59 PH</td><td>'+esc(pp.nextPayout||nextPayoutLabel())+'</td>'+
+    var perms=permsForRoleId(s.jobRole); return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(s.email)+'<br>'+esc(jobRoleLabel(s.jobRole))+'</small></td><td>'+(perms.link_lane||hrs?hrs+'h':'—')+'</td><td>'+esc(rateLabel(perms,s.rate,pp))+'</td><td><b>'+money3(due)+'</b><br><small>'+esc(earningsParts(pp,perms,s.rate))+earningsSplit(pp,perms,s.rate)+'</small></td><td>Mon 00:01–Sun 23:59 PH</td><td>'+esc(pp.nextPayout||nextPayoutLabel())+'</td>'+
       '<td><button class="gold" onclick="markPaid(\''+s.email+'\','+(Number(wb.amount)||0)+','+(Number(wb.linkHours)||0)+',\''+which+'\')">Mark '+which+' Paid</button></td></tr>';
   }).join('');
   host.innerHTML='<p><b>💰 Total pending payment: '+money3(total)+' ('+(Math.round(totalHrs*100)/100)+'h) · payout '+nextPayoutLabel()+'</b></p>'+
@@ -1326,7 +1337,7 @@ function loadOwner(){
         '<button class="gold" onclick="adjustLog(\''+s.email+'\',\'deduct\')">Deduct</button>'+
         '<button class="ghost" onclick="adjustLog(\''+s.email+'\',\'add\')">Add</button></div>'+
         '<input id="adjreason-'+s.email+'" placeholder="Reason for log edit (required)">'+
-        (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · cutoff Sun 00:01–Sat 23:59 PH · payout '+nextPayoutLabel()+' · no reset until you click Paid'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
+        (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · cutoff Mon 00:01–Sun 23:59 PH · salary Tuesday · '+nextPayoutLabel()+' · no reset until you click Paid'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
         '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
         paymentHistoryHtml(s.payroll):'')+
         '<div class="settingsrow"><label>Rate $/hr<input id="rate-'+s.email+'" type="number" step="0.01" value="'+s.rate+'"></label>'+
