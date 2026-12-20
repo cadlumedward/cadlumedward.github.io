@@ -225,7 +225,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
 <li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
 <li><b>Products only, no watermark:</b> dancing baby / pet / entertainment clips and watermarked videos are removed — they will not show in your queue. If you see one, Skip it: “not related”.</li>
-<li><b>↩ Incorrect:</b> fix first. Paste correct link → Save. At 5 returned (not contested), Reserve stops ONLY when the product pool is 100 or more — while products are under 100, you can always Reserve. <b>Contested products do not block you:</b> they stay visible waiting re-check, do not count toward your 10, and you can Reserve more fresh products meanwhile.</li>
+<li><b>▶ Clock In/Out:</b> site login (up to 48 hours) does NOT clock you in. Click <b>Clock In</b> beside your email to start paid timer; <b>Clock Out</b> stops it. Site logout does not clock out. Work actions need clocked in. Incorrect open ≥1 = correction-only session. Pending cap: reserved + submitted pending = max 10, then finish before reserving more.</li><li><b>↩ Incorrect:</b> fix first. Paste correct link → Save. At 5 returned (not contested), Reserve stops ONLY when the product pool is 100 or more — while products are under 100, you can always Reserve. <b>Contested products do not block you:</b> they stay visible waiting re-check, do not count toward your 10, and you can Reserve more fresh products meanwhile.</li>
 <li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>✅ TOTAL tasks done (all-time)</b> = unique products ever submitted (resubmitting does not inflate it), <b>🏆 Verified Ready TOTAL</b> = verified Ready links only, your real output (formerly “net output”), <b>pending first verification</b> + <b>fixed/resubmitted waiting verification</b> + <b>incorrect open</b> (returned to you) — these buckets plus Verified Ready always add up to your TOTAL unique products, <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: same/close product links pass; only wrong product is returned.</li>
 <li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. <b>⛔ 'No commission on Shopee' is PERMANENT:</b> the product is removed forever and will never be given to anyone to reserve again — choose it only when Shopee truly shows no commission. Returned corrections cannot be skipped — fix or dispute them.</li>
 <li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
@@ -265,6 +265,22 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 </main>
 <script>
 var capState={capReached:false,timerStopped:false,message:''};
+var clockState={clockedIn:false,sessionType:'clocked-out',incorrectOpen:0,pendingFirst:null,pendingLimit:10};
+function applyClock(r){ if(!r) return; var c=r.clock||r; if(c.clockedIn!==undefined) clockState.clockedIn=!!c.clockedIn;
+  if(c.sessionType) clockState.sessionType=c.sessionType;
+  if(c.incorrectOpen!==undefined) clockState.incorrectOpen=c.incorrectOpen;
+  if(c.pendingFirst!==undefined&&c.pendingFirst!==null){clockState.pendingFirst=c.pendingFirst;myPendingFirst=c.pendingFirst;}
+  if(c.pendingLimit) clockState.pendingLimit=c.pendingLimit;
+  renderClockBar(); if(document.getElementById('reserveBar')) renderReserveBar(); }
+function renderClockBar(){ var el=document.getElementById('who'); if(!el||!myEmail) return;
+  if(role==='owner'){ el.innerHTML=esc(myEmail)+' · Owner'; return; }
+  var btn=clockState.clockedIn?'<button class="gold" onclick="clockOutUI()">⏹ Clock Out</button>'
+    :'<button class="gold" onclick="clockInUI()">▶ Clock In</button>';
+  el.innerHTML=esc(myEmail)+' '+btn+' <small>'+(clockState.clockedIn
+    ?('🟢 Clocked in'+(clockState.sessionType==='correction-only'?' — correction-only':''))
+    :'⚪ Clocked out — login does not start timer')+' · site login up to 48 hours</small>'; }
+function clockInUI(){ api('clockIn').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadQueue(true); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
+function clockOutUI(){ api('clockOut').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=capState.capReached; capState.capReached=!!capReached; capState.timerStopped=!!capReached; if(message) capState.message=message; if(capState.capReached&&!was) msg(capState.message||'Assigned hours reached — timer stopped. You may stay logged in; work actions are paused.',false); }
 var API = "https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec", token = localStorage.getItem('tok') || '', queueData = [], role = localStorage.getItem('role') || '', myEmail = localStorage.getItem('email') || '';
 function toggleEye(id,btn){ var i=document.getElementById(id); var show=i.type==='password'; i.type=show?'text':'password'; btn.textContent=show?'🙈':'👁'; btn.setAttribute('aria-label',show?'Hide password':'Show password'); i.focus(); }
@@ -291,7 +307,7 @@ function uiModal(opts){ return new Promise(function(resolve){
 function uiConfirm(message,title){ return uiModal({title:title||'Please confirm',message:message,okLabel:'Confirm'}); }
 function uiPrompt(message,defaultValue){ return uiModal({title:'Input needed',message:message,input:true,defaultValue:defaultValue||'',okLabel:'Save'}); }
 window.uiConfirm=uiConfirm; window.uiPrompt=uiPrompt; window.uiToast=msg;
-var IDEMPOTENT={myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1,ownerTotals:1,myProfile:1,myVideos:1,ownerVideos:1,listRoles:1,overtimeStatus:1,getTopProducts:1};
+var IDEMPOTENT={clockState:1,myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1,ownerTotals:1,myProfile:1,myVideos:1,ownerVideos:1,listRoles:1,overtimeStatus:1,getTopProducts:1};
 var jobRole='qa_labeler', currentTab='';
 var myPerms={link_lane:true,upload_lane:false};
 var FALLBACK_ROLES=[
@@ -406,7 +422,7 @@ function saveSession(){ localStorage.setItem('tok',token); localStorage.setItem(
 function clearSession(){ localStorage.removeItem('tok'); localStorage.removeItem('role'); localStorage.removeItem('email'); localStorage.removeItem('mustChange'); sessionStorage.removeItem('tok'); token=''; role=''; myEmail=''; }
 function enterApp(mustChange){
   lastActivity=Date.now();
-  document.getElementById('who').textContent = myEmail;
+  renderClockBar();
   document.getElementById('loginCard').classList.add('hidden');
   document.getElementById('forgotCard').classList.add('hidden');
   if (mustChange) document.getElementById('changeCard').classList.remove('hidden');
@@ -434,9 +450,9 @@ function login(){
     if(!r.ok) return msg(r.error);
     token = r.token; role = r.role; myEmail = r.email; saveSession();
     if (r.mustChange) localStorage.setItem('mustChange','1'); else localStorage.removeItem('mustChange');
-    applyCap(r.cap,r.capReached,r.message);
+    applyCap(r.cap,r.capReached,r.message); applyClock(r); applyClock(r);
     enterApp(r.mustChange);
-    msg(r.capReached?r.message:'Logged in. Shift timer running.', !r.capReached);
+    msg(r.message||'Logged in. Click Clock In to start your paid timer.', !r.capReached);
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 
@@ -521,10 +537,11 @@ function changePw(){
     localStorage.removeItem('mustChange'); document.getElementById('changeCard').classList.add('hidden'); msg('Password saved.', true);
   });
 }
-function logout(){
+async function logout(){
+  if(role!=='owner'&&clockState.clockedIn&&!await uiConfirm('You are still CLOCKED IN. Logging out of the site does NOT clock you out — paid timer keeps running. Log out anyway?')) return;
   api('logout').catch(function(){ return {}; }).then(function(r){
     clearSession();
-    msg('Logged out.' + (r.hours!==undefined ? ' Shift: '+r.hours+'h, pay $'+r.pay : ''), true);
+    msg(r.message||'Logged out.', true);
     setTimeout(function(){ location.reload(); }, 1500);
   });
 }
@@ -587,12 +604,12 @@ function loadArchive(paymentId){
   }).catch(function(e){ el.innerHTML='<p><small>Connection error: '+esc(e)+'</small></p>'; });
 }
 function loadStats(){
-  api('myStats').then(function(r){ if(!r.ok) return;
+  api('myStats').then(function(r){ if(!r.ok) return; applyClock(r);
     if(r.cap) applyCap(r.cap,r.cap.capReached,'');
     var s=r.stats;
     var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0)); myPendingFirst=pendFirst; if(document.getElementById('reserveBar')) renderReserveBar();
     var otherB=Math.max(0,(s.submittedUnique||0)-(s.netOutput||0)-pendFirst-(s.correctionsResubmitted||0)-(s.correctionsReturned||0));
-    document.getElementById('mystats').innerHTML = pendingPaymentHtml(r.payroll,r.rate)+
+    document.getElementById('mystats').innerHTML = '<div class="correction">'+(clockState.clockedIn?'🟢 <b>Clocked in</b>'+(clockState.sessionType==='correction-only'?' — <b>correction-only: Finish corrections first ('+clockState.incorrectOpen+' incorrect open)</b>':' — full access'):'⚪ <b>Clocked out</b> — click Clock In beside your email to start paid timer')+' · Pending <b>'+(clockState.pendingFirst===null?'—':clockState.pendingFirst)+' / 10</b></div>' + pendingPaymentHtml(r.payroll,r.rate)+
       stat(s.submittedUnique,'✅ TOTAL tasks done (all-time, unique products)')+stat(s.netOutput,'🏆 Verified Ready TOTAL (all-time)')+stat(s.linksToday,'Verified Ready today')+stat(pendFirst,'⏳ Pending FIRST verification')+stat(s.correctionsReturned+' / 5','↩ Incorrect OPEN — fix first'+(incorrectReserveBlocked(s.correctionsReturned)?' ⛔ RESERVE BLOCKED':''))+stat(s.correctionsResubmitted,'↩ Fixed/resubmitted WAITING verification')+stat(otherB,'Other (explain in audit)')+stat(s.skips,'skips (not output)')+
       stat(s.hoursToday+'h / '+capTodayHours(r.cap,r.hrsDay)+'h',r.cap&&r.cap.weekend&&r.cap.weekend.isWeekend?'paid timer today (remaining weekly hours)':'paid timer today (assigned cap)')+
       (r.cap&&r.cap.weekend?stat(fmtHM(r.cap.weekend.weekUsedMinutes!==undefined?r.cap.weekend.weekUsedMinutes:r.cap.weekend.usedMinutes)+' / '+fmtHM(r.cap.weekend.totalCapMinutes),'🗓 week used of 10h · '+fmtHM(r.cap.weekend.remainingMinutes)+' left to render'):'')+
@@ -692,7 +709,7 @@ function mergeCorrectionsIntoQueue(r){
 function loadQueue(preserve){
   var keep=preserve?typedLinks():{};
   api('getQueue').then(function(r){ if(!r.ok){ if(!/no access to the Shopee link lane/i.test(r.error||'')) msg(r.error); return; }
-    queueData=r.queue||[]; var returnedOpen=mergeCorrectionsIntoQueue(r); queueData=r.queue; queueMeta=r; applyCap(r.cap,r.capReached,r.capMessage);
+    queueData=r.queue||[]; var returnedOpen=mergeCorrectionsIntoQueue(r); queueData=r.queue; queueMeta=r; applyClock(r); applyCap(r.cap,r.capReached,r.capMessage);
     var lanes={}; queueData.forEach(function(q){ if(q.page) lanes[q.page]=1; });
     var sel=document.getElementById('laneFilter'), keepLane=sel.value;
     sel.innerHTML='<option value="">All Pages</option>'+Object.keys(lanes).map(function(l){
@@ -757,9 +774,9 @@ function renderReserveBar(){
      10 reserve capacity so staff can reserve more fresh products. */
   var actionable=Math.max(0,mine-corrDisputed);
   queueMeta.myReservedActionable=actionable; queueMeta.contestedExcluded=corrDisputed;
-  var pend=(queueMeta.myPendingFirst!==undefined?queueMeta.myPendingFirst:myPendingFirst), pendBlocked=false /* hold pending cap until Dec21 23:00 */;
+  var pend=(clockState.pendingFirst!==null?clockState.pendingFirst:(queueMeta.myPendingFirst!==undefined?queueMeta.myPendingFirst:myPendingFirst)), pendBlocked=(pend!==null&&pend!==undefined&&pend>=10);
   el.innerHTML=(capState.capReached?'<div class="correction">⏸ <b>Timer stopped.</b></div>':'')+(corr?'<div class="correction">↩ <b>'+corr+' incorrect'+(corrFix?' — fix '+corrFix+' first':'')+(corrDisputed?' · '+corrDisputed+' contested, waiting re-check — reserve more below':'')+'.</b> <button class="gold" onclick="setQueueLane(\'incorrect\')">See incorrect ('+corr+')</button></div>':'')+
-    '<p>'+stat(corr,'↩ Incorrect')+stat(actionable+' / 10','Reserved')+stat((pend===null||pend===undefined?'—':pend),'Pending check')+stat(queueMeta.availableCount||0,'Available')+'</p>'+(capState.capReached?'':corrBlocked?'<p><button class="gold" id="reserveBtn" disabled>⛔ Reserve stopped — fix incorrect first</button></p>':actionable<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">Reserve '+(actionable?'more':'10')+'</button></p>':'<p><small>Batch full (10).</small></p>');
+    '<p>'+stat(corr,'↩ Incorrect')+stat(actionable+' / 10','Reserved')+stat((pend===null||pend===undefined?'—':pend+' / 10'),'Pending (reserved+submitted)')+stat(queueMeta.availableCount||0,'Available')+'</p>'+(capState.capReached?'':!clockState.clockedIn?'<p><button class="gold" id="reserveBtn" disabled>▶ Clock in first to Reserve</button></p>':corr>0?'<p><button class="gold" id="reserveBtn" disabled>⛔ Finish corrections first ('+corr+' incorrect open)</button></p>':pendBlocked?'<p><button class="gold" id="reserveBtn" disabled>⛔ Pending cap '+pend+'/10 — finish pending first</button></p>':actionable<10?'<p><button class="gold" id="reserveBtn" onclick="reserveBatch()">Reserve '+(actionable?'more':'10')+'</button></p>':'<p><small>Batch full (10).</small></p>');
 }
 var LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
 function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
@@ -855,7 +872,7 @@ function renderQueue(){
     var c=x.claim||null, mine=!!(c&&c.mine), taken=!!(c&&!c.mine);
     var corr=x.correction||null;
     var corrOpen=(queueMeta.myCorrections||[]).filter(function(cc){return cc.status==='returned';}).length;
-    var corrFreeze=false; /* HOLD save-freeze until Mon Dec21 23:00 PH */
+    var corrFreeze=(role!=='owner'&&(!clockState.clockedIn||(clockState.incorrectOpen>=1&&!(corr&&corr.status==='returned'))));
     var canWork=(mine || (!c && role==='owner')) && !(role!=='owner'&&capState.capReached) && !corrFreeze;
     var corrHtml=corr?'<div class="correction">↩ <b>Incorrect</b><br><b>Why:</b> '+esc(corr.reasonLabel)+(corr.advice?'<br><b>Find:</b> '+esc(corr.advice):'')+(corr.disputeNote?'<br><small>Contest sent — waiting.</small>':'')+((corr.reasonDetail||corr.rejectedLink)?'<details class="more"><summary>More</summary>'+(corr.reasonDetail?'<small>'+esc(corr.reasonDetail)+'</small>':'')+(corr.rejectedLink?'<small>Old link: <a href="'+esc(safeUrl(corr.rejectedLink))+'" target="_blank" rel="noopener">view</a></small>':'')+'</details>':'')+'</div>':'';
     var claimHtml = corr ? ''
@@ -881,7 +898,7 @@ function renderQueue(){
       '<details class="more"><summary>More actions</summary><div class="remaprow"><label><small>Page:</small></label><select id="lane-'+x.row+'"'+(canWork?'':' disabled')+'>'+
         LANES.map(function(l){ return '<option'+(l===x.page?' selected':'')+'>'+l+'</option>'; }).join('')+
       '</select><button class="ghost" style="flex:0" onclick="remapLane('+x.row+')"'+(canWork?'':' disabled')+'>Remap</button></div></details>'+
-      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(capState.capReached&&role!=='owner'?'Timer stopped':corrFreeze?'⛔ Frozen — finish corrections below 5 first':corr&&mine?'Paste correct link':taken?'Locked':mine||canWork?'Paste Shopee link':'Reserve first')+'"'+(canWork?'':' disabled')+'>'+
+      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(capState.capReached&&role!=='owner'?'Timer stopped':corrFreeze?(!clockState.clockedIn?'▶ Clock in first':'⛔ Finish corrections first ('+clockState.incorrectOpen+' incorrect open)'):corr&&mine?'Paste correct link':taken?'Locked':mine||canWork?'Paste Shopee link':'Reserve first')+'"'+(canWork?'':' disabled')+'>'+
       '<button style="flex:0" onclick="saveLink('+x.row+')"'+(canWork?'':' disabled')+'>'+(corr?'Save fix':'Save')+'</button></div></div>';
   }).join('') : (queueLane==='incorrect'?'<p>✅ No incorrect.</p>':role==='owner'?'<p>None here.</p>':'<p>None yet. Reserve above.</p>');
 }
@@ -1114,14 +1131,14 @@ function loadOwner(){
         verified:verifiedTotal,incorrect:incorrectOpen,totalDone:totalDone,
         payrollDue:pendingPaymentOf(s.payroll,s.rate).amount,
         unpaidHours:pendingPaymentOf(s.payroll,s.rate).hours,
-        rate:s.rate,pendingPayment:pendingPaymentOf(s.payroll,s.rate)});
+        rate:s.rate,pendingPayment:pendingPaymentOf(s.payroll,s.rate),clockedIn:!!s.clockedIn,sessionType:s.sessionType||'',incorrectOpen:(s.incorrectOpen!==undefined?s.incorrectOpen:incorrectOpen),pendingFirst:s.pendingFirst});
       var detail=
       '<div class="staffdetail'+(openStaffDetail===s.email?'':' hidden')+'" data-email="'+esc(s.email)+'">'+
         '<div id="'+ownerLaneId(s.email)+'"></div>'+
         '<div id="ot-'+esc(s.email)+'"><p><small>⏰ Loading overtime…</small></p></div>'+
         '<details class="ops"><summary>More: pay · logs · settings</summary>'+
         stat(totalDone,'✅ TOTAL tasks done (all-time)')+stat(verifiedTotal,'🏆 Verified Ready TOTAL')+stat(pendingTotal,'⏳ pending FIRST verification')+stat(resubWaiting,'↩ resubmitted waiting')+stat(otherBucket,'other')+stat(incorrectOpen+' / 5','↩ incorrect OPEN'+(incorrectReserveBlocked(incorrectOpen)?' ⛔ RESERVE BLOCKED':''))+stat(fixedTotal,'↩ fixed total (verified)')+stat(t.skips,'skips')+
-        stat(t.hoursWeek+'h / '+s.hrsWeek+'h','paid timer week')+stat('$'+t.payWeek,'pay week')+
+        stat(s.clockedIn?'🟢 Clocked in':'⚪ Clocked out',(s.sessionType||'')+' · incorrect '+(s.incorrectOpen||0)+' · pending '+(s.pendingFirst!==undefined?s.pendingFirst+'/10':'—'))+stat(t.hoursWeek+'h / '+s.hrsWeek+'h','paid timer week')+stat('$'+t.payWeek,'pay week')+
         (s.cap?stat(Math.floor(s.cap.timerTodayMinutes/60)+'h '+Math.round(s.cap.timerTodayMinutes%60)+'m / '+capTodayHours(s.cap,s.hrsDay)+'h',s.cap.timerStopped?'⏸ timer stopped at cap (still logged in)':'paid timer today'):'')+
         (s.cap&&s.cap.weekend?stat(fmtHM(s.cap.weekend.weekUsedMinutes!==undefined?s.cap.weekend.weekUsedMinutes:s.cap.weekend.usedMinutes)+' / '+fmtHM(s.cap.weekend.totalCapMinutes),'🗓 week used of 10h · '+fmtHM(s.cap.weekend.remainingMinutes)+' left'):'')+
         currentLogsHtml(t,true)+
@@ -1292,10 +1309,10 @@ function renderStaffSummary(){
     var acc=denom?Math.round(s.verified/denom*100)+'%':'—';
     return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(jobRoleLabel(s.jobRole))+'</small></td>'+
       '<td><b>'+(s.verified+v.approved)+'</b></td><td>'+s.verified+'</td><td>'+s.incorrect+'</td>'+
-      '<td>'+acc+'</td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td><td>'+(v.duplicates||0)+'</td></tr>';
+      '<td>'+acc+'</td><td>'+(s.clockedIn?'🟢 In':'⚪ Out')+'<br><small>'+esc(s.sessionType||'')+'</small></td><td>'+(s.incorrectOpen!==undefined?s.incorrectOpen:s.incorrect)+'</td><td>'+(s.pendingFirst!==undefined?s.pendingFirst+'/10':'—')+'</td><td>'+(s.pendingPayment?'$'+Number(s.pendingPayment.amount).toFixed(2):'—')+'</td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td><td>'+(v.duplicates||0)+'</td></tr>';
   }).join('');
   host.innerHTML='<h3>📊 All staff summary</h3><div class="summarywrap"><table>'+
-    '<tr><th>Staff · roles</th><th>Total output</th><th>🔗 Verified</th><th>Incorrect open</th>'+
+    '<tr><th>Staff · roles</th><th>Total output</th><th>🔗 Verified</th><th>Incorrect open</th><th>Clock</th><th>Incorrect</th><th>Pending</th><th>Pending pay</th>'+
     '<th>Accuracy</th><th>🎬 Approved</th><th>Pending</th><th>Rejected</th><th>♻️ Duplicates</th></tr>'+rows+'</table></div>'+
     '<p><small>Total output = verified links + approved videos (duplicates never count). Accuracy = verified ÷ (verified + incorrect open).</small></p>';
 }
@@ -1619,6 +1636,8 @@ function retryFailedUploads(){
   if(any) capRunQueue();
 }
 function uploadVideoUI(){
+  if(typeof role!=='undefined'&&role!=='owner'&&typeof clockState!=='undefined'&&!clockState.clockedIn) return msg('▶ Clock in first — upload needs an active shift.');
+  if(typeof role!=='undefined'&&role!=='owner'&&typeof clockState!=='undefined'&&clockState.incorrectOpen>=1) return msg('⛔ Finish corrections first ('+clockState.incorrectOpen+' incorrect open) — upload blocked in correction-only.');
   if(capRunning) return msg('Uploads in progress — wait for them to finish.');
   var fileInput=document.getElementById('capFile'),
       files=fileInput&&fileInput.files?Array.prototype.slice.call(fileInput.files):[],
