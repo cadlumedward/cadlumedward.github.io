@@ -797,7 +797,7 @@ function renderOwnerLane(email,keepFocus){
 }
 function loadOwner(){
   if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){if(role==='owner')loadOwner();},60000);
-  Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); return; }
+  return Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); return; }
     r.corrections=(r.corrections||[]).filter(function(x){return !isRemovedVideo(x);});
     r.correctionHistory=(r.correctionHistory||[]).filter(function(x){return !isRemovedVideo(x);});
     r.activeClaims=(r.activeClaims||[]).filter(function(x){return !isRemovedVideo(x);});
@@ -990,7 +990,7 @@ async function addStaff(){
     if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Add Staff backend not deployed yet — nothing was added. Deploy the new Apps Script version first.':r.error);
     document.getElementById('addStaffResult').innerHTML='<p><b>✅ Staff added:</b> '+esc(r.name)+' &lt;'+esc(r.staffEmail)+'&gt;<br><b>Temp password (shown once — send it to them):</b> <code>'+esc(r.tempPassword)+'</code><br><small>They log in at this same page and must change the password on first login.</small></p>';
     document.getElementById('newStaffName').value=''; document.getElementById('newStaffEmail').value='';
-    msg('Staff added: '+r.staffEmail,true); loadOwner();
+    msg('Staff added: '+r.staffEmail+' — refreshing all owner data…',true); Promise.resolve(loadOwner()).then(function(){ if(window.renderOwnerLogs)window.renderOwnerLogs(); var reflected=document.getElementById('owner').innerHTML.toLowerCase().indexOf(r.staffEmail)>-1; msg(reflected?'✅ '+r.staffEmail+' now reflected in staff cards, totals and logs.':'Staff added, but card not visible yet — tap Refresh.',reflected); });
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 function setupBackups(){ api('setupBackups').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
