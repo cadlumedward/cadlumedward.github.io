@@ -128,8 +128,8 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 
 <div id="panel-owner" class="tabpanel hidden">
 <section id="ownerCard" class="card"><h2>Owner</h2>
-<div class="lanes"><button class="gold" onclick="showTab('queue')">🔗 Shopee Link Lane</button><button class="gold" onclick="showTab('capturer')">🎬 Upload Videos Lane</button></div>
-<p><small>Staff see the Upload Videos lane only when their role has upload permission (Capturer / Both / custom). Set it on each staff card below, or in 👥 Roles &amp; permissions. QA Labeler = link lane only.</small></p>
+<div id="staffRoleAssign"><p><small>Loading staff roles…</small></p></div>
+<div id="laneAccess"></div>
 <details class="ops" id="addStaffBox"><summary>➕ Add staff</summary>
 <div class="row"><input id="newStaffName" placeholder="Staff name (e.g. Maria Santos)">
 <input id="newStaffEmail" type="email" placeholder="Staff email (login)"></div>
@@ -283,7 +283,7 @@ function loadRoles(){
     if(r&&r.ok&&r.roles){ rolesList=r.roles; rolesV2=true; }
     else if(r&&/unknown action/i.test(r.error||'')){ rolesList=FALLBACK_ROLES; rolesV2=false; }
     else return;
-    populateRoleSelects(); renderRolesManager(); updateRoleCounts();
+    populateRoleSelects(); renderRolesManager(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts();
   }).catch(function(){});
 }
 function loadProfile(){ api('myProfile').then(function(r){
@@ -967,7 +967,7 @@ function loadOwner(){
       '</div>';
       return '<div class="staffcard">'+
         '<div class="staffhead"><div><h3>'+esc(name)+'</h3><small>'+esc(s.email)+'</small><br>'+
-        '<span class="rolebadge">'+jobRoleLabel(s.jobRole||'qa_labeler')+'</span>'+
+        '<span class="rolebadge">'+jobRoleLabel(s.jobRole||'qa_labeler')+'</span><br><label><small>Role </small></label>'+
         '<select class="roleselect" onchange="setJobRoleUI(\''+s.email+'\',this.value)">'+
         roleOptionsHtml(s.jobRole||'qa_labeler')+
         '</select></div>'+
@@ -996,7 +996,7 @@ function loadOwner(){
       '<p><button class="gold" onclick="rejectLink()">↩ Return</button></p></details>';
     document.getElementById('owner').innerHTML =
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
-    Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); renderStaffSummary(); updateRoleCounts(); renderOwnerTotals(); refreshPresenceDetails(); if(window.renderOwnerLogs) renderOwnerLogs(); markUpdated('ownerAsOf');
+    Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); renderStaffSummary(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts(); renderOwnerTotals(); refreshPresenceDetails(); if(window.renderOwnerLogs) renderOwnerLogs(); markUpdated('ownerAsOf');
   }).catch(function(){ markStale('ownerAsOf'); });
 }
 async function rejectLink(){
@@ -1132,6 +1132,44 @@ function updateRoleCounts(){
     var n=lastOwnerStaff.filter(function(s){return s.jobRole===id;}).length;
     el.textContent=n+' staff';
   });
+}
+
+function renderStaffRoleAssign(){
+  var host=document.getElementById('staffRoleAssign'); if(!host||role!=='owner') return;
+  if(!lastOwnerStaff.length){ host.innerHTML='<h3>👥 Give role to staff</h3><p><small>Loading staff…</small></p>'; return; }
+  host.innerHTML='<h3>👥 Give role to staff</h3>'+lastOwnerStaff.map(function(s){
+    return '<div class="rolerow"><span><b>'+esc(s.name)+'</b><br><small>'+esc(s.email)+'</small></span>'+
+      '<label>Role <select class="roleselect" onchange="setJobRoleUI(\''+s.email+'\',this.value)">'+
+      roleOptionsHtml(s.jobRole||'qa_labeler')+'</select></label></div>';
+  }).join('')+'<p><small>Pick a role for each staff. No Role = role removed, no lane access.</small></p>';
+}
+function renderLaneAccess(){
+  var host=document.getElementById('laneAccess'); if(!host||role!=='owner') return;
+  var list=rolesList||FALLBACK_ROLES;
+  var laneRow=function(lane,label){
+    return '<div class="rolerow"><b>'+label+'</b><span>Roles that can see this lane:</span>'+
+      list.filter(function(r){return r.roleId!=='none';}).map(function(r){
+        return '<label><input type="checkbox" '+(r.permissions[lane]?'checked ':'')+
+          'onchange="toggleLaneRole(\''+esc(r.roleId)+'\',\''+lane+'\',this.checked)"> '+
+          esc(r.roleName)+'</label>';
+      }).join('')+'</div>';
+  };
+  host.innerHTML='<h3>🚪 Which role can see each lane</h3>'+
+    laneRow('link_lane','🔗 Shopee Link Lane')+
+    laneRow('upload_lane','🎬 Upload Videos Lane')+
+    '<p><small>Tick/untick a role to give or remove that lane. Changes save automatically.</small></p>';
+}
+function toggleLaneRole(roleId,lane,checked){
+  var list=rolesList||FALLBACK_ROLES, r=null;
+  for(var i=0;i<list.length;i++) if(list[i].roleId===roleId) r=list[i];
+  if(!r) return;
+  var link=lane==='link_lane'?checked:r.permissions.link_lane;
+  var upload=lane==='upload_lane'?checked:r.permissions.upload_lane;
+  api('updateRole',{roleId:roleId,roleName:r.roleName,linkLane:link,uploadLane:upload}).then(function(res){
+    if(!res.ok){ msg(roleApiError(res)); loadRoles(); return; }
+    msg('✅ '+r.roleName+': '+(lane==='link_lane'?'🔗 link lane':'🎬 upload lane')+(checked?' ON':' OFF'),true);
+    loadRoles(); loadOwner();
+  }).catch(function(e){ msg('Connection error: '+e); });
 }
 function renderRolesManager(){
   var host=document.getElementById('ownerRoles'); if(!host||role!=='owner') return;
