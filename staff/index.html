@@ -746,16 +746,19 @@ function loadStats(){
     var s=r.stats;
     var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0)); myPendingFirst=pendFirst; if(document.getElementById('reserveBar')) renderReserveBar();
     var otherB=Math.max(0,(s.submittedUnique||0)-(s.netOutput||0)-pendFirst-(s.correctionsResubmitted||0)-(s.correctionsReturned||0));
-    document.getElementById('mystats').innerHTML = '<div class="correction">'+(!clockRequired()?'🎬 <b>Capturer — no clock needed.</b> Work anytime; paid $0.075 per approved upload.':clockState.clockedIn?'🟢 <b>Clocked in</b>'+(clockState.sessionType==='correction-only'?' — <b>correction-only: Finish corrections first ('+clockState.incorrectOpen+' incorrect open)</b>':' — full access'):'⚪ <b>Clocked out</b> — click Clock In beside your email to start paid timer')+' · Pending <b>'+(clockState.pendingFirst===null?'—':clockState.pendingFirst)+' / 10</b></div>' + pendingPaymentHtml(r.payroll,r.rate)+
+    var capOnly=!myPerms.link_lane&&myPerms.upload_lane, bothLanes=myPerms.link_lane&&myPerms.upload_lane;
+    document.getElementById('mystats').innerHTML = '<div class="correction">'+(capOnly?'🎬 <b>Capturer — no clock needed.</b> Login → Upload anytime → AI audit → Approved = $0.075. No hourly timer.':clockState.clockedIn?'🟢 <b>Clocked in</b>'+(clockState.sessionType==='correction-only'?' — <b>correction-only: Finish corrections first ('+clockState.incorrectOpen+' incorrect open)</b>':' — full access')+(bothLanes?' · 🎬 upload anytime, no clock for uploads':''):'⚪ <b>Clocked out</b> — click Clock In beside your email to start paid timer'+(bothLanes?' · 🎬 upload anytime even clocked out':''))+(myPerms.link_lane?' · Pending <b>'+(clockState.pendingFirst===null?'—':clockState.pendingFirst)+' / 10</b>':'')+'</div>' + pendingPaymentHtml(r.payroll,r.rate)+
+      (myPerms.upload_lane?stat((pendingPaymentOf(r.payroll,r.rate).uploadCount||0)+' approved × $0.075 = '+money3(pendingPaymentOf(r.payroll,r.rate).uploadAmount||0),'🎬 upload earning pending (previous + current, until paid)'):'')+
+      (capOnly?'':
       stat(s.submittedUnique,'✅ TOTAL tasks done (all-time, unique products)')+stat(s.netOutput,'🏆 Verified Ready TOTAL (all-time)')+stat(s.linksToday,'Verified Ready today')+stat(pendFirst,'⏳ Pending FIRST verification')+stat(s.correctionsReturned+' / 5','↩ Incorrect OPEN — fix first'+(incorrectReserveBlocked(s.correctionsReturned)?' ⛔ RESERVE BLOCKED':''))+stat(s.correctionsResubmitted,'↩ Fixed/resubmitted WAITING verification')+stat(otherB,'Other (explain in audit)')+stat(s.skips,'skips (not output)')+
       stat(s.hoursToday+'h'+(r.cap&&r.cap.isWeekend?'':' / '+capTodayHours(r.cap,r.hrsDay)+'h'),r.cap&&r.cap.isWeekend?'paid today (weekend, no daily cap)':'paid timer today (weekday daily cap)')+
       (r.cap?stat(fmtHM(r.cap.baseWeekMinutes!==undefined?r.cap.baseWeekMinutes:(r.cap.weekend?r.cap.weekend.weekUsedMinutes:0))+' / '+fmtHM(r.cap.weeklyCapMinutes||600),'🗓 weekly base (no weekly work limit) · excess pending '+fmtHM(r.cap.pendingExcessWeekMinutes||0)):'')+
       (r.cap?(r.cap.timerStopped?stat('⏸ paused','weekday daily cap — still logged in, work paused'):r.cap.isWeekend?stat('▶ no cap','weekend: keep working, excess pending OT approval'):stat(fmtHM(r.cap.remainingMinutes||0),'left before weekday daily cap')):'')+
       stat(s.hoursWeek+'h','paid hours this week (base 10h + approved OT; no weekly limit)')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
-      stat(money3(pendingPaymentOf(r.payroll,r.rate).amount),'💰 pending payment ('+pendingPaymentOf(r.payroll,r.rate).hours+'h)')+
-      '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks only if product pool is 100+) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Payout: '+nextPayoutLabel()+' · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
-      currentLogsHtml(s)+'<div id="myOvertime"></div>'+paymentHistoryHtml(r.payroll); loadOvertimeMine();
+      stat(money3(pendingPaymentOf(r.payroll,r.rate).amount),'💰 pending payment ('+pendingPaymentOf(r.payroll,r.rate).hours+'h link + upload)'))+
+      (capOnly?'<p><small><b>Capturer pay:</b> only AI-approved uploads earn $0.075 each. Pending/rejected/duplicate/disputed earn $0 until approved. Previous cutoff unpaid stays above until Edward marks paid; current running keeps adding. No clock, no hourly cap, no upload cap.</small></p>':'<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks only if product pool is 100+) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>')+ '<p><small>'+(capOnly?'Rate: $0.075 per approved upload':bothLanes?'Rate: $'+r.rate+'/hour link + $0.075 per approved upload (adds up)':'Rate: $'+r.rate+'/hour')+' · Cutoff Sun 12:01 AM–Sat 11:59 PM PH · Payout: '+nextPayoutLabel()+' · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
+      (myPerms.link_lane?currentLogsHtml(s)+'<div id="myOvertime"></div>':'')+paymentHistoryHtml(r.payroll); if(myPerms.link_lane)loadOvertimeMine();
   });
 }
 function stat(v,l){ return '<span class="stat"><b>'+esc(v)+'</b>'+esc(l)+'</span>'; }
@@ -1313,7 +1316,7 @@ function loadOwner(){
           big(verifiedTotal,'Ready','good')+big(pendingTotal+resubWaiting,'Pending')+
           big(incorrectOpen,'Incorrect'+(incorrectReserveBlocked(incorrectOpen)?' ⛔':''),incorrectOpen?'bad':'')+
           big(reserved.length,'Reserved')+big(fixedToday,'Fixed today','good')+
-          big(money3(pendingPaymentOf(s.payroll,s.rate).amount),'💰 Pending payment ('+pendingPaymentOf(s.payroll,s.rate).hours+'h)')+
+          big(money3(pendingPaymentOf(s.payroll,s.rate).amount),'💰 Pending payment · link '+money3(pendingPaymentOf(s.payroll,s.rate).linkAmount||0)+' + upload '+money3(pendingPaymentOf(s.payroll,s.rate).uploadAmount||0)+' ('+(pendingPaymentOf(s.payroll,s.rate).uploadCount||0)+'×$0.075)')+
         '</div>'+
 '<details class="more"><summary>How counts work</summary><small><b>'+totalDone+' total = '+verifiedTotal+' ready + '+pendingTotal+' pending + '+resubWaiting+' check fix + '+incorrectOpen+' incorrect'+(disputedWaiting?' + '+disputedWaiting+' contest':'')+' + '+otherBucket+' other = '+bucketSum+(bucketSum===totalDone?' ✓':' ⚠️')+'</b></small><small>Today counts are already inside total. Reserved is not submitted yet.</small></details>'+
         '<button class="gold stafftoggle" data-email="'+esc(s.email)+'" aria-expanded="'+(openStaffDetail===s.email)+'" onclick="toggleStaffDetail(\''+s.email+'\')">'+
@@ -1564,7 +1567,7 @@ async function deleteRoleUI(roleId){
 }
 function videoStatusChip(v){
   if(v.status==='duplicate') return '<span class="pill">♻️ Duplicate — moved to Duplicates folder, not counted as output'+(v.auditReason?' · '+esc(v.auditReason):'')+'</span>';
-  if(v.status==='approved') return '<span class="pill green">Approved ✅ counts as output</span>';
+  if(v.status==='approved') return '<span class="pill green">Approved ✅ counts as output · +$0.075 earning (in Pending payment)</span>';
   if(v.status==='disputed') return '<span class="pill">⚖️ Disputed — AI re-audit / owner review'+(v.disputeNote?' · '+esc(v.disputeNote):'')+'</span>';
   if(v.status==='rejected') return '<span class="pill red">Rejected'+(v.auditReason?' — '+esc(v.auditReason):'')+(v.disputeFinal?' · dispute final':'')+'</span>';
   return '<span class="pill">🤖 AI audit in queue — Muse audits hourly</span>';
@@ -1832,7 +1835,7 @@ function loadOwnerVideos(){
     renderStaffSummary();
     var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
     var perStaff=(r.perStaff&&r.perStaff.length)
-      ? r.perStaff.map(function(p){ return '<p>🎬 <b>'+esc(p.staffName||p.staffEmail)+'</b>: '+p.uploaded+' uploaded · '+p.approved+' approved · '+p.pending+' pending · '+p.rejected+' rejected · '+(p.duplicates||0)+' ♻️ duplicates</p>'; }).join('')
+      ? r.perStaff.map(function(p){ return '<p>🎬 <b>'+esc(p.staffName||p.staffEmail)+'</b>: '+p.uploaded+' uploaded · '+p.approved+' approved ('+money3((p.approved||0)*0.075)+' at $0.075 if approved ≥Dec21 00:01) · '+p.pending+' pending · '+p.rejected+' rejected · '+(p.duplicates||0)+' ♻️ duplicates</p>'; }).join('')
       : '<p><small>No video uploads yet.</small></p>';
     var pending=(r.pending&&r.pending.length)
       ? r.pending.map(function(v){
