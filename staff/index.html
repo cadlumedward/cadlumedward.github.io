@@ -133,7 +133,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <details class="ops" id="addStaffBox"><summary>➕ Add staff</summary>
 <div class="row"><input id="newStaffName" placeholder="Staff name (e.g. Maria Santos)">
 <input id="newStaffEmail" type="email" placeholder="Staff email (login)"></div>
-<label><small>Role</small><select id="newStaffJobRole"><option value="qa_labeler">🔗 QA Labeler</option><option value="capturer">🔗🎬 Capturer</option><option value="both">🔗🎬 Both Lanes</option><option value="none">🚫 No Role</option></select></label>
+<div id="newStaffRoles"><small>Roles (tick all that apply)</small></div>
 <div class="settingsrow"><label>Rate $/hr<input id="newStaffRate" type="number" step="0.01" min="0" value="1.20"></label>
 <label>Hours/day<input id="newStaffHd" type="number" step="0.5" min="0.5" max="24" value="2"></label>
 <label>Hours/week<input id="newStaffHw" type="number" step="0.5" min="0.5" max="168" value="10"></label>
@@ -188,7 +188,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
 <li><b>Daily limit:</b> your paid timer stops automatically at your assigned hours/day (currently 2h/day, 10h/week unless Edward changes it). You <b>may stay logged in</b> past the limit — no auto-logout — but reserve/insert/remap/skip/dispute pause until after <b>12:01 AM next day</b> (Philippine time; weekly cap: Monday). Edward can edit/deduct log time with a reason; pay follows the capped, adjusted timer.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
-<li><b>Roles:</b> 🔗 QA Labelers insert Shopee links only. 🎬 Capturers do BOTH — insert Shopee links AND upload product videos in the Upload Videos tab. Your tabs show only the lanes your role allows. No faces, no watermark, not from famous content creators. Uploaded ≠ output — only audit-approved videos count.</li>
+<li><b>Roles:</b> you can have multiple roles. 🔗 QA Labeler = insert Shopee links only. 🎬 Capturer = upload product videos only. Staff with both roles see both lanes. Your tabs show only the lanes your roles allow. No faces, no watermark, not from famous content creators. Uploaded ≠ output — only audit-approved videos count.</li>
 </ul></section>
 </div>
 
@@ -244,51 +244,95 @@ var jobRole='qa_labeler', currentTab='';
 var myPerms={link_lane:true,upload_lane:false};
 var FALLBACK_ROLES=[
  {roleId:'qa_labeler',roleName:'QA Labeler',permissions:{link_lane:true,upload_lane:false},isSystem:true},
- {roleId:'capturer',roleName:'Capturer',permissions:{link_lane:true,upload_lane:true},isSystem:true},
- {roleId:'both',roleName:'Both Lanes',permissions:{link_lane:true,upload_lane:true},isSystem:true},
+ {roleId:'capturer',roleName:'Capturer',permissions:{link_lane:false,upload_lane:true},isSystem:true},
  {roleId:'none',roleName:'No Role',permissions:{link_lane:false,upload_lane:false},isSystem:true}];
 var rolesList=null, rolesV2=null; // null=not loaded yet
 var lastOwnerStaff=[], ownerVideoPerStaff={};
+function parseRoleIds(jr){
+  var out=[], seen={};
+  String(jr||'').split(',').forEach(function(part){
+    var id=part.trim().toLowerCase();
+    if(id==='both'){ ['qa_labeler','capturer'].forEach(function(x){
+      if(!seen[x]){seen[x]=1;out.push(x);} }); }
+    else if(id&&id!=='none'&&!seen[id]){ seen[id]=1; out.push(id); }
+  });
+  return out;
+}
+function assignableRoles(){
+  return (rolesList||FALLBACK_ROLES).filter(function(r){
+    return r.roleId!=='none'&&r.roleId!=='both'; });
+}
 function permsForRoleId(jr){
-  var list=rolesList||FALLBACK_ROLES;
-  for(var i=0;i<list.length;i++) if(list[i].roleId===jr) return list[i].permissions;
-  return jr==='capturer'||jr==='both'?{link_lane:true,upload_lane:true}
-       : jr==='none'?{link_lane:false,upload_lane:false}
-       : {link_lane:true,upload_lane:false};
+  var list=rolesList||FALLBACK_ROLES, perms={link_lane:false,upload_lane:false};
+  var ids=parseRoleIds(jr);
+  if(!ids.length&&!String(jr||'').trim()) ids=['qa_labeler']; // blank legacy
+  ids.forEach(function(id){
+    var found=null;
+    for(var i=0;i<list.length;i++) if(list[i].roleId===id) found=list[i];
+    var p=found?found.permissions
+      : id==='capturer'?{link_lane:false,upload_lane:true}
+      : id==='qa_labeler'?{link_lane:true,upload_lane:false}
+      : {link_lane:false,upload_lane:false};
+    if(p.link_lane)perms.link_lane=true;
+    if(p.upload_lane)perms.upload_lane=true;
+  });
+  return perms;
 }
 function laneIcons(perms){ return (perms.link_lane?'🔗':'')+(perms.upload_lane?'🎬':'')||'🚫'; }
 function jobRoleLabel(jr){
-  var list=rolesList||FALLBACK_ROLES;
-  for(var i=0;i<list.length;i++) if(list[i].roleId===jr)
-    return laneIcons(list[i].permissions)+' '+list[i].roleName;
-  return laneIcons(permsForRoleId(jr))+' '+(jr||'QA Labeler');
+  var list=rolesList||FALLBACK_ROLES, ids=parseRoleIds(jr);
+  if(!ids.length) return String(jr||'').trim()?'🚫 No Role':'🔗 QA Labeler';
+  return ids.map(function(id){
+    for(var i=0;i<list.length;i++) if(list[i].roleId===id)
+      return laneIcons(list[i].permissions)+' '+list[i].roleName;
+    return laneIcons(permsForRoleId(id))+' '+id;
+  }).join(' + ');
 }
-function roleOptionsHtml(selected){
-  var list=rolesList||FALLBACK_ROLES, found=false;
-  var html=list.map(function(r){ if(r.roleId===selected)found=true;
-    return '<option value="'+esc(r.roleId)+'"'+(r.roleId===selected?' selected':'')+'>'+esc(jobRoleLabel(r.roleId))+'</option>'; }).join('');
-  if(selected&&!found) html+='<option value="'+esc(selected)+'" selected>'+esc(jobRoleLabel(selected))+'</option>';
-  return html;
+function roleCheckboxesHtml(email,jr){
+  var ids=parseRoleIds(jr);
+  if(!ids.length&&!String(jr||'').trim()) ids=['qa_labeler'];
+  return assignableRoles().map(function(r){
+    return '<label><input type="checkbox" class="staffrole" data-email="'+esc(email)+'" value="'+esc(r.roleId)+'"'+
+      (ids.indexOf(r.roleId)>-1?' checked':'')+
+      ' onchange="staffRolesChanged(\''+email+'\')"> '+
+      esc(laneIcons(r.permissions)+' '+r.roleName)+'</label>';
+  }).join(' ');
 }
-function populateRoleSelects(){
-  var add=document.getElementById('newStaffJobRole');
-  if(add){ var v=add.value||'qa_labeler'; add.innerHTML=roleOptionsHtml(v); add.value=v; }
-  document.querySelectorAll('.roleselect').forEach(function(sel){
-    var v=sel.value; sel.innerHTML=roleOptionsHtml(v); sel.value=v; });
+function staffRolesChanged(email){
+  var ids=[];
+  document.querySelectorAll('.staffrole[data-email="'+email+'"]').forEach(function(cb){
+    if(cb.checked) ids.push(cb.value); });
+  setJobRoleUI(email,ids.join(','));
+}
+function renderNewStaffRoles(){
+  var host=document.getElementById('newStaffRoles'); if(!host) return;
+  var checked={};
+  host.querySelectorAll('.newstaffrole').forEach(function(cb){ if(cb.checked)checked[cb.value]=1; });
+  if(!Object.keys(checked).length) checked={qa_labeler:1};
+  host.innerHTML='<small>Roles (tick all that apply)</small><br>'+assignableRoles().map(function(r){
+    return '<label><input type="checkbox" class="newstaffrole" value="'+esc(r.roleId)+'"'+
+      (checked[r.roleId]?' checked':'')+'> '+esc(laneIcons(r.permissions)+' '+r.roleName)+'</label>';
+  }).join(' ');
+}
+function newStaffRoleIds(){
+  var ids=[];
+  document.querySelectorAll('.newstaffrole').forEach(function(cb){
+    if(cb.checked) ids.push(cb.value); });
+  return ids;
 }
 function loadRoles(){
   return api('listRoles').then(function(r){
     if(r&&r.ok&&r.roles){ rolesList=r.roles; rolesV2=true; }
     else if(r&&/unknown action/i.test(r.error||'')){ rolesList=FALLBACK_ROLES; rolesV2=false; }
     else return;
-    populateRoleSelects(); renderRolesManager(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts();
-  }).catch(function(){});
+    renderNewStaffRoles(); renderRolesManager(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts();
+  }).catch(function(){ if(!rolesList){rolesList=FALLBACK_ROLES;renderNewStaffRoles();renderStaffRoleAssign();renderLaneAccess();} });
 }
 function loadProfile(){ api('myProfile').then(function(r){
   if(r&&r.ok&&r.jobRole){ jobRole=r.jobRole;
     myPerms=(r.permissions&&typeof r.permissions==='object')
       ? {link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}
-      : permsForRoleId(jobRole); // v1 backend fallback (Capturer = both lanes)
+      : permsForRoleId(jobRole); // fallback: union of assigned roles
     if(role==='owner') myPerms={link_lane:true,upload_lane:true};
     buildTabs(); }
 }).catch(function(){}); }
@@ -965,10 +1009,7 @@ function loadOwner(){
       '</div>';
       return '<div class="staffcard">'+
         '<div class="staffhead"><div><h3>'+esc(name)+'</h3><small>'+esc(s.email)+'</small><br>'+
-        '<span class="rolebadge">'+jobRoleLabel(s.jobRole||'qa_labeler')+'</span><br><label><small>Role </small></label>'+
-        '<select class="roleselect" onchange="setJobRoleUI(\''+s.email+'\',this.value)">'+
-        roleOptionsHtml(s.jobRole||'qa_labeler')+
-        '</select></div>'+
+        '<span class="rolebadge">'+jobRoleLabel(s.jobRole||'qa_labeler')+'</span></div>'+
         '<div id="'+presenceId(s.email)+'" style="text-align:right"><span class="presence-main presence '+(online?'on':'off')+'">'+(online?'● ':'○ ')+esc(presence||'Offline')+'</span><br><small class="presence-detail">'+esc(presenceDetailHtml(s.presence))+'</small></div></div>'+
                 '<div class="bigstats">'+
           big(totalDone,'Total done','gold')+big(doneToday,'Done today')+
@@ -1087,14 +1128,14 @@ async function addStaff(){
       rate=document.getElementById('newStaffRate').value,
       hd=document.getElementById('newStaffHd').value,
       hw=document.getElementById('newStaffHw').value,
-      jr=document.getElementById('newStaffJobRole').value;
+      jr=newStaffRoleIds().join(',')||'none';
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return msg('Enter a valid staff email.');
   if(!await uiConfirm('Add staff '+(name?name+' ':'')+'<'+email+'> as '+jobRoleLabel(jr)+' at $'+rate+'/hr, '+hd+'h/day, '+hw+'h/week? A one-time temp password will be shown once.')) return;
   api('addStaff',{staffName:name,staffEmail:email,rate:rate,hrsDay:hd,hrsWeek:hw,jobRole:jr}).then(function(r){
     if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Add Staff backend not deployed yet — nothing was added. Deploy the new Apps Script version first.':r.error);
     document.getElementById('addStaffResult').innerHTML='<p><b>✅ Staff added:</b> '+esc(r.name)+' &lt;'+esc(r.staffEmail)+'&gt; · '+jobRoleLabel(jr)+'<br><b>Temp password (shown once — send it to them):</b> <code>'+esc(r.tempPassword)+'</code><br><small>They log in at this same page and must change the password on first login.</small></p>';
-    if(jr!=='qa_labeler'){ api('setJobRole',{staffEmail:r.staffEmail,jobRole:jr}).then(function(rr){
-      if(!rr.ok) msg(/unknown action|role not found/i.test(rr.error||'')?'Staff added as QA Labeler for now — deploy roles backend v2, then set the role.':rr.error);
+    if(jr!=='qa_labeler'){ api('setJobRole',{staffEmail:r.staffEmail,jobRole:jr,roleIds:jr.split(',')}).then(function(rr){
+      if(!rr.ok) msg(/unknown action|role not found/i.test(rr.error||'')?'Staff added as QA Labeler for now — deploy multi-role backend v4, then set roles.':rr.error);
       else loadOwner();
     }).catch(function(){}); }
     document.getElementById('newStaffName').value=''; document.getElementById('newStaffEmail').value='';
@@ -1103,9 +1144,9 @@ async function addStaff(){
 }
 
 function setJobRoleUI(email,jr){
-  api('setJobRole',{staffEmail:email,jobRole:jr}).then(function(r){
-    if(!r.ok){ msg(/unknown action|role not found/i.test(r.error||'')?'Deploy roles backend v2 first — role unchanged.':r.error); loadOwner(); return; }
-    msg('✅ '+email+' is now '+jobRoleLabel(jr),true); loadOwner();
+  api('setJobRole',{staffEmail:email,jobRole:jr,roleIds:parseRoleIds(jr)}).then(function(r){
+    if(!r.ok){ msg(/unknown action|role not found/i.test(r.error||'')?'Deploy multi-role backend v4 first — roles unchanged.':r.error); loadOwner(); return; }
+    msg('✅ '+email+' roles: '+jobRoleLabel(jr||'none'),true); loadOwner();
   }).catch(function(e){ msg('Connection error: '+e); loadOwner(); });
 }
 function renderStaffSummary(){
@@ -1120,14 +1161,14 @@ function renderStaffSummary(){
       '<td>'+acc+'</td><td>'+v.approved+'</td><td>'+v.pending+'</td><td>'+v.rejected+'</td></tr>';
   }).join('');
   host.innerHTML='<h3>📊 All staff summary</h3><div class="summarywrap"><table>'+
-    '<tr><th>Staff · role</th><th>Total output</th><th>🔗 Verified</th><th>Incorrect open</th>'+
+    '<tr><th>Staff · roles</th><th>Total output</th><th>🔗 Verified</th><th>Incorrect open</th>'+
     '<th>Accuracy</th><th>🎬 Approved</th><th>Pending</th><th>Rejected</th></tr>'+rows+'</table></div>'+
     '<p><small>Total output = verified links + approved videos. Accuracy = verified ÷ (verified + incorrect open).</small></p>';
 }
 function updateRoleCounts(){
   document.querySelectorAll('[data-rolecount]').forEach(function(el){
     var id=el.getAttribute('data-rolecount');
-    var n=lastOwnerStaff.filter(function(s){return s.jobRole===id;}).length;
+    var n=lastOwnerStaff.filter(function(s){return parseRoleIds(s.jobRole).indexOf(id)>-1;}).length;
     el.textContent=n+' staff';
   });
 }
@@ -1135,18 +1176,17 @@ function updateRoleCounts(){
 function renderStaffRoleAssign(){
   var host=document.getElementById('staffRoleAssign'); if(!host||role!=='owner') return;
   if(!lastOwnerStaff.length){ host.innerHTML='<h3>👥 Give role to staff</h3><p><small>Loading staff…</small></p>'; return; }
-  host.innerHTML='<h3>👥 Give role to staff</h3>'+lastOwnerStaff.map(function(s){
+  host.innerHTML='<h3>👥 Give roles to staff</h3>'+lastOwnerStaff.map(function(s){
     return '<div class="rolerow"><span><b>'+esc(s.name)+'</b><br><small>'+esc(s.email)+'</small></span>'+
-      '<label>Role <select class="roleselect" onchange="setJobRoleUI(\''+s.email+'\',this.value)">'+
-      roleOptionsHtml(s.jobRole||'qa_labeler')+'</select></label></div>';
-  }).join('')+'<p><small>Pick a role for each staff. No Role = role removed, no lane access.</small></p>';
+      '<span><small>Roles (tick all that apply)</small><br>'+roleCheckboxesHtml(s.email,s.jobRole)+'</span></div>';
+  }).join('')+'<p><small>A staff can have multiple roles — e.g. QA Labeler + Capturer sees both lanes. Nothing ticked = No Role, no lane access.</small></p>';
 }
 function renderLaneAccess(){
   var host=document.getElementById('laneAccess'); if(!host||role!=='owner') return;
   var list=rolesList||FALLBACK_ROLES;
   var laneRow=function(lane,label){
     return '<div class="rolerow"><b>'+label+'</b><span>Roles that can see this lane:</span>'+
-      list.filter(function(r){return r.roleId!=='none';}).map(function(r){
+      list.filter(function(r){return r.roleId!=='none'&&r.roleId!=='both';}).map(function(r){
         return '<label><input type="checkbox" '+(r.permissions[lane]?'checked ':'')+
           'onchange="toggleLaneRole(\''+esc(r.roleId)+'\',\''+lane+'\',this.checked)"> '+
           esc(r.roleName)+'</label>';
@@ -1173,10 +1213,10 @@ function renderRolesManager(){
   var host=document.getElementById('ownerRoles'); if(!host||role!=='owner') return;
   if(rolesV2===false){
     host.innerHTML='<p><small>⚠ Deploy roles backend v2 to create/edit roles. '+
-      'Until then: QA Labeler = link lane only, Capturer = both lanes.</small></p>'; return;
+      'Until then: QA Labeler = link lane only, Capturer = upload lane only; tick both roles for both lanes.</small></p>'; return;
   }
   if(!rolesList){ host.innerHTML='<p><small>Loading roles…</small></p>'; return; }
-  var rows=rolesList.map(function(r){
+  var rows=rolesList.filter(function(r){return r.roleId!=='both';}).map(function(r){
     return '<div class="rolerow">'+
       '<input type="text" id="rolename-'+esc(r.roleId)+'" value="'+esc(r.roleName)+'" aria-label="Role name">'+
       '<small data-rolecount="'+esc(r.roleId)+'"></small>'+
@@ -1191,8 +1231,8 @@ function renderRolesManager(){
     '<label><input type="checkbox" id="newRoleLink"> 🔗 Shopee link lane</label>'+
     '<label><input type="checkbox" id="newRoleUpload"> 🎬 Upload video lane</label>'+
     '<button class="gold" onclick="createRoleUI()">➕ Create role</button></div>'+
-    '<p><small>Give/remove a staff role from the dropdown on their card (No Role = removed). '+
-    'A role with no lane ticked gives no work access. Deleting a custom role moves its staff to No Role.</small></p>';
+    '<p><small>Give/remove staff roles with the checkboxes above (nothing ticked = No Role). '+
+    'A role with no lane ticked gives no work access. Deleting a custom role removes it from staff who had it.</small></p>';
   updateRoleCounts();
 }
 function roleApiError(r){
@@ -1220,7 +1260,7 @@ function updateRoleUI(roleId){
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 async function deleteRoleUI(roleId){
-  if(!await uiConfirm('Delete role '+jobRoleLabel(roleId)+'? Staff on this role become No Role (no lane access).')) return;
+  if(!await uiConfirm('Delete role '+jobRoleLabel(roleId)+'? It will be removed from staff who have it (other roles stay).')) return;
   api('deleteRole',{roleId:roleId}).then(function(r){
     if(!r.ok) return msg(roleApiError(r));
     msg('✅ '+(r.message||'Role deleted.'),true); loadRoles(); loadOwner();
