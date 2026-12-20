@@ -98,6 +98,7 @@ details.more small{display:block;margin:5px 0;overflow-wrap:anywhere}
 .rolerow label{display:flex;gap:5px;align-items:center;font-size:13px;min-height:38px}
 .rolerow input[type=checkbox]{width:20px;height:20px;margin:0}
 .rolerow button{min-height:38px;padding:7px 12px}
+.rolechange{border:2px solid #FFC531;background:#2b2113;border-radius:12px;padding:10px 12px;margin:10px 0}.rolechange h4{margin:0 0 6px;color:#FFC531;font-size:15px}.rolechange .roleopts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.rolechange label{display:flex;gap:7px;align-items:center;background:#16130f;border:1px solid #55452c;border-radius:10px;padding:9px 11px;font-weight:700;cursor:pointer}.rolechange input[type=checkbox]{width:22px;height:22px;margin:0}.rolechange button{min-height:40px}.rolelock{color:#ffb199;font-weight:700}
 tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a24!important;transition:background .6s}
 
 /* Compact owner dashboard (Edward Dec 20: too long/ugly) */
@@ -155,10 +156,10 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="panel-owner" class="tabpanel hidden">
 <nav class="ownernav" id="ownerNav">
 <button id="ownernav-overview" class="active" onclick="showOwnerSection('overview')">Overview</button>
-<button id="ownernav-staff" onclick="showOwnerSection('staff')">Staff</button>
+<button id="ownernav-staff" onclick="showOwnerSection('staff')">Staff / Roles</button>
 <button id="ownernav-videos" onclick="showOwnerSection('videos')">Videos 🤖</button>
 <button id="ownernav-overtime" onclick="showOwnerSection('overtime')">Overtime</button>
-<button id="ownernav-roles" onclick="showOwnerSection('roles')">Roles</button>
+<button id="ownernav-roles" onclick="showOwnerSection('roles')">Roles / Lanes</button>
 <button id="ownernav-payroll" onclick="showOwnerSection('payroll')">Payroll</button>
 <button id="ownernav-logs" onclick="showOwnerSection('logs')">Logs</button>
 </nav>
@@ -166,7 +167,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="ownersec-overview" class="ownersection"><h2>Overview</h2>
 <div id="ownerKpis"><p><small>Loading…</small></p></div>
 <div id="ownerSummary"></div></div>
-<div id="ownersec-staff" class="ownersection hidden"><h2>Staff</h2>
+<div id="ownersec-staff" class="ownersection hidden"><h2>Staff</h2><p><b>🔀 Change role/lane:</b> use the gold <b>Change Role / Lane</b> box on each staff card below — tick QA Labeler and/or Capturer, then <b>Save Role</b>.</p>
 <details class="ops" id="addStaffBox"><summary>➕ Add staff</summary>
 <div class="row"><input id="newStaffName" placeholder="Staff name (e.g. Maria Santos)">
 <input id="newStaffEmail" type="email" placeholder="Staff email (login)"></div>
@@ -183,7 +184,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="ownersec-overtime" class="ownersection hidden"><h2>Overtime</h2>
 <p><small>Approve extra paid hours per staff. Only actual elapsed time is paid.</small></p>
 <div id="ownerOvertimeList"><p><small>Loading overtime…</small></p></div></div>
-<div id="ownersec-roles" class="ownersection hidden"><h2>Roles</h2>
+<div id="ownersec-roles" class="ownersection hidden"><h2>Roles / Lanes</h2><p><b>Change each staff role here</b> (same gold boxes as Staff tab): tick QA Labeler = Shopee-link lane and/or Capturer = Upload lane, then <b>Save Role</b>. Nothing ticked = No Role.</p>
 <div id="staffRoleAssign"><p><small>Loading staff roles…</small></p></div>
 <div id="laneAccess"></div>
 <details class="ops" id="rolesBox"><summary>👥 Roles &amp; permissions</summary><div id="ownerRoles"><p><small>Loading roles…</small></p></div></details></div>
@@ -356,21 +357,54 @@ function jobRoleLabel(jr){
     return laneIcons(permsForRoleId(id))+' '+id;
   }).join(' + ');
 }
-function roleCheckboxesHtml(email,jr,locked){
+function roleLaneLabel(r){
+  if(r.roleId==='qa_labeler') return '🔗 QA Labeler — Shopee-link lane';
+  if(r.roleId==='capturer') return '🎬 Capturer — Upload lane';
+  var lanes=[]; if(r.permissions&&r.permissions.link_lane)lanes.push('Shopee-link lane');
+  if(r.permissions&&r.permissions.upload_lane)lanes.push('Upload lane');
+  return laneIcons(r.permissions)+' '+r.roleName+(lanes.length?' — '+lanes.join(' + '):' — no lane');
+}
+function roleCheckboxesHtml(email,jr,locked,scope){
+  scope=scope||'roles';
   var ids=parseRoleIds(jr);
   if(!ids.length&&!String(jr||'').trim()) ids=['qa_labeler'];
   return assignableRoles().map(function(r){
-    return '<label><input type="checkbox" class="staffrole" data-email="'+esc(email)+'" value="'+esc(r.roleId)+'"'+
+    return '<label><input type="checkbox" class="staffrole" data-scope="'+esc(scope)+'" data-email="'+esc(email)+'" value="'+esc(r.roleId)+'"'+
       (ids.indexOf(r.roleId)>-1?' checked':'')+(locked?' disabled':'')+
-      ' onchange="staffRolesChanged(\''+email+'\')"> '+
-      esc(laneIcons(r.permissions)+' '+r.roleName)+'</label>';
-  }).join(' ');
+      ' onchange="staffRolesChanged(\''+email+'\',\''+scope+'\')"> '+
+      esc(roleLaneLabel(r))+'</label>';
+  }).join('');
 }
-function staffRolesChanged(email){
-  var ids=[];
-  document.querySelectorAll('.staffrole[data-email="'+email+'"]').forEach(function(cb){
-    if(cb.checked) ids.push(cb.value); });
+function roleSaveBtnId(email,scope){ return 'rolesave-'+scope+'-'+String(email).replace(/[^a-z0-9]/gi,'_'); }
+function staffRolesChanged(email,scope){
+  scope=scope||'roles';
+  var btn=document.getElementById(roleSaveBtnId(email,scope));
+  if(btn){ btn.disabled=false; btn.textContent='💾 Save Role'; }
+  var note=document.getElementById(roleSaveBtnId(email,scope)+'-note');
+  if(note) note.textContent='Unsaved change — click Save Role.';
+}
+function saveStaffRoles(email,scope){
+  scope=scope||'roles'; var ids=[];
+  document.querySelectorAll('.staffrole[data-scope="'+scope+'"][data-email="'+email+'"]').forEach(function(cb){
+    if(cb.checked) ids.push(cb.value);
+  });
   setJobRoleUI(email,ids.join(','));
+}
+function roleLockHtml(lock){
+  lock=lock||{};
+  if(!lock.locked) return '<small>Role can be changed now. Saving locks the next change for 3 days.</small>';
+  var until=lock.nextAllowedAt||'', ms=Date.parse(String(until).replace(' ','T')+'+08:00')-Date.now(), cd='';
+  if(!isNaN(ms)&&ms>0){ var d=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000),m=Math.floor(ms%3600000/60000);
+    cd=' ('+(d?d+'d ':'')+h+'h '+m+'m left)'; }
+  return '<small class="rolelock">🔒 Role locked until '+esc(until)+' PH'+cd+' — checkboxes disabled.</small>';
+}
+function roleChangeHtml(s,scope){
+  var lock=s.roleLock||{}, btnId=roleSaveBtnId(s.email,scope);
+  return '<div class="rolechange"><h4>🔀 Change Role / Lane — '+esc(s.name||s.email)+'</h4>'+
+    '<div class="roleopts">'+roleCheckboxesHtml(s.email,s.jobRole,lock.locked,scope)+'</div>'+
+    '<button class="gold" id="'+btnId+'" '+(lock.locked?'disabled':'disabled')+
+    ' onclick="saveStaffRoles(\''+s.email+'\',\''+scope+'\')">💾 Save Role</button> '+
+    '<small id="'+btnId+'-note">Tick one or both lanes. Nothing ticked = No Role.</small><br>'+roleLockHtml(lock)+'</div>';
 }
 function renderNewStaffRoles(){
   var host=document.getElementById('newStaffRoles'); if(!host) return;
@@ -1042,6 +1076,8 @@ function showOwnerSection(name){
     if(btn) btn.classList.toggle('active',x===name);
   });
   if(name==='overview') renderOwnerOverview();
+  if(name==='roles'){ renderStaffRoleAssign(); renderLaneAccess(); }
+  if(name==='staff'&&typeof loadOwner==='function'&&!lastOwnerStaff.length) loadOwner();
   if(name==='payroll') renderOwnerPayroll();
   if(name==='logs'){ renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs(); } /* lazy: Logs/Totals only when opened */
 }
@@ -1167,6 +1203,7 @@ function loadOwner(){
         '<div class="staffhead"><div><h3>'+esc(name)+'</h3><small>'+esc(s.email)+'</small><br>'+
         '<span class="rolebadge">'+jobRoleLabel(s.jobRole||'qa_labeler')+'</span></div>'+
         '<div id="'+presenceId(s.email)+'" style="text-align:right"><span class="presence-main presence '+(online?'on':'off')+'">'+(online?'● ':'○ ')+esc(presence||'Offline')+'</span><br><small class="presence-detail">'+esc(presenceDetailHtml(s.presence))+'</small></div></div>'+
+        roleChangeHtml({email:s.email,name:name,jobRole:s.jobRole||'qa_labeler',roleLock:s.roleLock||null},'staff')+
                 '<div class="bigstats">'+
           big(totalDone,'Total done','gold')+big(doneToday,'Done today')+
           big(verifiedTotal,'Ready','good')+big(pendingTotal+resubWaiting,'Pending')+
@@ -1331,11 +1368,10 @@ function updateRoleCounts(){
 
 function renderStaffRoleAssign(){
   var host=document.getElementById('staffRoleAssign'); if(!host||role!=='owner') return;
-  if(!lastOwnerStaff.length){ host.innerHTML='<h3>👥 Give role to staff</h3><p><small>Loading staff…</small></p>'; return; }
-  host.innerHTML='<h3>👥 Give roles to staff</h3>'+lastOwnerStaff.map(function(s){
-    var lock=s.roleLock||{}; return '<div class="rolerow"><span><b>'+esc(s.name)+'</b><br><small>'+esc(s.email)+'</small>'+(lock.locked?'<br><small>🔒 Role locked until '+esc(lock.nextAllowedAt)+' PH</small>':'')+'</span>'+
-      '<span><small>Roles (tick all that apply; change locks 3 days)</small><br>'+roleCheckboxesHtml(s.email,s.jobRole,lock.locked)+'</span></div>';
-  }).join('')+'<p><small>A staff can have multiple roles — e.g. QA Labeler + Capturer sees both lanes. Nothing ticked = No Role, no lane access.</small></p>';
+  if(!lastOwnerStaff.length){ host.innerHTML='<h3>👥 Change Role / Lane per staff</h3><p><small>Loading staff…</small></p>'; return; }
+  host.innerHTML='<h3>👥 Change Role / Lane per staff</h3>'+lastOwnerStaff.map(function(s){
+    return '<div><b>'+esc(s.name)+'</b> <small>'+esc(s.email)+'</small>'+roleChangeHtml(s,'roles')+'</div>';
+  }).join('')+'<p><small>A staff can have multiple roles — QA Labeler + Capturer sees both lanes. Nothing ticked = No Role, no lane access. Same boxes are on each card in Staff / Roles tab.</small></p>';
 }
 function renderLaneAccess(){
   var host=document.getElementById('laneAccess'); if(!host||role!=='owner') return;
