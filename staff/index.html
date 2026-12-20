@@ -167,7 +167,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="ownersec-overview" class="ownersection"><h2>Overview</h2>
 <div id="ownerKpis"><p><small>Loading…</small></p></div>
 <div id="ownerSummary"></div></div>
-<div id="ownersec-staff" class="ownersection hidden"><h2>Staff</h2><p><b>🔀 Change role/lane:</b> use the gold <b>Change Role / Lane</b> box on each staff card below — tick QA Labeler and/or Capturer, then <b>Save Role</b>.</p>
+<div id="ownersec-staff" class="ownersection hidden"><h2>Staff</h2><p><b>👥 All staff — assign role:</b> pick from the <b>dropdown</b> beside each staff. It saves and reflects <b>immediately</b> (no Save button).</p><div id="ownerStaffRoles"></div>
 <details class="ops" id="addStaffBox"><summary>➕ Add staff</summary>
 <div class="row"><input id="newStaffName" placeholder="Staff name (e.g. Maria Santos)">
 <input id="newStaffEmail" type="email" placeholder="Staff email (login)"></div>
@@ -184,7 +184,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="ownersec-overtime" class="ownersection hidden"><h2>Overtime</h2>
 <p><small>Approve extra paid hours per staff. Only actual elapsed time is paid.</small></p>
 <div id="ownerOvertimeList"><p><small>Loading overtime…</small></p></div></div>
-<div id="ownersec-roles" class="ownersection hidden"><h2>Roles / Lanes</h2><p><b>Change each staff role here</b> (same gold boxes as Staff tab): tick QA Labeler = Shopee-link lane and/or Capturer = Upload lane, then <b>Save Role</b>. Nothing ticked = No Role.</p>
+<div id="ownersec-roles" class="ownersection hidden"><h2>Roles / Lanes</h2><p><b>Change each staff role here:</b> dropdown saves immediately. QA Labeler = Shopee-link, Capturer = Upload, Both = both lanes, No Role = none.</p>
 <div id="staffRoleAssign"><p><small>Loading staff roles…</small></p></div>
 <div id="laneAccess"></div>
 <details class="ops" id="rolesBox"><summary>👥 Roles &amp; permissions</summary><div id="ownerRoles"><p><small>Loading roles…</small></p></div></details></div>
@@ -396,15 +396,56 @@ function roleLockHtml(lock){
   var until=lock.nextAllowedAt||'', ms=Date.parse(String(until).replace(' ','T')+'+08:00')-Date.now(), cd='';
   if(!isNaN(ms)&&ms>0){ var d=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000),m=Math.floor(ms%3600000/60000);
     cd=' ('+(d?d+'d ':'')+h+'h '+m+'m left)'; }
-  return '<small class="rolelock">🔒 Role locked until '+esc(until)+' PH'+cd+' — checkboxes disabled.</small>';
+  return '<small class="rolelock">🔒 Role locked until '+esc(until)+' PH'+cd+' — dropdown disabled.</small>';
+}
+
+var FALLBACK_STAFF=[
+ {email:'juliuskarlvargas2@gmail.com',name:'Julius',jobRole:'qa_labeler,capturer'},
+ {email:'mangauangirizze@gmail.com',name:'Irizze',jobRole:'qa_labeler'},
+ {email:'maicaalahid@gmail.com',name:'Jamaica',jobRole:'qa_labeler,capturer'},
+ {email:'emcadlum@gmail.com',name:'Edward (test)',jobRole:'qa_labeler,capturer'}];
+function roleDropdownValue(jr){ var ids=parseRoleIds(jr);
+  if(ids.indexOf('qa_labeler')>-1&&ids.indexOf('capturer')>-1) return 'qa_labeler,capturer';
+  if(ids.indexOf('capturer')>-1) return 'capturer';
+  if(ids.indexOf('qa_labeler')>-1) return 'qa_labeler';
+  return String(jr||'').trim()?'none':'qa_labeler'; }
+function roleDropdownHtml(s,scope){
+  var lock=s.roleLock||{}, val=roleDropdownValue(s.jobRole);
+  var opt=function(v,l){return '<option value="'+v+'"'+(val===v?' selected':'')+'>'+l+'</option>';};
+  return '<label><b>Role / Lane:</b> <select class="roledropdown" data-scope="'+esc(scope)+'" data-email="'+esc(s.email)+'" '+(lock.locked?'disabled':'')+
+    ' onchange="assignRoleDropdown(\''+s.email+'\',this)">'+
+    opt('qa_labeler','🔗 QA Labeler — Shopee-link lane')+
+    opt('capturer','🎬 Capturer — Upload lane')+
+    opt('qa_labeler,capturer','🔗🎬 Both — QA Labeler + Capturer')+
+    opt('none','🚫 No Role')+'</select></label> '+
+    '<span class="rolebadge" data-rolebadge="'+esc(s.email)+'">'+jobRoleLabel(s.jobRole||'qa_labeler')+'</span><br>'+roleLockHtml(lock);
+}
+function assignRoleDropdown(email,sel){
+  var jr=sel.value, prev=sel.getAttribute('data-prev')||'';
+  sel.disabled=true;
+  // immediate reflect everywhere
+  document.querySelectorAll('.roledropdown[data-email="'+email+'"]').forEach(function(x){x.value=jr;});
+  document.querySelectorAll('[data-rolebadge="'+email+'"]').forEach(function(x){x.textContent=jobRoleLabel(jr);});
+  (lastOwnerStaff||[]).forEach(function(x){if(x.email===email)x.jobRole=jr;});
+  msg('Saving role for '+email+'…');
+  api('setJobRole',{staffEmail:email,jobRole:jr,roleIds:parseRoleIds(jr)}).then(function(r){
+    sel.disabled=false;
+    if(!r.ok){ msg('⚠️ '+(r.error||'Role not saved')+' — role unchanged.',false); loadOwner(); return; }
+    sel.setAttribute('data-prev',jr);
+    msg('✅ '+email+' role now: '+jobRoleLabel(jr)+' — reflected immediately.',true);
+    renderOwnerStaffRoles(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts();
+    loadOwner();
+  }).catch(function(e){ sel.disabled=false; msg('⚠️ Connection error: '+e+' — role may be unchanged, refreshing.',false); loadOwner(); });
+}
+function renderOwnerStaffRoles(){
+  var host=document.getElementById('ownerStaffRoles'); if(!host) return;
+  var list=(lastOwnerStaff&&lastOwnerStaff.length)?lastOwnerStaff:FALLBACK_STAFF;
+  host.innerHTML='<div class="staffgrid">'+list.map(function(s){
+    return '<div class="staffcard"><h3>'+esc(s.name||s.email)+'</h3><small>'+esc(s.email)+'</small><br>'+roleDropdownHtml(s,'stafftop')+'</div>';
+  }).join('')+'</div>'+((lastOwnerStaff&&lastOwnerStaff.length)?'':'<p><small>Showing staff list — live data loading/refreshing…</small></p>');
 }
 function roleChangeHtml(s,scope){
-  var lock=s.roleLock||{}, btnId=roleSaveBtnId(s.email,scope);
-  return '<div class="rolechange"><h4>🔀 Change Role / Lane — '+esc(s.name||s.email)+'</h4>'+
-    '<div class="roleopts">'+roleCheckboxesHtml(s.email,s.jobRole,lock.locked,scope)+'</div>'+
-    '<button class="gold" id="'+btnId+'" '+(lock.locked?'disabled':'disabled')+
-    ' onclick="saveStaffRoles(\''+s.email+'\',\''+scope+'\')">💾 Save Role</button> '+
-    '<small id="'+btnId+'-note">Tick one or both lanes. Nothing ticked = No Role.</small><br>'+roleLockHtml(lock)+'</div>';
+  return '<div class="rolechange"><h4>🔀 Change Role / Lane — '+esc(s.name||s.email)+'</h4>'+roleDropdownHtml(s,scope)+'</div>';
 }
 function renderNewStaffRoles(){
   var host=document.getElementById('newStaffRoles'); if(!host) return;
@@ -1077,7 +1118,7 @@ function showOwnerSection(name){
   });
   if(name==='overview') renderOwnerOverview();
   if(name==='roles'){ renderStaffRoleAssign(); renderLaneAccess(); }
-  if(name==='staff'&&typeof loadOwner==='function'&&!lastOwnerStaff.length) loadOwner();
+  if(name==='staff'){ renderOwnerStaffRoles(); if(typeof loadOwner==='function') loadOwner(); }
   if(name==='payroll') renderOwnerPayroll();
   if(name==='logs'){ renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs(); } /* lazy: Logs/Totals only when opened */
 }
@@ -1124,7 +1165,7 @@ function renderOwnerPayroll(){
 function loadOwner(){
   loadOwnerVideos();
   if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){ if(role!=='owner')return; if(window.ownerLogsState&&window.ownerLogsState.editing>=0)return; /* never clobber a log edit */ loadOwner(); },60000);
-  return Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); return; }
+  renderOwnerStaffRoles(); return Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); renderOwnerStaffRoles(); msg('⚠️ Staff live data failed: '+(r.error||'unknown')+' — staff list still shown above, tap Refresh.',false); return; } r.staff=r.staff||[];
     r.corrections=(r.corrections||[]).filter(function(x){return !isRemovedVideo(x);});
     r.correctionHistory=(r.correctionHistory||[]).filter(function(x){return !isRemovedVideo(x);});
     r.activeClaims=(r.activeClaims||[]).filter(function(x){return !isRemovedVideo(x);});
@@ -1144,7 +1185,7 @@ function loadOwner(){
     // --- Highlighted staff cards (Edward Dec 16: stats highlighted,
     // detail hidden until click) ---
     var cards=r.staff.map(function(s){
-      var t=s.stats;
+      var t=s.stats||{}; t.doneTodayList=t.doneTodayList||[]; t.insertions=t.insertions||[];
       var reserved=(r.activeClaims||[]).filter(function(c){return c.holderEmail===s.email;});
       var doneList=(t.doneTodayList||t.insertions||[]).filter(function(x){return dateKey(x.datetime)===today;});
       var incorrectList=allCorr.filter(function(c){return c.assignee===s.email&&dateKey(c.returnedAt)===today;});
@@ -1154,9 +1195,9 @@ function loadOwner(){
       var incorrectToday=incorrectList.length;
       var fixedToday=fixedList.length;
       var tot=totalsAll[String(s.email).toLowerCase()]||null;
-      var totalDone=tot?tot.products:t.submittedUnique;
-      var verifiedTotal=tot?tot.ready:t.netOutput;
-      var pendingTotal=tot?tot.pending:t.pendingVerification;
+      var totalDone=tot?tot.products:(t.submittedUnique||0);
+      var verifiedTotal=tot?tot.ready:(t.netOutput||0);
+      var pendingTotal=tot?tot.pending:(t.pendingVerification||0);
       var incorrectOpen=(tot&&tot.incorrectOpen!==undefined)?tot.incorrectOpen:openCorr.filter(function(c){return c.status==='returned';}).length;
       var resubWaiting=(tot&&tot.resubmittedWaiting!==undefined)?tot.resubmittedWaiting:openCorr.filter(function(c){return c.status==='resubmitted_pending_verification';}).length;
       var disputedWaiting=(tot&&tot.disputedWaiting!==undefined)?tot.disputedWaiting:openCorr.filter(function(c){return c.status==='returned_disputed';}).length;
@@ -1228,8 +1269,8 @@ function loadOwner(){
       '<p><button class="gold" onclick="rejectLink()">↩ Return</button></p></details>';
     document.getElementById('owner').innerHTML =
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
-    Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); loadOvertime(); renderStaffSummary(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts(); if(ownerSection==='logs'){ renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs(); } renderOwnerOverview(); renderOwnerPayroll(); refreshPresenceDetails(); markUpdated('ownerAsOf');
-  }).catch(function(){ markStale('ownerAsOf'); });
+    renderOwnerStaffRoles(); Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); loadOvertime(); renderStaffSummary(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts(); if(ownerSection==='logs'){ renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs(); } renderOwnerOverview(); renderOwnerPayroll(); refreshPresenceDetails(); markUpdated('ownerAsOf');
+  }).catch(function(e){ markStale('ownerAsOf'); renderOwnerStaffRoles(); msg('⚠️ Staff loading error — staff list shown above, tap Refresh.',false); });
 }
 async function rejectLink(){
   var row=Number(document.getElementById('corrRow').value),
@@ -1461,8 +1502,25 @@ async function deleteRoleUI(roleId){
 function videoStatusChip(v){
   if(v.status==='duplicate') return '<span class="pill">♻️ Duplicate — moved to Duplicates folder, not counted as output'+(v.auditReason?' · '+esc(v.auditReason):'')+'</span>';
   if(v.status==='approved') return '<span class="pill green">Approved ✅ counts as output</span>';
-  if(v.status==='rejected') return '<span class="pill red">Rejected'+(v.auditReason?' — '+esc(v.auditReason):'')+'</span>';
+  if(v.status==='disputed') return '<span class="pill">⚖️ Disputed — AI re-audit / owner review'+(v.disputeNote?' · '+esc(v.disputeNote):'')+'</span>';
+  if(v.status==='rejected') return '<span class="pill red">Rejected'+(v.auditReason?' — '+esc(v.auditReason):'')+(v.disputeFinal?' · dispute final':'')+'</span>';
   return '<span class="pill">🤖 AI audit in queue — Muse audits hourly</span>';
+}
+function disputeVideoUI(id){
+  var el=document.getElementById('dispute-'+id), note=el?el.value.trim():'';
+  if(note.length<10) return msg('Add a dispute note (at least 10 characters) explaining why.');
+  api('disputeVideo',{id:id,note:note}).then(function(r){
+    if(!r.ok) return msg(r.error||'Dispute failed');
+    msg('✅ '+(r.message||'Dispute sent'),true); loadMyVideos();
+  }).catch(function(e){ msg('Connection error: '+e); });
+}
+function resolveDisputeUI(id,decision){
+  var reason=decision==='rejected'?prompt('Final rejection reason:'):'Dispute upheld after re-audit';
+  if(decision==='rejected'&&!reason) return;
+  api('resolveDispute',{id:id,decision:decision,reason:reason}).then(function(r){
+    if(!r.ok) return msg(r.error||'Failed');
+    msg('✅ '+(r.message||'Done'),true); loadOwnerVideos();
+  }).catch(function(e){ msg('Connection error: '+e); });
 }
 function loadMyVideos(){
   var host=document.getElementById('myVideos'); if(!host) return;
@@ -1472,7 +1530,7 @@ function loadMyVideos(){
     var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
     host.innerHTML='<div class="bigstats">'+big(c.total,'Uploaded')+big(c.pending,'🤖 AI audit queue')+
       big(c.approved,'Approved output','good')+big(c.rejected,'Rejected',c.rejected?'bad':'')+
-      big(c.duplicates||0,'♻️ Duplicates')+'</div>'+
+      big(c.duplicates||0,'♻️ Duplicates')+big(c.disputed||0,'⚖️ Disputed')+'</div>'+
       ((r.videos&&r.videos.length)?r.videos.map(function(v){
         return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
           '<p><small>Category: <b>'+esc(v.lane||v.category||'pending AI audit')+'</b> · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
@@ -1480,6 +1538,7 @@ function loadMyVideos(){
           (v.trackerRow?' · 🔗 queued for Shopee link (tracker row '+v.trackerRow+')':'')+'</small></p>'+
           (v.driveUrl?videoHtml(v.driveUrl,'my-'+(v.id||v.fileName))+
             (v.productFolderUrl?'<p><a href="'+esc(safeUrl(v.productFolderUrl))+'" target="_blank" rel="noopener">📁 Product folder</a></p>':''):'')+
+          (v.status==='rejected'&&!v.disputeFinal?'<div><label>Dispute this rejection — why?</label><textarea id="dispute-'+esc(v.id)+'" rows="2" maxlength="500" placeholder="e.g. No face visible, product is clear at 0:05"></textarea><button onclick="disputeVideoUI(\''+esc(v.id)+'\')">⚖️ Dispute</button></div>':'')+
           '</div>';
       }).join(''):'<p>None yet. Upload your first product video above.</p>');
   }).catch(function(){ host.innerHTML='<p><small>Could not load uploads — tap Refresh.</small></p>'; });
@@ -1720,6 +1779,14 @@ function loadOwnerVideos(){
             (v.driveUrl?videoHtml(v.driveUrl,'own-'+(v.id||v.fileName)):'')+'</div>';
         }).join('')
       : '<p>✅ No videos waiting for AI audit.</p>';
+    var disputed=(r.disputed&&r.disputed.length)
+      ? r.disputed.map(function(v){
+          return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
+            '<p><small>'+esc(v.staffName||v.staffEmail)+' · Rejected: '+esc(v.auditReason||'')+'<br>⚖️ Dispute note: <b>'+esc(v.disputeNote||'')+'</b> · '+esc(String(v.disputeAt||'').slice(0,16))+'</small></p>'+
+            (v.driveUrl?videoHtml(v.driveUrl,'disp-'+(v.id||v.fileName)):'')+
+            '<button onclick="resolveDisputeUI(\''+esc(v.id)+'\',\'approved\')">✅ Approve final</button> <button class="ghost" onclick="resolveDisputeUI(\''+esc(v.id)+'\',\'rejected\')">❌ Reject final</button></div>';
+        }).join('')
+      : '<p>✅ No disputed videos.</p>';
     var movements=(r.movements&&r.movements.length)
       ? r.movements.slice(0,10).map(function(x){ return '<p><small>'+esc(String(x.datetime).slice(0,16))+'</small> '+esc(x.text)+'</p>'; }).join('')
       : '<p><small>No movements yet.</small></p>';
@@ -1738,6 +1805,7 @@ function loadOwnerVideos(){
       '<p><small>🤖 AI audit in queue — Muse audits hourly, owner does not need to approve. Duplicates are detected automatically.</small>'+
       (r.duplicatesFolderUrl?' <a href="'+esc(safeUrl(r.duplicatesFolderUrl))+'" target="_blank" rel="noopener">📁 Duplicates folder</a>':'')+'</p>'+
       '<details class="ops"><summary>♻️ Duplicates ('+(m.duplicates||0)+') — moved to Duplicates folder, not output</summary>'+dupList+'</details>'+
+      '<details class="ops"'+((m.disputed||0)?' open':'')+'><summary>⚖️ Disputed ('+(m.disputed||0)+') — AI re-audit / owner final</summary>'+disputed+'</details>'+
       '<details class="ops"'+(m.pending?' open':'')+'><summary>🤖 AI audit in queue ('+m.pending+') — Muse audits hourly, owner does not need to approve · no faces · no watermark · not famous creators</summary>'+pending+'</details>'+
       '<details class="ops"><summary>Recent movements</summary>'+movements+'</details>';
   }).catch(function(){});
