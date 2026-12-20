@@ -247,7 +247,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 
 <div id="panel-status" class="tabpanel hidden">
 <section class="card"><h2>Status Monitor</h2><div id="status"></div>
-<p><small id="statusAsOf">Loading… · auto-refresh 60s while this tab is open</small></p>
+<p><small id="statusAsOf">Loading… · auto-refresh 20s while this tab is open</small></p>
 <button class="ghost" onclick="loadStatus()">Refresh now</button></section>
 <section class="card"><h2>Top Performing Products</h2><div id="topProducts"><p><small>Loading…</small></p></div></section>
 </div>
@@ -274,12 +274,12 @@ function applyClock(r){ if(!r) return; var c=r.clock||r; if(c.clockedIn!==undefi
   if(c.pendingLimit) clockState.pendingLimit=c.pendingLimit;
   renderClockBar(); if(document.getElementById('reserveBar')) renderReserveBar(); }
 function renderClockBar(){ var el=document.getElementById('who'); if(!el||!myEmail) return;
-  if(role==='owner'){ el.innerHTML=esc(myEmail)+' · Owner'; return; }
+  if(role==='owner'){ el.innerHTML=esc(myEmail)+' · Owner <small id="liveSyncAsOf">🔄 Live · owner changes appear on staff within 20s</small>'; return; }
   var btn=clockState.clockedIn?'<button class="gold" onclick="clockOutUI()">⏹ Clock Out</button>'
     :'<button class="gold" onclick="clockInUI()">▶ Clock In</button>';
   el.innerHTML=esc(myEmail)+' '+btn+' <small>'+(clockState.clockedIn
     ?('🟢 Clocked in'+(clockState.sessionType==='correction-only'?' — correction-only':''))
-    :'⚪ Clocked out — login does not start timer')+' · site login up to 48 hours</small>'; }
+    :'⚪ Clocked out — login does not start timer')+' · '+jobRoleLabel(jobRole)+' · site login up to 48 hours</small> <small id="liveSyncAsOf">🔄 Live sync 20s</small>'; }
 function clockInUI(){ api('clockIn').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadQueue(true); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function clockOutUI(){ api('clockOut').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=capState.capReached; capState.capReached=!!capReached; capState.timerStopped=!!capReached; if(message) capState.message=message; if(capState.capReached&&!was) msg(capState.message||'Assigned hours reached — timer stopped. You may stay logged in; work actions are paused.',false); }
@@ -471,18 +471,67 @@ function loadRoles(){
     renderNewStaffRoles(); renderRolesManager(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts();
   }).catch(function(){ if(!rolesList){rolesList=FALLBACK_ROLES;renderNewStaffRoles();renderStaffRoleAssign();renderLaneAccess();} });
 }
-function loadProfile(){ api('myProfile').then(function(r){
-  if(r&&r.ok&&r.jobRole){ jobRole=r.jobRole;
+var profileLoaded=false;
+function loadProfile(){ return api('myProfile').then(function(r){
+  if(r&&r.ok&&r.jobRole){ var prevRole=jobRole, prevPerms=JSON.stringify(myPerms);
+    jobRole=r.jobRole;
     myPerms=(r.permissions&&typeof r.permissions==='object')
       ? {link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}
-      : permsForRoleId(jobRole); // fallback: union of assigned roles
+      : permsForRoleId(jobRole);
     if(role==='owner') myPerms={link_lane:true,upload_lane:true};
-    buildTabs(); }
-}).catch(function(){}); }
+    var changed=profileLoaded&&(prevRole!==jobRole||prevPerms!==JSON.stringify(myPerms));
+    profileLoaded=true; buildTabs();
+    if(changed&&role!=='owner'){ msg('🔀 Your role updated: '+jobRoleLabel(jobRole)+' — lanes refreshed, no re-login needed.',true);
+      if(myPerms.link_lane)loadQueue(true); if(myPerms.upload_lane)loadMyVideos(); loadStats(); }
+    return changed; }
+  return false;
+}).catch(function(){ return false; }); }
+/* v20 live sync: owner changes reflect on staff within ~20s, no relogin.
+   Poll profile/roles/lanes + payroll/videos/queue; refresh on focus/visible/online.
+   Guards: never clobber typed links, dispute notes, owner log/OT edits, uploads. */
+var liveSyncTimer=null,liveSyncBusy=false,liveSyncLast=0;
+function userEditing(scopeId){
+  var a=document.activeElement; if(!a)return false;
+  if(!/INPUT|TEXTAREA|SELECT/.test(a.tagName))return false;
+  if(a.classList&&a.classList.contains('roledropdown'))return false;
+  if(scopeId){ var host=document.getElementById(scopeId); if(host&&!host.contains(a))return false; }
+  return true;
+}
+function disputeNoteTyped(){
+  var typed=false;
+  document.querySelectorAll('textarea[id^="dispute-"]').forEach(function(t){ if(t.value.trim())typed=true; });
+  return typed;
+}
+function liveSync(force){
+  if(!token||liveSyncBusy)return;
+  var now=Date.now(); if(!force&&now-liveSyncLast<5000)return;
+  if(document.visibilityState==='hidden'&&!force)return;
+  liveSyncBusy=true; liveSyncLast=now;
+  var jobs=[loadProfile(),loadRoles()];
+  if(role==='owner'){
+    if(!(window.ownerLogsState&&window.ownerLogsState.editing>=0)&&!userEditing('panel-owner')) jobs.push(loadOwner());
+    else jobs.push(loadOwnerVideos());
+  }else{
+    jobs.push(Promise.resolve(loadStats()));
+    if(myPerms.link_lane&&!userEditing('panel-queue')) jobs.push(Promise.resolve(loadQueue(true)));
+    if(myPerms.upload_lane&&!disputeNoteTyped()&&!userEditing('panel-capturer')) jobs.push(Promise.resolve(loadMyVideos()));
+    if(currentTab==='status') jobs.push(Promise.resolve(loadStatus()));
+  }
+  Promise.allSettled(jobs).then(function(){ liveSyncBusy=false;
+    var el=document.getElementById('liveSyncAsOf'); if(el)el.textContent='🔄 Live · synced '+phNow()+' PH · owner changes appear within 20s';
+  });
+}
+function startLiveSync(){
+  if(liveSyncTimer)clearInterval(liveSyncTimer);
+  liveSyncTimer=setInterval(function(){ liveSync(false); },20000);
+}
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible')liveSync(true); });
+window.addEventListener('focus',function(){ liveSync(true); });
+window.addEventListener('online',function(){ liveSync(true); });
 function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user/i.test(r.error||''); }
 function apiOnce(action, extra){
-  var body = Object.assign({action:action, token:token}, extra||{});
-  return fetch(API, {method:'POST', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
+  var body = Object.assign({action:action, token:token, _ts:Date.now()}, extra||{});
+  return fetch(API+'?ts='+Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
     .then(function(r){ return r.text(); })
     .then(function(t){ try{ return JSON.parse(t); }catch(e){ throw new Error('bad response'); } });
 }
@@ -502,7 +551,7 @@ function enterApp(mustChange){
   document.getElementById('forgotCard').classList.add('hidden');
   if (mustChange) document.getElementById('changeCard').classList.remove('hidden');
   document.getElementById('app').classList.remove('hidden');
-  buildTabs(); loadProfile(); loadRoles(); startPresence(); startQueueRefresh(); startStatusRefresh(); if (role==='owner') loadOwner();
+  buildTabs(); loadProfile(); loadRoles(); startPresence(); startLiveSync(); if (role==='owner') loadOwner();
   loadAll();
 }
 function restoreSession(){
@@ -566,13 +615,13 @@ function phNow(){ return new Date().toLocaleString('en-CA',{timeZone:'Asia/Manil
 function markUpdated(id){
   var el=document.getElementById(id); if(!el) return;
   el.dataset.updatedAt=Date.now();
-  el.textContent='Last updated '+phNow()+' PH · auto-refresh 60s';
+  el.textContent='Last updated '+phNow()+' PH · auto-refresh 20s';
 }
 function markStale(id){
   var el=document.getElementById(id); if(!el) return;
   var last=Number(el.dataset.updatedAt||0);
-  el.textContent=last?('⚠ Refresh failed — showing data last updated '+new Date(last).toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false})+' PH · retrying every 60s')
-                     :'⚠ Refresh failed — no successful update yet · retrying every 60s';
+  el.textContent=last?('⚠ Refresh failed — showing data last updated '+new Date(last).toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false})+' PH · retrying every 20s')
+                     :'⚠ Refresh failed — no successful update yet · retrying every 20s';
 }
 var lastActivity=Date.now(), presenceTimer=null;
 ['mousemove','pointerdown','keydown','click','scroll','wheel','touchstart','input'].forEach(function(ev){
@@ -705,7 +754,7 @@ function startStatusRefresh(){
     if(!token) return;
     var panel=document.getElementById('panel-status');
     if(panel && !panel.classList.contains('hidden')) loadStatus();
-  },60000);
+  },30000);
 }
 var lastStatusTotals=null, lastStatusPool=null;
 function loadStatus(){
@@ -1164,7 +1213,7 @@ function renderOwnerPayroll(){
 }
 function loadOwner(){
   loadOwnerVideos();
-  if(ownerTimer)clearInterval(ownerTimer); ownerTimer=setInterval(function(){ if(role!=='owner')return; if(window.ownerLogsState&&window.ownerLogsState.editing>=0)return; /* never clobber a log edit */ loadOwner(); },60000);
+  /* owner auto-refresh via v20 liveSync 20s (edit-guarded) */
   renderOwnerStaffRoles(); return Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); renderOwnerStaffRoles(); msg('⚠️ Staff live data failed: '+(r.error||'unknown')+' — staff list still shown above, tap Refresh.',false); return; } r.staff=r.staff||[];
     r.corrections=(r.corrections||[]).filter(function(x){return !isRemovedVideo(x);});
     r.correctionHistory=(r.correctionHistory||[]).filter(function(x){return !isRemovedVideo(x);});
