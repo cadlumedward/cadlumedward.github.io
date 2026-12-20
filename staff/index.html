@@ -135,7 +135,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 #ownerKpis .bigstats{grid-template-columns:repeat(4,1fr)}
 @media (max-width:640px){#ownerKpis .bigstats{grid-template-columns:repeat(2,1fr)}#panel-owner .staffcard .bigstats{grid-template-columns:repeat(4,1fr);gap:5px}#panel-owner .staffcard .bigstat b{font-size:16px}#panel-owner .staffcard .bigstat span{font-size:9px}}
 </style></head><body>
-<header><h1>Budol <span>Staff Platform</span></h1><p><small>Encoder workspace — encode/insert Shopee links accurately and monitor status. Nothing beyond that.</small></p><div id="who"></div><div id="earningsBar" class="hidden" style="margin-top:8px;padding:10px 12px;border:2px solid #d9a441;border-radius:12px;background:rgba(217,164,65,.12)"><b>💰 Earnings</b> <small>loading role + rate…</small></div></header>
+<header><h1>Budol <span>Staff Platform</span></h1><p><small>Staff workspace</small></p><div id="who"></div><div id="earningsBar" class="hidden" style="margin-top:8px;padding:10px 12px;border:2px solid #d9a441;border-radius:12px;background:rgba(217,164,65,.12)"><b>💰 Earnings</b> <small>loading role + rate…</small></div></header>
 <main>
 <div id="msg" class="msg"></div>
 
@@ -211,10 +211,10 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 
 <div id="panel-capturer" class="tabpanel hidden">
 <section class="card"><h2>🎬 Upload Product Videos</h2>
-<p><small>Upload new product videos here (not direct to Drive) so your output is counted. Rules: <b>no faces, no watermark, not from famous content creators.</b> Every video is audited first — it counts as output only after approval ✅.</small></p>
+<p><small><b>No faces, no watermark, not famous creators.</b> Approved = $0.075.</small></p>
 <input id="capProduct" placeholder="Product name (optional — single video only)">
 <input id="capFile" type="file" accept="video/*" multiple onchange="capSelectionChanged()">
-<p><small>Select <b>multiple videos</b> at once — 3 upload in parallel, fast. Large videos OK (up to 2GB each). Keep this tab open while uploading. Product name applies to a single video; with multiple, each file name is used.</small></p>
+<p><small>Multiple videos OK, up to 2GB each. Keep tab open while uploading.</small></p>
 <p id="capSelection"><small>No videos selected.</small></p>
 <button class="gold" id="capUploadBtn" onclick="uploadVideoUI()">Upload videos</button>
 <button class="ghost hidden" id="capRetryBtn" onclick="retryFailedUploads()">Retry failed</button>
@@ -224,7 +224,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 </div>
 
 <div id="panel-shift" class="tabpanel hidden">
-<section class="card"><h2>My Shift &amp; Pay</h2><div class="card" style="margin:8px 0"><b>✅ Workflow</b><br><small>QA: Clock In → Reserve → Watch → Save link → Clock Out &nbsp;|&nbsp; Capturer: Upload anytime → AI audit → Approved $0.075 / Rejected dispute+note &nbsp;|&nbsp; Owner changes reflect ≤20s, no relogin.</small></div><div id="noRoleMsg"></div><div id="mystats"></div>
+<section class="card"><h2>My Shift &amp; Pay</h2><p><small id="shiftWorkflow">✅ Workflow: Clock In → Reserve → Save link → Clock Out</small></p><div id="noRoleMsg"></div><div id="mystats"></div>
 <button class="ghost" onclick="logout()">Log out (does not clock out)</button></section>
 </div>
 
@@ -747,18 +747,19 @@ function loadStats(){
     var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0)); myPendingFirst=pendFirst; if(document.getElementById('reserveBar')) renderReserveBar();
     var otherB=Math.max(0,(s.submittedUnique||0)-(s.netOutput||0)-pendFirst-(s.correctionsResubmitted||0)-(s.correctionsReturned||0));
     var capOnly=!myPerms.link_lane&&myPerms.upload_lane, bothLanes=myPerms.link_lane&&myPerms.upload_lane;
-    document.getElementById('mystats').innerHTML = '<div class="correction">'+(capOnly?'🎬 <b>Capturer — no clock needed.</b> Login → Upload anytime → AI audit → Approved = $0.075. No hourly timer.':clockState.clockedIn?'🟢 <b>Clocked in</b>'+(clockState.sessionType==='correction-only'?' — <b>correction-only: Finish corrections first ('+clockState.incorrectOpen+' incorrect open)</b>':' — full access')+(bothLanes?' · 🎬 upload anytime, no clock for uploads':''):'⚪ <b>Clocked out</b> — click Clock In beside your email to start paid timer'+(bothLanes?' · 🎬 upload anytime even clocked out':''))+(myPerms.link_lane?' · Pending <b>'+(clockState.pendingFirst===null?'—':clockState.pendingFirst)+' / 10</b>':'')+'</div>' + pendingPaymentHtml(r.payroll,r.rate)+
-      (myPerms.upload_lane?stat((pendingPaymentOf(r.payroll,r.rate).uploadCount||0)+' approved × $0.075 = '+money3(pendingPaymentOf(r.payroll,r.rate).uploadAmount||0),'🎬 upload earning pending (previous + current, until paid)'):'')+
-      (capOnly?'':
-      stat(s.submittedUnique,'✅ TOTAL tasks done (all-time, unique products)')+stat(s.netOutput,'🏆 Verified Ready TOTAL (all-time)')+stat(s.linksToday,'Verified Ready today')+stat(pendFirst,'⏳ Pending FIRST verification')+stat(s.correctionsReturned+' / 5','↩ Incorrect OPEN — fix first'+(incorrectReserveBlocked(s.correctionsReturned)?' ⛔ RESERVE BLOCKED':''))+stat(s.correctionsResubmitted,'↩ Fixed/resubmitted WAITING verification')+stat(otherB,'Other (explain in audit)')+stat(s.skips,'skips (not output)')+
-      stat(s.hoursToday+'h'+(r.cap&&r.cap.isWeekend?'':' / '+capTodayHours(r.cap,r.hrsDay)+'h'),r.cap&&r.cap.isWeekend?'paid today (weekend, no daily cap)':'paid timer today (weekday daily cap)')+
-      (r.cap?stat(fmtHM(r.cap.baseWeekMinutes!==undefined?r.cap.baseWeekMinutes:(r.cap.weekend?r.cap.weekend.weekUsedMinutes:0))+' / '+fmtHM(r.cap.weeklyCapMinutes||600),'🗓 weekly base (no weekly work limit) · excess pending '+fmtHM(r.cap.pendingExcessWeekMinutes||0)):'')+
-      (r.cap?(r.cap.timerStopped?stat('⏸ paused','weekday daily cap — still logged in, work paused'):r.cap.isWeekend?stat('▶ no cap','weekend: keep working, excess pending OT approval'):stat(fmtHM(r.cap.remainingMinutes||0),'left before weekday daily cap')):'')+
-      stat(s.hoursWeek+'h','paid hours this week (base 10h + approved OT; no weekly limit)')+
-      stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
-      stat(money3(pendingPaymentOf(r.payroll,r.rate).amount),'💰 pending payment ('+pendingPaymentOf(r.payroll,r.rate).hours+'h link + upload)'))+
-      (capOnly?'<p><small><b>Capturer pay:</b> only AI-approved uploads earn $0.075 each. Pending/rejected/duplicate/disputed earn $0 until approved. Previous cutoff unpaid stays above until Edward marks paid; current running keeps adding. No clock, no hourly cap, no upload cap.</small></p>':'<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks only if product pool is 100+) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>')+ '<p><small>'+(capOnly?'Rate: $0.075 per approved upload':bothLanes?'Rate: $'+Number(r.rate).toFixed(2)+'/hour link + $0.075 per approved upload (adds up)':'Rate: $'+Number(r.rate).toFixed(2)+'/hour')+' · Cutoff Sun 12:01 AM–Sat 11:59 PM PH · Payout: '+nextPayoutLabel()+' · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
-      (myPerms.link_lane?currentLogsHtml(s)+'<div id="myOvertime"></div>':'')+paymentHistoryHtml(r.payroll); if(myPerms.link_lane)loadOvertimeMine();
+    var wf=document.getElementById('shiftWorkflow'); if(wf) wf.textContent='✅ Workflow: '+(capOnly?'Upload anytime → AI audit → Approved = $0.075':bothLanes?'Clock In → Reserve → Save link → Clock Out · Upload anytime = $0.075/approved':'Clock In → Reserve → Save link → Clock Out');
+    document.getElementById('mystats').innerHTML =
+      '<div class="correction">'+(capOnly?'🎬 <b>Capturer</b> · $0.075/approved · no clock':clockState.clockedIn?'🟢 <b>Clocked in</b>'+(clockState.sessionType==='correction-only'?' · <b>fix '+clockState.incorrectOpen+' incorrect first</b>':''):'⚪ <b>Clocked out</b> — Clock In beside your email')+(myPerms.link_lane?' · Pending <b>'+(clockState.pendingFirst===null?'—':clockState.pendingFirst)+'/10</b>':'')+'</div>'
+      + pendingPaymentHtml(r.payroll,r.rate)
+      + (capOnly?'':
+        stat(s.correctionsReturned+' / 5','↩ incorrect open — fix first')+stat(pendFirst+(s.correctionsResubmitted||0),'⏳ waiting check')+stat(s.linksToday,'✅ verified today')+stat(s.hoursToday+'h'+(r.cap&&r.cap.isWeekend?'':' / '+capTodayHours(r.cap,r.hrsDay)+'h'),'paid today'))
+      + '<details class="more"><summary>More details</summary>'
+      + (capOnly?'':'<p>'+stat(s.submittedUnique,'total tasks (all-time)')+stat(s.netOutput,'verified Ready (all-time)')+stat(s.correctionsResubmitted,'fixed, waiting check')+stat(s.skips,'skips')+(r.cap?stat(fmtHM(r.cap.baseWeekMinutes!==undefined?r.cap.baseWeekMinutes:0)+' / '+fmtHM(r.cap.weeklyCapMinutes||600),'weekly base · excess pending '+fmtHM(r.cap.pendingExcessWeekMinutes||0)):'')+stat(s.hoursWeek+'h','paid this week')+'</p>')
+      + '<p><small>Rate: '+esc(rateLabel(myPerms,r.rate,pendingPaymentOf(r.payroll,r.rate)))+' · Cutoff Sun 12:01 AM–Sat 11:59 PM PH · Payout '+nextPayoutLabel()+(r.payroll&&r.payroll.lastPaid?' · Last paid $'+r.payroll.lastPaid.amount+' '+r.payroll.lastPaid.datetime:'')+'. Previous unpaid stays until Edward marks paid.'+(myPerms.upload_lane?' Only approved uploads earn $0.075.':'')+'</small></p>'
+      + (myPerms.link_lane?'<div id="myOvertime"></div>'+currentLogsHtml(s):'')
+      + paymentHistoryHtml(r.payroll)
+      + '</details>';
+    if(myPerms.link_lane)loadOvertimeMine();
   });
 }
 function stat(v,l){ return '<span class="stat"><b>'+esc(v)+'</b>'+esc(l)+'</span>'; }
@@ -1109,7 +1110,7 @@ function earningsSplit(pp,perms,rate){
   var f=function(label,x){ if(!x) return ''; var parts=[];
     if(perms.link_lane||Number(x.linkAmount)||Number(x.linkHours)) parts.push('link '+money3(x.linkAmount||0)+' ('+(x.linkHours||0)+'h)');
     if(perms.upload_lane||Number(x.uploadAmount)||Number(x.uploadCount)) parts.push('upload '+money3(x.uploadAmount||0)+' ('+(x.uploadCount||0)+'×$0.075)');
-    return '<br><b>'+label+': '+money3(x.amount||0)+'</b>'+(parts.length?' = '+parts.join(' + '):''); };
+    return ' · '+label+': <b>'+money3(x.amount||0)+'</b>'; };
   return f('Previous cutoff unpaid',pp.previous||{})+f('Current running',pp.current||{});
 }
 var myEarningsCache=null;
@@ -1120,12 +1121,12 @@ function renderEarningsBar(){
   if(typeof profileLoaded!=='undefined'&&!profileLoaded){ el.innerHTML='<b>💰 Earnings</b> <small>loading role + rate…</small>'; return; }
   var pp=myEarningsCache?pendingPaymentOf(myEarningsCache.payroll,myEarningsCache.rate):pendingPaymentOf(null,0);
   var rate=myEarningsCache?myEarningsCache.rate:pp.rate;
-  el.innerHTML='<b>💰 Earnings pending: '+money3(pp.amount)+'</b> · '+esc(jobRoleLabel(jobRole))+' · <b>'+esc(rateLabel(myPerms,rate,pp))+'</b><br><small>'+esc(earningsParts(pp,myPerms,rate))+earningsSplit(pp,myPerms,rate)+'<br>Previous unpaid stays until Edward marks paid; current keeps adding. Cutoff Sun 12:01 AM–Sat 11:59 PM PH.</small>';
+  el.innerHTML='<b>💰 Pending: '+money3(pp.amount)+'</b> · '+esc(jobRoleLabel(jobRole))+' · <b>'+esc(rateLabel(myPerms,rate,pp))+'</b>'+((myPerms.upload_lane||pp.uploadCount)?' · '+(pp.uploadCount||0)+' approved':'')+'<br><small>Previous: '+money3((pp.previous||{}).amount||0)+' · Current: '+money3((pp.current||{}).amount||0)+'</small>';
 }
 function pendingPaymentHtml(payroll,rate,perms){
   perms=perms||myPerms;
   var pp=pendingPaymentOf(payroll,rate);
-  return '<div class="simple" style="border:2px solid #d9a441"><h3>💰 Pending payment: '+money3(pp.amount)+'</h3><p><b>Rate: '+esc(rateLabel(perms,rate,pp))+'</b><br>'+esc(earningsParts(pp,perms,rate))+earningsSplit(pp,perms,rate)+(pp.openHours&&perms.link_lane?' · includes current open session '+pp.openHours+'h ('+money3(pp.openAmount)+')':'')+'<br><small>Cutoff: Sunday 12:01 AM to Saturday 11:59 PM PH. Previous unpaid stays visible until Edward marks it paid; then only current running shows. Capturer $0.075 exact per approved upload; QA rate per hour clocked.</small></p></div>';
+  return '<div class="simple" style="border:2px solid #d9a441"><h3>💰 Pending payment: '+money3(pp.amount)+'</h3><p>'+esc(earningsParts(pp,perms,rate))+'<br><small><b>Previous cutoff unpaid: '+money3((pp.previous||{}).amount||0)+'</b> · <b>Current running: '+money3((pp.current||{}).amount||0)+'</b></small></p></div>';
 }
 function manilaToday(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}); }
 function plainStatus(st){return {returned:'↩ Fixing',returned_disputed:'⚖ Contest',resubmitted_pending_verification:'👀 Check fix',verified_ready:'✅ Fixed'}[st]||String(st||'').replace(/_/g,' ');}
@@ -1990,12 +1991,9 @@ function loadOvertimeMine(){
   api('overtimeStatus').then(function(r){
     var host=document.getElementById('myOvertime'); if(!host||!r.ok||!r.me) return;
     var o=r.me;
-    host.innerHTML=pendingPaymentHtml({pendingPayment:o.pendingPayment},o.rate)+
-      '<p><small>'+weekendHtml(o.weekend,o)+' — you can keep working past 10h; excess needs Edward approve/reject.</small></p>'+
-      '<p><small>⏰ Overtime today: excess pending approval <b>'+fmtHM(o.pendingExcessTodayMinutes!==undefined?o.pendingExcessTodayMinutes:o.excessTodayMinutes)+'</b>'+
-      ' · approved <b>'+fmtHM(o.approvedOvertimeTodayMinutes)+'</b> (paid)'+
-      ' · rejected <b>'+fmtHM(o.rejectedOvertimeTodayMinutes||0)+'</b> ($0, final)</small></p>'+
-      otDecisionHtml(o);
+    var pend=o.pendingExcessTodayMinutes!==undefined?o.pendingExcessTodayMinutes:(o.excessTodayMinutes||0);
+    host.innerHTML=(pend||o.approvedOvertimeTodayMinutes||o.rejectedOvertimeTodayMinutes)?
+      '<p><small>⏰ Overtime today: pending <b>'+fmtHM(pend)+'</b> · approved <b>'+fmtHM(o.approvedOvertimeTodayMinutes||0)+'</b> · rejected <b>'+fmtHM(o.rejectedOvertimeTodayMinutes||0)+'</b></small></p>'+otDecisionHtml(o):'';
   }).catch(function(){});
 }
 async function markPaid(email, amount, hours, payPeriod){
