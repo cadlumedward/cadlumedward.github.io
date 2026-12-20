@@ -1438,8 +1438,8 @@ function loadMyVideos(){
           '<p><small>Category: <b>'+esc(v.lane||v.category||'pending AI audit')+'</b> · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
           (v.fileName?' · '+esc(v.fileName):'')+
           (v.trackerRow?' · 🔗 queued for Shopee link (tracker row '+v.trackerRow+')':'')+'</small></p>'+
-          (v.driveUrl?'<p><a href="'+esc(safeUrl(v.driveUrl))+'" target="_blank" rel="noopener">▶ Watch video</a>'+
-            (v.productFolderUrl?' · <a href="'+esc(safeUrl(v.productFolderUrl))+'" target="_blank" rel="noopener">📁 Product folder</a>':'')+'</p>':'')+
+          (v.driveUrl?videoHtml(v.driveUrl,'my-'+(v.id||v.fileName))+
+            (v.productFolderUrl?'<p><a href="'+esc(safeUrl(v.productFolderUrl))+'" target="_blank" rel="noopener">📁 Product folder</a></p>':''):'')+
           '</div>';
       }).join(''):'<p>None yet. Upload your first product video above.</p>');
   }).catch(function(){ host.innerHTML='<p><small>Could not load uploads — tap Refresh.</small></p>'; });
@@ -1677,7 +1677,7 @@ function loadOwnerVideos(){
           return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
             '<p><small>'+esc(v.staffName||v.staffEmail)+' · Category: <b>'+esc(v.lane||v.category||'pending AI audit')+'</b> · '+
             esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+(v.fileName?' · '+esc(v.fileName):'')+'</small></p>'+
-            (v.driveUrl?'<p><a href="'+esc(safeUrl(v.driveUrl))+'" target="_blank" rel="noopener">▶ Watch video</a></p>':'')+'</div>';
+            (v.driveUrl?videoHtml(v.driveUrl,'own-'+(v.id||v.fileName)):'')+'</div>';
         }).join('')
       : '<p>✅ No videos waiting for AI audit.</p>';
     var movements=(r.movements&&r.movements.length)
@@ -1687,7 +1687,7 @@ function loadOwnerVideos(){
       ? r.duplicates.map(function(v){
           return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
             '<p><small>'+esc(v.staffName||v.staffEmail)+' · Category: '+esc(v.lane||'pending AI audit')+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB</small></p>'+
-            (v.driveUrl?'<p><a href="'+esc(safeUrl(v.driveUrl))+'" target="_blank" rel="noopener">▶ Watch video</a></p>':'')+'</div>';
+            (v.driveUrl?videoHtml(v.driveUrl,'own-'+(v.id||v.fileName)):'')+'</div>';
         }).join('')
       : '<p>No duplicates.</p>';
     host.innerHTML='<h3>🎬 Product videos</h3>'+
