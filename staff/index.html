@@ -152,10 +152,12 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="panel-capturer" class="tabpanel hidden">
 <section class="card"><h2>🎬 Upload Product Videos</h2>
 <p><small>Upload new product videos here (not direct to Drive) so your output is counted. Rules: <b>no faces, no watermark, not from famous content creators.</b> Every video is audited first — it counts as output only after approval ✅.</small></p>
-<input id="capProduct" placeholder="Product name (optional)">
-<input id="capFile" type="file" accept="video/*">
-<p><small>Large videos OK (up to 2GB). Keep this tab open while uploading.</small></p>
-<button class="gold" id="capUploadBtn" onclick="uploadVideoUI()">Upload video</button>
+<input id="capProduct" placeholder="Product name (optional — single video only)">
+<input id="capFile" type="file" accept="video/*" multiple onchange="capSelectionChanged()">
+<p><small>Select <b>multiple videos</b> at once — 3 upload in parallel, fast. Large videos OK (up to 2GB each). Keep this tab open while uploading. Product name applies to a single video; with multiple, each file name is used.</small></p>
+<p id="capSelection"><small>No videos selected.</small></p>
+<button class="gold" id="capUploadBtn" onclick="uploadVideoUI()">Upload videos</button>
+<button class="ghost hidden" id="capRetryBtn" onclick="retryFailedUploads()">Retry failed</button>
 <div id="capResult"></div></section>
 <section class="card"><h2>My uploads</h2><div id="myVideos"><p><small>Loading…</small></p></div>
 <button class="ghost" onclick="loadMyVideos()">Refresh</button></section>
@@ -1297,7 +1299,7 @@ function rcNextOffset(rangeHeader,fallback){
   return m?Number(m[1])+1:fallback;
 }
 function rcUploadChunks(sessionUri,file,onProgress){
-  var CHUNK=8*1024*1024, offset=0, retries=0;
+  var CHUNK=32*1024*1024, offset=0, retries=0; // 32MB chunks = fewer requests, faster
   function step(){
     if(offset>=file.size) return Promise.reject(new Error('upload session ended without a Drive file id'));
     var end=Math.min(offset+CHUNK,file.size)-1;
@@ -1317,82 +1319,186 @@ function rcUploadChunks(sessionUri,file,onProgress){
         return step();
       }
       if(res.status===404||res.status===410)
-        throw new Error('upload session expired — tap Upload video to restart');
+        throw new Error('upload session expired — tap Retry failed to restart');
       throw new Error('Drive upload HTTP '+res.status);
     }).catch(function(e){
       if(/session expired|HTTP 4/.test(String(e&&e.message||e))) throw e;
       if(++retries>3) throw new Error('connection interrupted during upload — check internet and upload again');
       onProgress(offset,file.size);
-      return new Promise(function(r){ setTimeout(r,1500*retries); }).then(step);
+      return new Promise(function(r){ setTimeout(r,[500,1000,2000][retries-1]||2000); }).then(step);
     });
   }
   return step();
 }
-function rcBase64Fallback(product,file,btn,done){
-  var reader=new FileReader();
-  reader.onload=function(){
-    api('uploadVideo',{productName:product,fileName:file.name,
-      mimeType:file.type||'video/mp4',data:String(reader.result)}).then(done)
-      .catch(function(e){ btn.disabled=false; btn.textContent='Upload video';
-        msg('Upload failed: '+e+' — try again.'); });
-  };
-  reader.onerror=function(){ btn.disabled=false; btn.textContent='Upload video';
-    msg('Could not read the file — choose it again.'); };
-  reader.readAsDataURL(file);
+function rcBase64Fallback(product,file){
+  return new Promise(function(resolve,reject){
+    var reader=new FileReader();
+    reader.onload=function(){
+      api('uploadVideo',{productName:product,fileName:file.name,
+        mimeType:file.type||'video/mp4',data:String(reader.result)})
+        .then(function(r){ r&&r.ok?resolve(r):reject(new Error((r&&r.error)||'upload failed')); })
+        .catch(reject);
+    };
+    reader.onerror=function(){ reject(new Error('could not read the file — choose it again')); };
+    reader.readAsDataURL(file);
+  });
+}
+// --- Multi-file fast upload queue: 3 parallel, per-file progress ---
+var capQueue=[], capRunning=false;
+function capFmtSize(n){
+  return n>=1073741824?(n/1073741824).toFixed(2)+' GB':(n/1048576).toFixed(1)+' MB';
+}
+function capSelectionChanged(){
+  var input=document.getElementById('capFile'),
+      files=input&&input.files?Array.prototype.slice.call(input.files):[],
+      total=files.reduce(function(a,f){return a+f.size;},0),
+      el=document.getElementById('capSelection');
+  if(el) el.innerHTML=files.length
+    ? '<small><b>'+files.length+' video'+(files.length>1?'s':'')+' selected</b> · '+capFmtSize(total)+' total'+
+      (files.length>1?' · product name ignored, file names used':'')+'</small>'
+    : '<small>No videos selected.</small>';
+}
+function capItemLine(it){
+  var icon={queued:'⏳',uploading:'⬆️',finishing:'⏳',done:'✅',failed:'❌'}[it.status]||'⏳';
+  var detail=it.status==='done'?'done — pending audit'
+    : it.status==='failed'?'failed — '+it.error
+    : it.status==='queued'?'queued'
+    : it.pct+'% · '+capFmtSize(it.done)+' / '+capFmtSize(it.file.size);
+  return icon+' <b>'+esc(it.file.name)+'</b> <small>'+esc(detail)+'</small>';
+}
+function capRenderQueue(){
+  var result=document.getElementById('capResult'); if(!result) return;
+  var total=capQueue.reduce(function(a,it){return a+it.file.size;},0),
+      doneBytes=capQueue.reduce(function(a,it){return a+(it.status==='done'?it.file.size:it.done);},0),
+      doneCount=capQueue.filter(function(it){return it.status==='done';}).length,
+      failCount=capQueue.filter(function(it){return it.status==='failed';}).length,
+      pct=total?Math.floor(doneBytes/total*100):0;
+  result.innerHTML='<p><b>Overall: '+pct+'%</b> <small>'+doneCount+'/'+capQueue.length+
+    ' done · '+capFmtSize(doneBytes)+' / '+capFmtSize(total)+
+    (failCount?' · '+failCount+' failed':'')+'</small></p>'+
+    capQueue.map(function(it,i){ return '<p id="capq-'+i+'">'+capItemLine(it)+'</p>'; }).join('');
+  var retry=document.getElementById('capRetryBtn');
+  if(retry) retry.classList.toggle('hidden',!(failCount&&!capRunning));
+}
+function capUpdateItem(it){
+  var i=capQueue.indexOf(it), el=document.getElementById('capq-'+i);
+  if(el) el.innerHTML=capItemLine(it);
+  // overall line only (cheap), throttled by caller on % change
+  var result=document.getElementById('capResult');
+  if(result&&result.firstChild){
+    var total=capQueue.reduce(function(a,x){return a+x.file.size;},0),
+        doneBytes=capQueue.reduce(function(a,x){return a+(x.status==='done'?x.file.size:x.done);},0),
+        doneCount=capQueue.filter(function(x){return x.status==='done';}).length,
+        failCount=capQueue.filter(function(x){return x.status==='failed';}).length,
+        pct=total?Math.floor(doneBytes/total*100):0;
+    result.firstChild.innerHTML='<b>Overall: '+pct+'%</b> <small>'+doneCount+'/'+capQueue.length+
+      ' done · '+capFmtSize(doneBytes)+' / '+capFmtSize(total)+
+      (failCount?' · '+failCount+' failed':'')+'</small>';
+  }
+}
+function capSetStatus(it,status,error){
+  it.status=status; if(error) it.error=error;
+  if(status==='done'){ it.done=it.file.size; it.pct=100; }
+  capUpdateItem(it);
+}
+function capUploadOne(it){
+  it.status='uploading'; it.done=0; it.pct=0; it.error=''; capUpdateItem(it);
+  var lastPct=-1;
+  function progress(done,total){
+    it.done=done;
+    var pct=total?Math.floor(done/total*100):0;
+    if(pct!==lastPct){ lastPct=pct; it.pct=pct; capUpdateItem(it); }
+  }
+  function fallbackOrThrow(errText){
+    if(it.file.size<=20*1024*1024){
+      progress(0,it.file.size);
+      return rcBase64Fallback(it.product,it.file);
+    }
+    throw new Error(errText+' Ask Edward to finish the large-upload backend setup, then Retry failed.');
+  }
+  return api('startVideoUpload',{productName:it.product,fileName:it.file.name,
+      mimeType:it.file.type||'video/mp4',size:it.file.size})
+    .catch(function(){ return {ok:false,error:'Could not reach the upload backend.'}; })
+    .then(function(r){
+      if(!r||!r.ok||!r.sessionUri)
+        return fallbackOrThrow(r&&/unknown action/i.test(r.error||'')
+          ? 'Large-upload backend not deployed yet.'
+          : ((r&&r.error)||'Large-upload session failed.'));
+      return rcUploadChunks(r.sessionUri,it.file,progress).then(function(driveFileId){
+        capSetStatus(it,'finishing');
+        var payload={driveFileId:driveFileId,productName:it.product,
+          fileName:it.file.name,size:it.file.size};
+        return api('finishVideoUpload',payload).then(function(fr){
+          if(fr&&fr.ok) return fr;
+          return api('finishVideoUpload',payload).then(function(fr2){
+            if(fr2&&fr2.ok) return fr2;
+            throw new Error((fr2&&fr2.error)||'could not record the upload');
+          });
+        });
+      });
+    })
+    .then(function(){ capSetStatus(it,'done'); })
+    .catch(function(e){ capSetStatus(it,'failed',String(e&&e.message||e)); });
+}
+function capRunQueue(){
+  if(capRunning) return;
+  var pending=capQueue.filter(function(it){return it.status==='queued';});
+  if(!pending.length){ capRenderQueue(); return; }
+  capRunning=true;
+  var btn=document.getElementById('capUploadBtn');
+  if(btn){ btn.disabled=true; btn.textContent='Uploading… keep tab open'; }
+  capRenderQueue();
+  var idx=0;
+  function worker(){
+    if(idx>=pending.length) return Promise.resolve();
+    return capUploadOne(pending[idx++]).then(worker);
+  }
+  var workers=[];
+  for(var w=0;w<Math.min(3,pending.length);w++) workers.push(worker());
+  Promise.all(workers).then(function(){
+    capRunning=false;
+    if(btn){ btn.disabled=false; btn.textContent='Upload videos'; }
+    capRenderQueue();
+    var doneCount=capQueue.filter(function(it){return it.status==='done';}).length,
+        failCount=capQueue.filter(function(it){return it.status==='failed';}).length;
+    if(doneCount) msg(doneCount+' uploaded — pending audit.'+
+      (failCount?' '+failCount+' failed — tap Retry failed.':''),!failCount);
+    else if(failCount) msg('All uploads failed — check connection, tap Retry failed.');
+    loadMyVideos(); // once, after all files
+  });
+}
+function retryFailedUploads(){
+  if(capRunning) return;
+  var any=false;
+  capQueue.forEach(function(it){
+    if(it.status==='failed'&&it.retryable!==false){
+      it.status='queued'; it.done=0; it.pct=0; it.error=''; any=true;
+    }
+  });
+  if(any) capRunQueue();
 }
 function uploadVideoUI(){
-  var product=document.getElementById('capProduct').value.trim(),
-      fileInput=document.getElementById('capFile'),
-      file=fileInput.files&&fileInput.files[0],
-      btn=document.getElementById('capUploadBtn'),
-      result=document.getElementById('capResult');
-  if(!file) return msg('Choose the video file first.');
-  if(file.type&&file.type.indexOf('video/')!==0) return msg('Video files only (mp4, mov, webm, etc.).');
-  if(file.size>2*1024*1024*1024) return msg('Video too big ('+(file.size/1073741824).toFixed(2)+'GB). Max 2GB.');
-  btn.disabled=true; btn.textContent='Starting upload…';
-  function finish(r){
-    btn.disabled=false; btn.textContent='Upload video';
-    if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet — nothing was uploaded.':r.error);
-    result.innerHTML='<p><b>✅ Uploaded</b>'+(product?': '+esc(product):'')+
-      ' — <b>pending audit</b>. AI will sort it to its product folder; counts as output only after approval.</p>';
-    document.getElementById('capProduct').value=''; fileInput.value='';
-    msg('Uploaded — pending audit.',true); loadMyVideos();
-  }
-  function fallbackOrFail(errText){
-    if(file.size<=20*1024*1024){
-      btn.textContent='Uploading… please wait';
-      result.innerHTML='<p><small>Large-upload session unavailable — using standard upload for this file.</small></p>';
-      rcBase64Fallback(product,file,btn,finish);
-    } else {
-      btn.disabled=false; btn.textContent='Upload video';
-      msg(errText+' Nothing was uploaded. Ask Edward to finish the large-upload backend setup (script.external_request scope), then retry.');
+  if(capRunning) return msg('Uploads in progress — wait for them to finish.');
+  var fileInput=document.getElementById('capFile'),
+      files=fileInput&&fileInput.files?Array.prototype.slice.call(fileInput.files):[],
+      product=document.getElementById('capProduct').value.trim();
+  if(!files.length) return msg('Choose video files first (you can select multiple).');
+  capQueue=files.map(function(file){
+    var it={file:file,product:files.length===1?product:'',status:'queued',
+      done:0,pct:0,error:'',retryable:true};
+    if(file.type&&file.type.indexOf('video/')!==0){
+      it.status='failed'; it.error='video files only'; it.retryable=false;
+    } else if(file.size>2*1024*1024*1024){
+      it.status='failed'; it.error='too big ('+capFmtSize(file.size)+'). Max 2GB each'; it.retryable=false;
+    } else if(!file.size){
+      it.status='failed'; it.error='empty file'; it.retryable=false;
     }
-  }
-  api('startVideoUpload',{productName:product,fileName:file.name,
-    mimeType:file.type||'video/mp4',size:file.size}).then(function(r){
-    if(!r.ok||!r.sessionUri)
-      return fallbackOrFail(/unknown action/i.test(r.error||'')
-        ? 'Large-upload backend not deployed yet.'
-        : (r.error||'Large-upload session failed.'));
-    btn.textContent='Uploading 0%';
-    rcUploadChunks(r.sessionUri,file,function(done,total){
-      var pct=total?Math.floor(done/total*100):0;
-      btn.textContent='Uploading '+pct+'% — keep tab open';
-      result.innerHTML='<p><small>Uploading '+(done/1048576).toFixed(1)+' / '+
-        (total/1048576).toFixed(1)+' MB ('+pct+'%)…</small></p>';
-    }).then(function(driveFileId){
-      btn.textContent='Finishing…';
-      var payload={driveFileId:driveFileId,productName:product,
-        fileName:file.name,size:file.size};
-      return api('finishVideoUpload',payload).then(function(fr){
-        if(fr.ok) return finish(fr);
-        return api('finishVideoUpload',payload).then(finish);
-      });
-    }).catch(function(e){
-      btn.disabled=false; btn.textContent='Upload video';
-      msg(String(e&&e.message||e));
-    });
-  }).catch(function(){ fallbackOrFail('Could not reach the upload backend.'); });
+    return it;
+  });
+  document.getElementById('capProduct').value='';
+  fileInput.value=''; capSelectionChanged();
+  capRenderQueue();
+  capRunQueue();
 }
 function loadOwnerVideos(){
   var host=document.getElementById('ownerVideos'); if(!host||role!=='owner') return;
