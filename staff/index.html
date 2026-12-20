@@ -550,7 +550,7 @@ function loadStats(){
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
       (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
       '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks only if product pool is 100+) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Payout: Tuesday Dec 22 · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
-      currentLogsHtml(s)+paymentHistoryHtml(r.payroll);
+      currentLogsHtml(s)+'<div id="myOvertime"></div>'+paymentHistoryHtml(r.payroll); loadOvertimeMine();
   });
 }
 function stat(v,l){ return '<span class="stat"><b>'+v+'</b>'+l+'</span>'; }
@@ -988,6 +988,7 @@ function loadOwner(){
       var detail=
       '<div class="staffdetail'+(openStaffDetail===s.email?'':' hidden')+'" data-email="'+esc(s.email)+'">'+
         '<div id="'+ownerLaneId(s.email)+'"></div>'+
+        '<div id="ot-'+esc(s.email)+'"><p><small>⏰ Loading overtime…</small></p></div>'+
         '<details class="ops"><summary>More: pay · logs · settings</summary>'+
         stat(totalDone,'✅ TOTAL tasks done (all-time)')+stat(verifiedTotal,'🏆 Verified Ready TOTAL')+stat(pendingTotal,'⏳ pending FIRST verification')+stat(resubWaiting,'↩ resubmitted waiting')+stat(otherBucket,'other')+stat(incorrectOpen+' / 5','↩ incorrect OPEN'+(incorrectReserveBlocked(incorrectOpen)?' ⛔ RESERVE BLOCKED':''))+stat(fixedTotal,'↩ fixed total (verified)')+stat(t.skips,'skips')+
         stat(t.hoursWeek+'h / '+s.hrsWeek+'h','paid timer week')+stat('$'+t.payWeek,'pay week')+
@@ -1037,7 +1038,7 @@ function loadOwner(){
       '<p><button class="gold" onclick="rejectLink()">↩ Return</button></p></details>';
     document.getElementById('owner').innerHTML =
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
-    Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); renderStaffSummary(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts(); renderOwnerTotals(); refreshPresenceDetails(); if(window.renderOwnerLogs) renderOwnerLogs(); markUpdated('ownerAsOf');
+    Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); loadOvertime(); renderStaffSummary(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts(); renderOwnerTotals(); refreshPresenceDetails(); if(window.renderOwnerLogs) renderOwnerLogs(); markUpdated('ownerAsOf');
   }).catch(function(){ markStale('ownerAsOf'); });
 }
 async function rejectLink(){
@@ -1567,6 +1568,53 @@ async function auditVideoUI(id,decision){
 }
 function setupBackups(){ api('setupBackups').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
 function runBackup(){ api('runBackup').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
+function fmtHM(mins){ mins=Math.round(mins||0); return Math.floor(mins/60)+'h '+(mins%60)+'m'; }
+var overtimeByEmail={};
+function loadOvertime(){
+  if(role!=='owner') return;
+  api('overtimeStatus').then(function(r){
+    if(!r.ok) return;
+    (r.staff||[]).forEach(function(o){
+      overtimeByEmail[o.email]=o;
+      var host=document.getElementById('ot-'+o.email); if(!host) return;
+      var excessH=Math.round(o.excessTodayMinutes/60*100)/100;
+      var pend=(o.pendingExcessDays||[]).map(function(d){
+        return '<p><small>⏰ '+d.date+': excess '+fmtHM(d.excessMinutes)+' unapproved</small></p>'; }).join('');
+      var recent=(o.recentApprovals||[]).slice(0,5).map(function(a){
+        return '<p><small>✅ '+a.date+': +'+a.approvedHours+'h overtime approved'+(a.reason?' — '+esc(a.reason):'')+'</small></p>'; }).join('');
+      host.innerHTML='<div class="simple"><h4>⏰ Overtime</h4>'+
+        '<p>Actual today <b>'+fmtHM(o.actualTodayMinutes)+'</b> / cap '+fmtHM(o.dailyCapMinutes)+
+        ' · Excess today <b>'+fmtHM(o.excessTodayMinutes)+'</b>'+
+        ' · Approved OT today <b>'+fmtHM(o.approvedOvertimeTodayMinutes)+'</b>'+
+        ' · Excess this week '+fmtHM(o.excessWeekMinutes)+'</p>'+pend+
+        '<div class="adjrow"><label>Date<input id="otdate-'+esc(o.email)+'" type="date" value="'+o.date+'"></label>'+
+        '<label>Approve overtime (hours)<input id="oth-'+esc(o.email)+'" type="number" min="0" step="0.25" value="'+excessH+'"></label>'+
+        '<button class="gold" onclick="approveOvertimeUI(\''+o.email+'\')">Approve overtime</button></div>'+
+        '<input id="otreason-'+esc(o.email)+'" placeholder="Reason (optional)">'+recent+'</div>';
+    });
+  }).catch(function(){});
+}
+async function approveOvertimeUI(email){
+  var hours=Number(document.getElementById('oth-'+email).value),
+      date=document.getElementById('otdate-'+email).value,
+      reason=document.getElementById('otreason-'+email).value.trim(),
+      o=overtimeByEmail[email]||{}, rate=o.rate||0;
+  if(!(hours>0)) return msg('Input how many overtime hours to approve (e.g. 0.5).');
+  if(!await uiConfirm('Approve '+hours+'h overtime for '+email+' on '+date+'? Pay +$'+(Math.round(hours*rate*100)/100)+' at $'+rate+'/hr. Only actual excess can be approved.')) return;
+  api('approveOvertime',{staffEmail:email,date:date,hours:hours,reason:reason}).then(function(r){
+    if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Overtime backend not deployed yet.':r.error);
+    msg(r.message,true); loadOwner();
+  }).catch(function(e){ msg('Connection error: '+e); });
+}
+function loadOvertimeMine(){
+  api('overtimeStatus').then(function(r){
+    var host=document.getElementById('myOvertime'); if(!host||!r.ok||!r.me) return;
+    var o=r.me;
+    host.innerHTML='<p><small>⏰ Overtime: excess today '+fmtHM(o.excessTodayMinutes)+
+      ' · approved overtime today <b>'+fmtHM(o.approvedOvertimeTodayMinutes)+'</b>'+
+      (o.approvedOvertimeTodayMinutes?' (paid, timer extended)':' — excess pays only if Edward approves it')+'</small></p>';
+  }).catch(function(){});
+}
 async function markPaid(email, amount, hours){
   if (!await uiConfirm('Mark '+email+' as PAID $'+amount+' for '+hours+' unpaid hours? This records the payment, archives their previous session/link logs under it, resets their unpaid balance, and new logs start fresh.')) return;
   api('markPaid', {staffEmail:email}).then(function(r){
