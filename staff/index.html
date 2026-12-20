@@ -187,7 +187,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <div id="staffRoleAssign"><p><small>Loading staff roles…</small></p></div>
 <div id="laneAccess"></div>
 <details class="ops" id="rolesBox"><summary>👥 Roles &amp; permissions</summary><div id="ownerRoles"><p><small>Loading roles…</small></p></div></details></div>
-<div id="ownersec-payroll" class="ownersection hidden"><h2>Payroll</h2>
+<div id="ownersec-payroll" class="ownersection hidden"><h2>💰 Payroll — pending payment</h2>
 <div id="ownerPayrollList"><p><small>Loading payroll…</small></p></div>
 <p><small>Payment history, log edits and settings stay in each staff card (Staff section → View tasks → More).</small></p></div>
 <div id="ownersec-logs" class="ownersection hidden"><h2>Logs</h2>
@@ -592,14 +592,14 @@ function loadStats(){
     var s=r.stats;
     var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0)); myPendingFirst=pendFirst; if(document.getElementById('reserveBar')) renderReserveBar();
     var otherB=Math.max(0,(s.submittedUnique||0)-(s.netOutput||0)-pendFirst-(s.correctionsResubmitted||0)-(s.correctionsReturned||0));
-    document.getElementById('mystats').innerHTML =
+    document.getElementById('mystats').innerHTML = pendingPaymentHtml(r.payroll,r.rate)+
       stat(s.submittedUnique,'✅ TOTAL tasks done (all-time, unique products)')+stat(s.netOutput,'🏆 Verified Ready TOTAL (all-time)')+stat(s.linksToday,'Verified Ready today')+stat(pendFirst,'⏳ Pending FIRST verification')+stat(s.correctionsReturned+' / 5','↩ Incorrect OPEN — fix first'+(incorrectReserveBlocked(s.correctionsReturned)?' ⛔ RESERVE BLOCKED':''))+stat(s.correctionsResubmitted,'↩ Fixed/resubmitted WAITING verification')+stat(otherB,'Other (explain in audit)')+stat(s.skips,'skips (not output)')+
       stat(s.hoursToday+'h / '+capTodayHours(r.cap,r.hrsDay)+'h',r.cap&&r.cap.weekend&&r.cap.weekend.isWeekend?'paid timer today (remaining weekly hours)':'paid timer today (assigned cap)')+
       (r.cap&&r.cap.weekend?stat(fmtHM(r.cap.weekend.weekUsedMinutes!==undefined?r.cap.weekend.weekUsedMinutes:r.cap.weekend.usedMinutes)+' / '+fmtHM(r.cap.weekend.totalCapMinutes),'🗓 week used of 10h · '+fmtHM(r.cap.weekend.remainingMinutes)+' left to render'):'')+
       (r.cap?(r.cap.timerStopped?stat('⏸ stopped','timer at cap — still logged in, actions paused'):stat(Math.floor(r.cap.remainingMinutes/60)+'h '+(Math.round(r.cap.remainingMinutes%60))+'m','timer left before cap')):'')+
       stat(s.hoursWeek+'h / '+(r.cap&&r.cap.effectiveWeeklyCapMinutes!==undefined?Math.round(r.cap.effectiveWeeklyCapMinutes/60*100)/100:r.hrsWeek)+'h','hours this week (10h/week total)')+
       stat('$'+s.payToday,'pay today')+stat('$'+s.payWeek,'pay this week')+
-      (r.payroll?stat('$'+r.payroll.amountDue,'unpaid ('+r.payroll.unpaidHours+'h)'):'')+
+      stat('$'+pendingPaymentOf(r.payroll,r.rate).amount.toFixed(2),'💰 pending payment ('+pendingPaymentOf(r.payroll,r.rate).hours+'h)')+
       '<p><small><b>How to read:</b> TOTAL tasks done = all unique products you ever submitted. Verified Ready TOTAL = of those, same/close product links verified Ready/Posted (your real output — formerly called “net output”). Buckets add up: TOTAL = Verified Ready + Pending FIRST verification + Fixed/resubmitted waiting + Incorrect OPEN (returned to you; at 5, Reserve blocks only if product pool is 100+) + Other. Incorrect/fixed history overlaps buckets — do not add it again.</small></p>'+'<p><small>Rate: $'+r.rate+'/hour · Cutoff Saturday 12:01 AM · Payout: '+nextPayoutLabel()+' · no reset until Edward clicks Paid'+(r.payroll&&r.payroll.lastPaid?' · Last paid: $'+r.payroll.lastPaid.amount+' on '+r.payroll.lastPaid.datetime:' · No payment yet')+'</small></p>'+
       currentLogsHtml(s)+'<div id="myOvertime"></div>'+paymentHistoryHtml(r.payroll); loadOvertimeMine();
   });
@@ -926,6 +926,21 @@ function nextPayoutLabel(){ /* payout every Tuesday (Manila); today if Tuesday *
   var d=new Date(Date.UTC(+parts[0],+parts[1]-1,+parts[2]));
   d.setUTCDate(d.getUTCDate()+((2-d.getUTCDay()+7)%7));
   return d.toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'short',day:'numeric'}); }
+function pendingPaymentOf(payroll,rate){
+  if(payroll&&payroll.pendingPayment) return payroll.pendingPayment;
+  return {amount:payroll?Number(payroll.amountDue)||0:0,
+    hours:payroll?Number(payroll.unpaidHours)||0:0,rate:Number(rate)||0,
+    since:payroll&&payroll.lastPaid?payroll.lastPaid.datetime:'start',
+    nextPayout:nextPayoutLabel(),openAmount:0,openHours:0};
+}
+function pendingPaymentHtml(payroll,rate){
+  var pp=pendingPaymentOf(payroll,rate);
+  return '<div class="simple" style="border:2px solid #d9a441"><h3>💰 Pending payment: $'+
+    Number(pp.amount).toFixed(2)+'</h3><p><b>'+pp.hours+'h</b> unpaid at $'+pp.rate+
+    '/hour · since '+esc(pp.since)+' · payout '+esc(pp.nextPayout||nextPayoutLabel())+
+    (pp.openHours?' · includes current open session '+pp.openHours+'h ($'+Number(pp.openAmount).toFixed(2)+')':'')+
+    '<br><small>Pending payment stays visible until Edward clicks Mark as Paid. Cutoff Saturday 12:01 AM.</small></p></div>';
+}
 function manilaToday(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}); }
 function plainStatus(st){return {returned:'↩ Fixing',returned_disputed:'⚖ Contest',resubmitted_pending_verification:'👀 Check fix',verified_ready:'✅ Fixed'}[st]||String(st||'').replace(/_/g,' ');}
 function cleanName(v){return String(v||'Product').replace(/\.mp4$/i,'');}
@@ -1015,8 +1030,8 @@ function showOwnerSection(name){
 }
 function renderOwnerOverview(){
   var host=document.getElementById('ownerKpis'); if(!host||role!=='owner') return;
-  var verified=0,incorrect=0,payDue=0;
-  (lastOwnerStaff||[]).forEach(function(s){ verified+=s.verified||0; incorrect+=s.incorrect||0; payDue+=Number(s.payrollDue)||0; });
+  var verified=0,incorrect=0,payDue=0,payHours=0;
+  (lastOwnerStaff||[]).forEach(function(s){ verified+=s.verified||0; incorrect+=s.incorrect||0; payDue+=Number(s.payrollDue)||0; payHours+=Number(s.unpaidHours)||0; });
   var m=ownerVideoMetrics||{pending:0,approved:0,rejected:0,duplicates:0};
   var output=verified+(m.approved||0);
   var denom=verified+incorrect;
@@ -1029,20 +1044,24 @@ function renderOwnerOverview(){
     big(m.pending||0,'🎬 Videos pending 🤖')+big(m.approved||0,'🎬 Approved','good')+
     big(m.rejected||0,'🎬 Rejected',m.rejected?'bad':'')+big(m.duplicates||0,'♻️ Duplicates')+
     big(avail===null?'—':avail,'Available pool')+
-    big('$'+(Math.round(payDue*100)/100),'Payroll due')+'</div>'+
-    '<p><small>Available pool = products staff can Reserve now. Videos are audited by Muse 🤖 — no owner approval needed.</small></p>';
+    big('$'+(Math.round(payDue*100)/100),'💰 Pending payment ('+(Math.round(payHours*100)/100)+'h · payout '+nextPayoutLabel()+')','gold')+'</div>'+
+    '<p><small>💰 Pending payment = unpaid since last payment (incl. current open session), always visible. Available pool = products staff can Reserve now. Videos are audited by Muse 🤖 — no owner approval needed.</small></p>';
 }
 function renderOwnerPayroll(){
   var host=document.getElementById('ownerPayrollList'); if(!host||role!=='owner') return;
   if(!lastOwnerStaff.length){ host.innerHTML='<p><small>Loading payroll…</small></p>'; return; }
   var total=0;
+  var totalHrs=0;
   var rows=lastOwnerStaff.map(function(s){
-    var due=Number(s.payrollDue)||0, hrs=Number(s.unpaidHours)||0; total+=due;
-    return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(s.email)+'</small></td><td>'+hrs+'h</td><td><b>$'+due+'</b></td>'+
-      '<td><button class="gold" onclick="markPaid(\''+s.email+'\','+due+','+hrs+')">Mark as Paid</button></td></tr>';
+    var pp=s.pendingPayment||pendingPaymentOf(null,s.rate);
+    var due=Number(pp.amount)||0, hrs=Number(pp.hours)||0; total+=due; totalHrs+=hrs;
+    return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(s.email)+'</small></td><td>'+hrs+'h</td><td>$'+pp.rate+'/hr</td><td><b>$'+due.toFixed(2)+'</b></td><td>'+esc(pp.since)+'</td><td>'+esc(pp.nextPayout||nextPayoutLabel())+'</td>'+
+      '<td><button class="gold" onclick="markPaid(\''+s.email+'\','+(Number(pp.closedAmount!==undefined?pp.closedAmount:due)||0)+','+(Number(pp.closedHours!==undefined?pp.closedHours:hrs)||0)+')">Mark as Paid</button></td></tr>';
   }).join('');
-  host.innerHTML='<div class="summarywrap"><table><tr><th>Staff</th><th>Unpaid hours</th><th>Due</th><th></th></tr>'+rows+
-    '<tr><td><b>Total due</b></td><td></td><td><b>$'+(Math.round(total*100)/100)+'</b></td><td></td></tr></table></div>';
+  host.innerHTML='<p><b>💰 Total pending payment: $'+(Math.round(total*100)/100)+' ('+(Math.round(totalHrs*100)/100)+'h) · payout '+nextPayoutLabel()+'</b></p>'+
+    '<div class="summarywrap"><table><tr><th>Staff</th><th>Pending hours</th><th>Rate</th><th>Pending payment</th><th>Since</th><th>Payout</th><th></th></tr>'+rows+
+    '<tr><td><b>Total pending</b></td><td><b>'+(Math.round(totalHrs*100)/100)+'h</b></td><td></td><td><b>$'+(Math.round(total*100)/100)+'</b></td><td></td><td></td><td></td></tr></table></div>'+
+    '<p><small>Pending includes current open session; Mark as Paid pays closed sessions only.</small></p>';
 }
 function loadOwner(){
   loadOwnerVideos();
@@ -1093,8 +1112,9 @@ function loadOwner(){
       ownerLaneData[s.email]={incorrect:openCorr,reserved:reserved,done:doneList,fixed:fixedList};
       lastOwnerStaff.push({email:s.email,name:name,jobRole:s.jobRole||'qa_labeler',
         verified:verifiedTotal,incorrect:incorrectOpen,totalDone:totalDone,
-        payrollDue:s.payroll?Number(s.payroll.amountDue)||0:0,
-        unpaidHours:s.payroll?Number(s.payroll.unpaidHours)||0:0});
+        payrollDue:pendingPaymentOf(s.payroll,s.rate).amount,
+        unpaidHours:pendingPaymentOf(s.payroll,s.rate).hours,
+        rate:s.rate,pendingPayment:pendingPaymentOf(s.payroll,s.rate)});
       var detail=
       '<div class="staffdetail'+(openStaffDetail===s.email?'':' hidden')+'" data-email="'+esc(s.email)+'">'+
         '<div id="'+ownerLaneId(s.email)+'"></div>'+
@@ -1130,7 +1150,7 @@ function loadOwner(){
           big(verifiedTotal,'Ready','good')+big(pendingTotal+resubWaiting,'Pending')+
           big(incorrectOpen,'Incorrect'+(incorrectReserveBlocked(incorrectOpen)?' ⛔':''),incorrectOpen?'bad':'')+
           big(reserved.length,'Reserved')+big(fixedToday,'Fixed today','good')+
-          big(s.payroll?'$'+s.payroll.amountDue:'-','Unpaid')+
+          big('$'+pendingPaymentOf(s.payroll,s.rate).amount.toFixed(2),'💰 Pending payment ('+pendingPaymentOf(s.payroll,s.rate).hours+'h)')+
         '</div>'+
 '<details class="more"><summary>How counts work</summary><small><b>'+totalDone+' total = '+verifiedTotal+' ready + '+pendingTotal+' pending + '+resubWaiting+' check fix + '+incorrectOpen+' incorrect'+(disputedWaiting?' + '+disputedWaiting+' contest':'')+' + '+otherBucket+' other = '+bucketSum+(bucketSum===totalDone?' ✓':' ⚠️')+'</b></small><small>Today counts are already inside total. Reserved is not submitted yet.</small></details>'+
         '<button class="gold stafftoggle" data-email="'+esc(s.email)+'" aria-expanded="'+(openStaffDetail===s.email)+'" onclick="toggleStaffDetail(\''+s.email+'\')">'+
@@ -1690,6 +1710,7 @@ function loadOvertime(){
       var recent=(o.recentApprovals||[]).slice(0,5).map(function(a){
         return '<p><small>✅ '+esc(a.date)+': +'+esc(a.approvedHours)+'h overtime approved'+(a.reason?' — '+esc(a.reason):'')+'</small></p>'; }).join('');
       host.innerHTML='<div class="simple"><h4>⏰ Overtime — '+esc(o.email)+'</h4>'+
+        '<p>💰 <b>Pending payment: $'+pendingPaymentOf({pendingPayment:o.pendingPayment},o.rate).amount.toFixed(2)+'</b> ('+pendingPaymentOf({pendingPayment:o.pendingPayment},o.rate).hours+'h · payout '+esc(pendingPaymentOf({pendingPayment:o.pendingPayment},o.rate).nextPayout||nextPayoutLabel())+')</p>'+
         (o.weekend?'<p>'+weekendHtml(o.weekend)+'</p>':'')+
         '<p>Actual today <b>'+fmtHM(o.actualTodayMinutes)+'</b> / cap '+fmtHM(o.todayCapMinutes!==undefined?o.todayCapMinutes:o.dailyCapMinutes)+
         ' · Excess today <b>'+fmtHM(o.excessTodayMinutes)+'</b>'+
@@ -1722,7 +1743,7 @@ function loadOvertimeMine(){
   api('overtimeStatus').then(function(r){
     var host=document.getElementById('myOvertime'); if(!host||!r.ok||!r.me) return;
     var o=r.me;
-    host.innerHTML=(o.weekend?'<p><small>'+weekendHtml(o.weekend)+(o.weekend.isWeekend?' — render lost/remaining hours today within 10h/week total':'')+'</small></p>':'')+
+    host.innerHTML=pendingPaymentHtml({pendingPayment:o.pendingPayment},o.rate)+(o.weekend?'<p><small>'+weekendHtml(o.weekend)+(o.weekend.isWeekend?' — render lost/remaining hours today within 10h/week total':'')+'</small></p>':'')+
       '<p><small>⏰ Overtime: excess today '+fmtHM(o.excessTodayMinutes)+
       ' · approved overtime today <b>'+fmtHM(o.approvedOvertimeTodayMinutes)+'</b>'+
       (o.approvedOvertimeTodayMinutes?' (paid, timer extended)':' — excess pays only if Edward approves it')+'</small></p>';
