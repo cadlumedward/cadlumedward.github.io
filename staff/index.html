@@ -117,6 +117,15 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 
 <div id="panel-owner" class="tabpanel hidden">
 <section id="ownerCard" class="card"><h2>Owner</h2>
+<details class="ops" id="addStaffBox"><summary>➕ Add staff</summary>
+<div class="row"><input id="newStaffName" placeholder="Staff name (e.g. Maria Santos)">
+<input id="newStaffEmail" type="email" placeholder="Staff email (login)"></div>
+<div class="settingsrow"><label>Rate $/hr<input id="newStaffRate" type="number" step="0.01" min="0" value="1.20"></label>
+<label>Hours/day<input id="newStaffHd" type="number" step="0.5" min="0.5" max="24" value="2"></label>
+<label>Hours/week<input id="newStaffHw" type="number" step="0.5" min="0.5" max="168" value="10"></label>
+<button class="gold" onclick="addStaff()">Add staff</button></div>
+<p><small>Creates a staff login with a one-time temp password (shown once below). Staff must change it on first login. Defaults match current staff: $1.20/hr, 2h/day, 10h/week.</small></p>
+<div id="addStaffResult"></div></details>
 <div id="owner"></div><div id="ownerTotals"></div><div id="ownerLogs"></div><p><small id="ownerAsOf"></small></p><button class="ghost" onclick="loadOwner()">Refresh</button>
 <p><button class="ghost" onclick="setupBackups()">Enable daily backups (~2 AM)</button>
 <button class="ghost" onclick="runBackup()">Run backup now</button></p></section>
@@ -967,6 +976,22 @@ async function ownerReset(email){
     if (!r.ok) return msg(r.error);
     msg('Temp password for '+r.staffEmail+' (shown once — send it to them): '+r.tempPassword, true);
   });
+}
+
+async function addStaff(){
+  var name=document.getElementById('newStaffName').value.trim(),
+      email=document.getElementById('newStaffEmail').value.trim().toLowerCase(),
+      rate=document.getElementById('newStaffRate').value,
+      hd=document.getElementById('newStaffHd').value,
+      hw=document.getElementById('newStaffHw').value;
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return msg('Enter a valid staff email.');
+  if(!await uiConfirm('Add staff '+(name?name+' ':'')+'<'+email+'> at $'+rate+'/hr, '+hd+'h/day, '+hw+'h/week? A one-time temp password will be shown once.')) return;
+  api('addStaff',{staffName:name,staffEmail:email,rate:rate,hrsDay:hd,hrsWeek:hw}).then(function(r){
+    if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Add Staff backend not deployed yet — nothing was added. Deploy the new Apps Script version first.':r.error);
+    document.getElementById('addStaffResult').innerHTML='<p><b>✅ Staff added:</b> '+esc(r.name)+' &lt;'+esc(r.staffEmail)+'&gt;<br><b>Temp password (shown once — send it to them):</b> <code>'+esc(r.tempPassword)+'</code><br><small>They log in at this same page and must change the password on first login.</small></p>';
+    document.getElementById('newStaffName').value=''; document.getElementById('newStaffEmail').value='';
+    msg('Staff added: '+r.staffEmail,true); loadOwner();
+  }).catch(function(e){ msg('Connection error: '+e); });
 }
 function setupBackups(){ api('setupBackups').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
 function runBackup(){ api('runBackup').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
