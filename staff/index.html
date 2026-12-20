@@ -154,7 +154,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <p><small>Upload new product videos here (not direct to Drive) so your output is counted. Rules: <b>no faces, no watermark, not from famous content creators.</b> Every video is audited first — it counts as output only after approval ✅.</small></p>
 <input id="capProduct" placeholder="Product name (optional)">
 <input id="capFile" type="file" accept="video/*">
-<p><small>Max 20MB per video. Trim/compress big files first.</small></p>
+<p><small>Large videos OK (up to 2GB). Keep this tab open while uploading.</small></p>
 <button class="gold" id="capUploadBtn" onclick="uploadVideoUI()">Upload video</button>
 <div id="capResult"></div></section>
 <section class="card"><h2>My uploads</h2><div id="myVideos"><p><small>Loading…</small></p></div>
@@ -1281,32 +1281,118 @@ function loadMyVideos(){
       big(c.approved,'Approved output','good')+big(c.rejected,'Rejected',c.rejected?'bad':'')+'</div>'+
       ((r.videos&&r.videos.length)?r.videos.map(function(v){
         return '<div class="simple"><h4>'+esc(v.productName)+'</h4>'+videoStatusChip(v)+
-          '<p><small>'+esc(v.lane)+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB</small></p></div>';
+          '<p><small>'+esc(v.lane||'Unassigned')+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
+          (v.trackerRow?' · 🔗 queued for Shopee link (tracker row '+v.trackerRow+')':'')+'</small></p></div>';
       }).join(''):'<p>None yet. Upload your first product video above.</p>');
   }).catch(function(){ host.innerHTML='<p><small>Could not load uploads — tap Refresh.</small></p>'; });
+}
+function rcChunkPlan(size,chunk){
+  var out=[],start=0;
+  while(start<size){ var end=Math.min(start+chunk,size)-1;
+    out.push({start:start,end:end}); start=end+1; }
+  return out;
+}
+function rcNextOffset(rangeHeader,fallback){
+  var m=String(rangeHeader||'').match(/bytes=0-(\d+)/);
+  return m?Number(m[1])+1:fallback;
+}
+function rcUploadChunks(sessionUri,file,onProgress){
+  var CHUNK=8*1024*1024, offset=0, retries=0;
+  function step(){
+    if(offset>=file.size) return Promise.reject(new Error('upload session ended without a Drive file id'));
+    var end=Math.min(offset+CHUNK,file.size)-1;
+    return fetch(sessionUri,{method:'PUT',
+      headers:{'Content-Type':file.type||'video/mp4',
+        'Content-Range':'bytes '+offset+'-'+end+'/'+file.size},
+      body:file.slice(offset,end+1)}).then(function(res){
+      if(res.status===200||res.status===201){
+        return res.json().then(function(j){
+          if(!j||!j.id) throw new Error('Drive did not return a file id');
+          onProgress(file.size,file.size); return j.id; });
+      }
+      if(res.status===308){
+        retries=0;
+        offset=rcNextOffset(res.headers.get('Range'),end+1);
+        onProgress(Math.min(offset,file.size),file.size);
+        return step();
+      }
+      if(res.status===404||res.status===410)
+        throw new Error('upload session expired — tap Upload video to restart');
+      throw new Error('Drive upload HTTP '+res.status);
+    }).catch(function(e){
+      if(/session expired|HTTP 4/.test(String(e&&e.message||e))) throw e;
+      if(++retries>3) throw new Error('connection interrupted during upload — check internet and upload again');
+      onProgress(offset,file.size);
+      return new Promise(function(r){ setTimeout(r,1500*retries); }).then(step);
+    });
+  }
+  return step();
+}
+function rcBase64Fallback(product,file,btn,done){
+  var reader=new FileReader();
+  reader.onload=function(){
+    api('uploadVideo',{productName:product,fileName:file.name,
+      mimeType:file.type||'video/mp4',data:String(reader.result)}).then(done)
+      .catch(function(e){ btn.disabled=false; btn.textContent='Upload video';
+        msg('Upload failed: '+e+' — try again.'); });
+  };
+  reader.onerror=function(){ btn.disabled=false; btn.textContent='Upload video';
+    msg('Could not read the file — choose it again.'); };
+  reader.readAsDataURL(file);
 }
 function uploadVideoUI(){
   var product=document.getElementById('capProduct').value.trim(),
       fileInput=document.getElementById('capFile'),
       file=fileInput.files&&fileInput.files[0],
-      btn=document.getElementById('capUploadBtn');
+      btn=document.getElementById('capUploadBtn'),
+      result=document.getElementById('capResult');
   if(!file) return msg('Choose the video file first.');
   if(file.type&&file.type.indexOf('video/')!==0) return msg('Video files only (mp4, mov, webm, etc.).');
-  if(file.size>20*1024*1024) return msg('Video too big ('+(file.size/1048576).toFixed(1)+'MB). Max 20MB — trim or compress, then upload again.');
-  btn.disabled=true; btn.textContent='Uploading… please wait';
-  var reader=new FileReader();
-  reader.onload=function(){
-    api('uploadVideo',{productName:product,
-      fileName:file.name,mimeType:file.type||'video/mp4',data:String(reader.result)}).then(function(r){
+  if(file.size>2*1024*1024*1024) return msg('Video too big ('+(file.size/1073741824).toFixed(2)+'GB). Max 2GB.');
+  btn.disabled=true; btn.textContent='Starting upload…';
+  function finish(r){
+    btn.disabled=false; btn.textContent='Upload video';
+    if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet — nothing was uploaded.':r.error);
+    result.innerHTML='<p><b>✅ Uploaded</b>'+(product?': '+esc(product):'')+
+      ' — <b>pending audit</b>. AI will sort it to its product folder; counts as output only after approval.</p>';
+    document.getElementById('capProduct').value=''; fileInput.value='';
+    msg('Uploaded — pending audit.',true); loadMyVideos();
+  }
+  function fallbackOrFail(errText){
+    if(file.size<=20*1024*1024){
+      btn.textContent='Uploading… please wait';
+      result.innerHTML='<p><small>Large-upload session unavailable — using standard upload for this file.</small></p>';
+      rcBase64Fallback(product,file,btn,finish);
+    } else {
       btn.disabled=false; btn.textContent='Upload video';
-      if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet — nothing was uploaded.':r.error);
-      document.getElementById('capResult').innerHTML='<p><b>✅ Uploaded</b>'+(product?': '+esc(product):'')+' — <b>pending audit</b>. Counts as output only after approval.</p>';
-      document.getElementById('capProduct').value=''; fileInput.value='';
-      msg('Uploaded — pending audit.',true); loadMyVideos();
-    }).catch(function(e){ btn.disabled=false; btn.textContent='Upload video'; msg('Upload failed: '+e+' — try again.'); });
-  };
-  reader.onerror=function(){ btn.disabled=false; btn.textContent='Upload video'; msg('Could not read the file — choose it again.'); };
-  reader.readAsDataURL(file);
+      msg(errText+' Nothing was uploaded. Ask Edward to finish the large-upload backend setup (script.external_request scope), then retry.');
+    }
+  }
+  api('startVideoUpload',{productName:product,fileName:file.name,
+    mimeType:file.type||'video/mp4',size:file.size}).then(function(r){
+    if(!r.ok||!r.sessionUri)
+      return fallbackOrFail(/unknown action/i.test(r.error||'')
+        ? 'Large-upload backend not deployed yet.'
+        : (r.error||'Large-upload session failed.'));
+    btn.textContent='Uploading 0%';
+    rcUploadChunks(r.sessionUri,file,function(done,total){
+      var pct=total?Math.floor(done/total*100):0;
+      btn.textContent='Uploading '+pct+'% — keep tab open';
+      result.innerHTML='<p><small>Uploading '+(done/1048576).toFixed(1)+' / '+
+        (total/1048576).toFixed(1)+' MB ('+pct+'%)…</small></p>';
+    }).then(function(driveFileId){
+      btn.textContent='Finishing…';
+      var payload={driveFileId:driveFileId,productName:product,
+        fileName:file.name,size:file.size};
+      return api('finishVideoUpload',payload).then(function(fr){
+        if(fr.ok) return finish(fr);
+        return api('finishVideoUpload',payload).then(finish);
+      });
+    }).catch(function(e){
+      btn.disabled=false; btn.textContent='Upload video';
+      msg(String(e&&e.message||e));
+    });
+  }).catch(function(){ fallbackOrFail('Could not reach the upload backend.'); });
 }
 function loadOwnerVideos(){
   var host=document.getElementById('ownerVideos'); if(!host||role!=='owner') return;
@@ -1323,10 +1409,11 @@ function loadOwnerVideos(){
     var pending=(r.pending&&r.pending.length)
       ? r.pending.map(function(v){
           return '<div class="simple"><h4>'+esc(v.productName)+'</h4>'+
+            '<label>Product name <input id="vidproduct-'+v.id+'" value="'+esc(v.productName)+'"></label>'+
             '<p><small>'+esc(v.staffName||v.staffEmail)+' · '+esc(v.lane)+' · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
             (v.sourceNote?' · source: '+esc(v.sourceNote):'')+'</small></p>'+
             '<p><a href="'+esc(v.driveUrl)+'" target="_blank" rel="noopener">▶ Watch in Drive</a></p>'+
-            '<label>Category <select onchange="setVideoLaneUI(\''+v.id+'\',this.value)">'+
+            '<label>Category <select id="vidlane-'+v.id+'" onchange="setVideoLaneUI(\''+v.id+'\',this.value)">'+
             ['','Gadget','Bahay','Talyer','Regalo'].map(function(c){
               return '<option value="'+c+'"'+(v.lane===c?' selected':'')+'>'+(c||'— assign category —')+'</option>'; }).join('')+
             '</select></label>'+
@@ -1357,10 +1444,19 @@ async function auditVideoUI(id,decision){
     reason=await uiPrompt('Reject reason (face / watermark / famous creator / other):','');
     if(reason===null) return;
     if(!reason.trim()) return msg('Rejection needs a reason.');
-  } else if(!await uiConfirm('Approve this video? It will count as output. Checked: no faces, no watermark, not a famous creator.')) return;
-  api('auditVideo',{id:id,decision:decision,reason:reason.trim()}).then(function(r){
+  }
+  var laneEl=document.getElementById('vidlane-'+id),
+      lane=laneEl?laneEl.value:'',
+      prodEl=document.getElementById('vidproduct-'+id),
+      product=prodEl?prodEl.value.trim():'';
+  if(decision==='approved'){
+    if(!lane) return msg('Assign category first — approved videos are sorted to Approved/<Category>/<Product>/ and queued for Shopee link.');
+    if(!product) return msg('Enter the product name first — the file is renamed to it and queued under that name.');
+    if(!await uiConfirm('Approve "'+product+'" ('+lane+')? It counts as output, is renamed/sorted to its product folder, and enters the Shopee-link queue. Checked: no faces, no watermark, not a famous creator.')) return;
+  }
+  api('auditVideo',{id:id,decision:decision,reason:reason.trim(),lane:lane,productName:product}).then(function(r){
     if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet.':r.error);
-    msg(r.message||'Done.',true); loadOwnerVideos();
+    msg(r.message||'Done.',true); loadOwnerVideos(); if(role==='owner') loadOwner();
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 function setupBackups(){ api('setupBackups').then(function(r){ msg(r.ok?r.message:r.error, r.ok); }); }
