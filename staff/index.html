@@ -370,7 +370,7 @@ function roleCheckboxesHtml(email,jr,locked,scope){
   if(!ids.length&&!String(jr||'').trim()) ids=['qa_labeler'];
   return assignableRoles().map(function(r){
     return '<label><input type="checkbox" class="staffrole" data-scope="'+esc(scope)+'" data-email="'+esc(email)+'" value="'+esc(r.roleId)+'"'+
-      (ids.indexOf(r.roleId)>-1?' checked':'')+(locked?' disabled':'')+
+      (ids.indexOf(r.roleId)>-1?' checked':'')+' '+
       ' onchange="staffRolesChanged(\''+email+'\',\''+scope+'\')"> '+
       esc(roleLaneLabel(r))+'</label>';
   }).join('');
@@ -392,11 +392,7 @@ function saveStaffRoles(email,scope){
 }
 function roleLockHtml(lock){
   lock=lock||{};
-  if(!lock.locked) return '<small>Role can be changed now. Saving locks the next change for 3 days.</small>';
-  var until=lock.nextAllowedAt||'', ms=Date.parse(String(until).replace(' ','T')+'+08:00')-Date.now(), cd='';
-  if(!isNaN(ms)&&ms>0){ var d=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000),m=Math.floor(ms%3600000/60000);
-    cd=' ('+(d?d+'d ':'')+h+'h '+m+'m left)'; }
-  return '<small class="rolelock">🔒 Role locked until '+esc(until)+' PH'+cd+' — dropdown disabled.</small>';
+  return '<small>Role can be changed anytime — reflects immediately.</small>';
 }
 
 var FALLBACK_STAFF=[
@@ -412,7 +408,7 @@ function roleDropdownValue(jr){ var ids=parseRoleIds(jr);
 function roleDropdownHtml(s,scope){
   var lock=s.roleLock||{}, val=roleDropdownValue(s.jobRole);
   var opt=function(v,l){return '<option value="'+v+'"'+(val===v?' selected':'')+'>'+l+'</option>';};
-  return '<label><b>Role / Lane:</b> <select class="roledropdown" data-scope="'+esc(scope)+'" data-email="'+esc(s.email)+'" '+(lock.locked?'disabled':'')+
+  return '<label><b>Role / Lane:</b> <select class="roledropdown" data-scope="'+esc(scope)+'" data-email="'+esc(s.email)+'" '+' '+
     ' onchange="assignRoleDropdown(\''+s.email+'\',this)">'+
     opt('qa_labeler','🔗 QA Labeler — Shopee-link lane')+
     opt('capturer','🎬 Capturer — Upload lane')+
