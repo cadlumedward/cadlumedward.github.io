@@ -301,7 +301,7 @@ function renderClockBar(){ var el=document.getElementById('who'); if(typeof rend
 function clockInUI(){ api('clockIn').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadQueue(true); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function clockOutUI(){ api('clockOut').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=capState.capReached; capState.capReached=!!capReached; capState.timerStopped=!!capReached; if(message) capState.message=message; if(capState.capReached&&!was) msg(capState.message||'Assigned hours reached — timer stopped. You may stay logged in; work actions are paused.',false); }
-var WORKSPACES={edward:{id:'edward',name:'Budol Staff Platform',label:'Edward workspace',ownerName:'Edward',ownerEmail:'cadlume@gmail.com',api:'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec',lanes:['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'],prefix:'',fallback:[{email:'juliuskarlvargas2@gmail.com',name:'Julius',jobRole:'qa_labeler,capturer'},{email:'mangauangirizze@gmail.com',name:'Irizze',jobRole:'qa_labeler'},{email:'maicaalahid@gmail.com',name:'Jamaica',jobRole:'qa_labeler,capturer'},{email:'emcadlum@gmail.com',name:'Edward (test)',jobRole:'qa_labeler,capturer'}]},rem:{id:'rem',name:'REM Staff Platform',label:'REM workspace',ownerName:'REM Owner',ownerEmail:'hr.remblockchain@gmail.com',api:'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec',lanes:['KusinaBudol PH','BeautyBudol PH','PetBudol PH'],prefix:'rem_',fallback:[{email:'odanagremilyn@gmail.com',name:'REM Tester',jobRole:'qa_labeler,capturer'}]}};
+var WORKSPACES={edward:{id:'edward',name:'Budol Staff Platform',label:'Edward workspace',ownerName:'Edward',ownerEmail:'cadlume@gmail.com',api:'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec',lanes:['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'],prefix:'',fallback:[{email:'juliuskarlvargas2@gmail.com',name:'Julius',jobRole:'qa_labeler,capturer'},{email:'mangauangirizze@gmail.com',name:'Irizze',jobRole:'qa_labeler'},{email:'maicaalahid@gmail.com',name:'Jamaica',jobRole:'qa_labeler,capturer'},{email:'emcadlum@gmail.com',name:'Edward (test)',jobRole:'qa_labeler,capturer'},{email:'imeeeduarte1992@gmail.com',name:'Mimipot',jobRole:'capturer'}]},rem:{id:'rem',name:'REM Staff Platform',label:'REM workspace',ownerName:'REM Owner',ownerEmail:'hr.remblockchain@gmail.com',api:'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec',lanes:['KusinaBudol PH','BeautyBudol PH','PetBudol PH'],prefix:'rem_',fallback:[{email:'odanagremilyn@gmail.com',name:'REM Tester',jobRole:'qa_labeler,capturer'}]}};
 var WS_ID=new URLSearchParams(location.search).get('ws')==='rem'?'rem':'edward',WS=WORKSPACES[WS_ID];
 function wsKey(k){return WS.prefix+k;}
 var API=WS.api,token=localStorage.getItem(wsKey('tok'))||'',queueData=[],role=localStorage.getItem(wsKey('role'))||'',myEmail=localStorage.getItem(wsKey('email'))||'';
@@ -457,8 +457,10 @@ function assignRoleDropdown(email,sel){
 }
 function renderOwnerStaffRoles(){
   var host=document.getElementById('ownerStaffRoles'); if(!host) return;
-  if(lastOwnerStaff&&lastOwnerStaff.length){ host.innerHTML=''; return; } /* live staff cards below already carry the role dropdown — no duplicate list */
-  var list=FALLBACK_STAFF;
+  var liveEmails={}; (lastOwnerStaff||[]).forEach(function(x){liveEmails[String(x.email).toLowerCase()]=1;});
+  var missing=FALLBACK_STAFF.filter(function(x){return !liveEmails[String(x.email).toLowerCase()];});
+  if(lastOwnerStaff&&lastOwnerStaff.length&&!missing.length){ host.innerHTML=''; return; }
+  var list=(lastOwnerStaff&&lastOwnerStaff.length)?missing:FALLBACK_STAFF;
   host.innerHTML='<div class="staffgrid">'+list.map(function(s){
     return '<div class="staffcard"><h3>'+esc(s.name||s.email)+'</h3><small>'+esc(s.email)+'</small><br>'+roleDropdownHtml(s,'stafftop')+'</div>';
   }).join('')+'</div><p><small>Showing staff list — live data loading/refreshing…</small></p>';
@@ -1504,7 +1506,7 @@ async function addStaff(){
       else loadOwner();
     }).catch(function(){}); }
     document.getElementById('newStaffName').value=''; document.getElementById('newStaffEmail').value='';
-    msg('Staff added: '+r.staffEmail+' — refreshing all owner data…',true); Promise.resolve(loadOwner()).then(function(){ if(window.renderOwnerLogs)window.renderOwnerLogs(); var reflected=document.getElementById('owner').innerHTML.toLowerCase().indexOf(r.staffEmail)>-1; if(reflected) showOwnerSection('staff'); msg(reflected?'✅ '+r.staffEmail+' now reflected in staff cards (Staff section), totals and logs.':'Staff added, but card not visible yet — tap Refresh.',reflected); });
+    FALLBACK_STAFF.push({email:r.staffEmail,name:r.name||r.staffEmail,jobRole:jr}); renderOwnerStaffRoles(); msg('Staff added: '+r.staffEmail+' — reflected immediately, refreshing…',true); Promise.resolve(loadOwner()).then(function(){ if(window.renderOwnerLogs)window.renderOwnerLogs(); var reflected=document.getElementById('owner').innerHTML.toLowerCase().indexOf(r.staffEmail)>-1; if(reflected) showOwnerSection('staff'); msg(reflected?'✅ '+r.staffEmail+' now reflected in staff cards (Staff section), totals and logs.':'Staff added, but card not visible yet — tap Refresh.',reflected); });
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 
