@@ -792,8 +792,32 @@ function startStatusRefresh(){
   },30000);
 }
 var lastStatusTotals=null, lastStatusPool=null;
+var latestWeeklyCache=null,latestWeeklyAt=0;
+function fetchLatestWeekly(){
+  /* Status Monitor fix Dec21: backend weekly returned FIRST Weekly row per Page
+     (Talyer 7 from Dec5) instead of latest (40). Compute latest row per Page
+     (max Week Starting) directly from tracker Weekly tab; fallback = backend. */
+  if(!window.WS||WS.id!=='edward') return Promise.resolve(null);
+  if(latestWeeklyCache&&Date.now()-latestWeeklyAt<60000) return Promise.resolve(latestWeeklyCache);
+  var url='https://docs.google.com/spreadsheets/d/1zLFFkyasUkeFxQgdT0_eWgI5VKN8bjQPY36p2qVPlso/gviz/tq?tqx=out:json&sheet='+encodeURIComponent('Weekly Page Comparison')+'&tq='+encodeURIComponent('select A,B,D,F,G')+'&headers=1';
+  return fetch(url,{cache:'no-store'}).then(function(res){return res.text();}).then(function(t){
+    var j=JSON.parse(t.substring(t.indexOf('{'),t.lastIndexOf('}')+1));
+    var out={};
+    (j.table.rows||[]).forEach(function(row){ var c=row.c||[];
+      var page=c[1]&&c[1].v; if(!page) return;
+      var wkRaw=c[0]?(c[0].f||c[0].v):''; var m=String(c[0]&&c[0].v||'').match(/Date\((\d+),(\d+),(\d+)\)/);
+      var wkKey=m?(+m[1])*10000+((+m[2])+1)*100+(+m[3]):0;
+      var wkLabel=m?(m[1]+'-'+String((+m[2])+1).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0')):String(wkRaw||'');
+      if(!out[page]||wkKey>=out[page]._k) out[page]={_k:wkKey,followers:Number(c[2]&&c[2].v)||0,posts:Number(c[3]&&c[3].v)||0,views:Number(c[4]&&c[4].v)||0,week:wkLabel};
+    });
+    Object.keys(out).forEach(function(k){delete out[k]._k;});
+    if(!Object.keys(out).length) return null;
+    latestWeeklyCache=out; latestWeeklyAt=Date.now(); return out;
+  }).catch(function(){return null;});
+}
 function loadStatus(){
   api('getStatus').then(function(r){ if(!r.ok){ markStale('statusAsOf'); return; }
+    return fetchLatestWeekly().then(function(wk){ if(wk) r.weekly=wk;
     lastStatusTotals=r.totals||null; lastStatusPool=(r.poolAvailable===undefined?null:r.poolAvailable);
     var h='';
     if(r.corrections) h+='<p>↩ Incorrect <b>'+r.corrections.returned+'</b> · Check fix <b>'+(r.corrections.resubmitted||0)+'</b> · Fixed <b>'+(r.corrections.verified||0)+'</b></p>';
@@ -812,6 +836,7 @@ function loadStatus(){
        ' · renters '+r.rental.renters+' · landing visits '+r.rental.visits+'</small></p>';
     document.getElementById('status').innerHTML=h;
     markUpdated('statusAsOf'); renderOwnerOverview();
+    });
   }).catch(function(){ markStale('statusAsOf'); });
   loadTopProducts();
 }
