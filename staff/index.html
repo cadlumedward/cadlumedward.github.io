@@ -523,6 +523,15 @@ function disputeNoteTyped(){
   document.querySelectorAll('textarea[id^="dispute-"]').forEach(function(t){ if(t.value.trim())typed=true; });
   return typed;
 }
+function queueWorkInProgress(){
+  if(userEditing('panel-queue'))return true;
+  var typed=false;
+  document.querySelectorAll('input[id^="link-"]').forEach(function(t){ if(t.value.trim())typed=true; });
+  if(typed)return true;
+  var preview=false;
+  document.querySelectorAll('.vidwrap').forEach(function(v){ if(!v.classList.contains('hidden')&&v.innerHTML)preview=true; });
+  return preview;
+}
 function liveSync(force){
   if(!token||liveSyncBusy)return;
   var now=Date.now(); if(!force&&now-liveSyncLast<5000)return;
@@ -534,7 +543,7 @@ function liveSync(force){
     else jobs.push(loadOwnerVideos());
   }else{
     jobs.push(Promise.resolve(loadStats()));
-    if(myPerms.link_lane&&!userEditing('panel-queue')) jobs.push(Promise.resolve(loadQueue(true)));
+    if(myPerms.link_lane&&!queueWorkInProgress()) jobs.push(Promise.resolve(loadQueue(true)));
     if(myPerms.upload_lane&&!disputeNoteTyped()&&!userEditing('panel-capturer')) jobs.push(Promise.resolve(loadMyVideos()));
     if(currentTab==='status') jobs.push(Promise.resolve(loadStatus()));
   }
@@ -975,7 +984,7 @@ function startQueueRefresh(){
   queueRefreshTimer=setInterval(function(){
     if(!token) return;
     var panel=document.getElementById('panel-queue');
-    if(panel && !panel.classList.contains('hidden')) loadQueue(true);
+    if(panel && !panel.classList.contains('hidden') && !queueWorkInProgress()) loadQueue(true);
   },60000);
 }
 function typedLinks(){
@@ -1432,8 +1441,8 @@ async function cancelCorrection(row){
   }).catch(function(e){msg('Connection error: '+e);});
 }
 async function disputeCorrection(row){
-  var note=await uiPrompt('Contest this return — why is your link correct? (Edward/Muse will re-check; your link stays visible)');
-  if(!note||!note.trim()) return msg('Dispute note required.');
+  var note=await uiPrompt('Contest this return — be specific so AI can learn: what does the VIDEO show (timestamp), what does the Shopee LISTING image/title show, and why do they match? Example: Video 0:05 shows black jellyfish lamp; listing image is same lamp.');
+  if(!note||note.trim().length<20) return msg('Specific dispute note required (at least 20 characters): video item + timestamp vs listing image/title.');
   api('disputeCorrection',{row:row,note:note.trim()}).then(function(r){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok) loadQueue(true);
   }).catch(function(e){msg('Connection error: '+e);});
