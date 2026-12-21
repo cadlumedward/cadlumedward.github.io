@@ -798,13 +798,14 @@ function loadStatus(){
     var h='';
     if(r.corrections) h+='<p>↩ Incorrect <b>'+r.corrections.returned+'</b> · Check fix <b>'+(r.corrections.resubmitted||0)+'</b> · Fixed <b>'+(r.corrections.verified||0)+'</b></p>';
     if(r.skips) h+='<p>⏭ <b>Skips:</b> '+r.skips.pendingReview+' pending review · '+r.skips.confirmed+' confirmed · '+r.skips.permanentNoCommission+' permanent no-commission</p>';
-    h+='<div class="tablewrap"><table><tr><th>Page</th><th>Followers</th><th>Views (wk)</th><th>Ready</th><th>Needs Link</th><th>Available</th><th>Link pending check</th><th>Skip-blocked</th><th>Posted</th><th>Removed</th><th>Total</th></tr>';
+    h+='<div class="tablewrap"><table><tr><th>Page</th><th>Followers</th><th>Views (this week)</th><th>Ready</th><th>Needs Link</th><th>Available</th><th>Link pending check</th><th>Skip-blocked</th><th>Posted</th><th>Removed</th><th>Total</th></tr>';
+    var folTot=0,viewTot=0,wkLabel='';
     Object.keys(r.pages||{}).forEach(function(p){ var c=r.pages[p];
-      var wk=(r.weekly&&r.weekly[p])||{};
-      h+='<tr><td>'+esc(p)+'</td><td>'+(wk.followers||'-')+'</td><td>'+(wk.views||'-')+'</td><td>'+c.ready+'</td><td>'+c.needsLink+'</td><td><b>'+(c.available||0)+'</b></td><td>'+(c.linkPending||0)+'</td><td>'+(c.skipBlocked||0)+'</td><td>'+c.posted+'</td><td>'+(c.removed||0)+'</td><td>'+c.total+'</td></tr>'; });
+      var wk=(r.weekly&&r.weekly[p])||{}; folTot+=Number(wk.followers)||0; viewTot+=Number(wk.views)||0; if(wk.week)wkLabel=wk.week;
+      h+='<tr><td>'+esc(p)+'</td><td>'+(wk.followers==null?'-':wk.followers)+'</td><td>'+(wk.views==null?'-':wk.views)+'</td><td>'+c.ready+'</td><td>'+c.needsLink+'</td><td><b>'+(c.available||0)+'</b></td><td>'+(c.linkPending||0)+'</td><td>'+(c.skipBlocked||0)+'</td><td>'+c.posted+'</td><td>'+(c.removed||0)+'</td><td>'+c.total+'</td></tr>'; });
     if(r.totals){ var t=r.totals;
-      h+='<tr><td><b>All pages</b></td><td>-</td><td>-</td><td><b>'+t.ready+'</b></td><td><b>'+t.needsLink+'</b></td><td><b>'+(t.available||0)+'</b></td><td><b>'+(t.linkPending||0)+'</b></td><td><b>'+(t.skipBlocked||0)+'</b></td><td><b>'+t.posted+'</b></td><td><b>'+(t.removed||0)+'</b></td><td><b>'+t.total+'</b></td></tr>'; }
-    h+='</table></div><p><small><b>Available = what staff can Reserve now</b> (Needs Link, no link yet, not skip-blocked, not reserved). Needs Link = Available + Link pending check + Skip-blocked'+(r.totals&&r.totals.reserved?' + Reserved '+r.totals.reserved:'')+'. Removed never counts as Needs Link.</small></p>';
+      h+='<tr><td><b>All pages</b></td><td><b>'+folTot+'</b></td><td><b>'+viewTot+'</b></td><td><b>'+t.ready+'</b></td><td><b>'+t.needsLink+'</b></td><td><b>'+(t.available||0)+'</b></td><td><b>'+(t.linkPending||0)+'</b></td><td><b>'+(t.skipBlocked||0)+'</b></td><td><b>'+t.posted+'</b></td><td><b>'+(t.removed||0)+'</b></td><td><b>'+t.total+'</b></td></tr>'; }
+    h+='</table></div><p><small>Followers = latest Page total. Views (this week) = current week only'+(wkLabel?' (week of '+esc(wkLabel)+')':'')+', not all-time views.</small></p><p><small><b>Available = what staff can Reserve now</b> (Needs Link, no link yet, not skip-blocked, not reserved). Needs Link = Available + Link pending check + Skip-blocked'+(r.totals&&r.totals.reserved?' + Reserved '+r.totals.reserved:'')+'. Removed never counts as Needs Link.</small></p>';
     if(r.categoryProgress){ h+='<p><b>🎯 Category target 500 videos:</b> '+Object.keys(r.categoryProgress).map(function(k){var c=r.categoryProgress[k];return k+' <b>'+c.count+'/500</b> ('+c.percent+'%, '+c.remaining+' left)';}).join(' · ')+'</p>'; }
     if(r.trackerIntegrity&&r.trackerIntegrity.count) h+='<p><small>⚠️ Tracker integrity: '+r.trackerIntegrity.count+' issue(s) — '+esc(r.trackerIntegrity.issues.slice(0,5).join('; '))+'</small></p>';
     if(r.rental) h+='<p><small>Rental Partner (counts only): owners '+r.rental.owners+
