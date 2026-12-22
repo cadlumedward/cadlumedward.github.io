@@ -1314,9 +1314,32 @@ function renderOwnerOverview(){
     big(money3(payDue),'💰 Pending payment · 🔗 link '+money3(payLink)+' ('+(Math.round(payHours*100)/100)+'h) + 🎬 upload '+money3(payUpload)+' · Prev '+money3(payPrev)+' / Current '+money3(payCur),'gold')+'</div>'+
     '<p><b>Bottleneck:</b> '+bottleneck+' · OT excess pending '+fmtHM(otPend)+'</p><p><small>🎬 Approval rate '+apprRate+' · Rejected '+(m.rejected||0)+' · ♻️ Duplicates '+(m.duplicates||0)+' · Accuracy = verified ÷ (verified+incorrect open). Pending payment always visible until paid.</small></p>';
 }
+function remPayrollCutoffCell(s,cut,which){
+  if(!cut) return '<td><small>Refresh payroll</small></td>';
+  var amt=Number(cut.amount)||0;
+  var status=cut.paid?'<b style="color:#2e7d32">Paid ✓</b><br><small>'+esc(cut.paidAt||'')+' · '+money3(cut.paidAmount)+'</small>'
+    :amt>0?'<button class="gold" onclick="markPaid(\''+s.email+'\','+amt+','+(Number(cut.linkHours)||0)+',\''+which+'\',\''+esc(cut.key||'')+'\',\''+esc(cut.label||'')+'\',this)">Mark Paid '+money3(amt)+'</button>'
+    :'<button class="gold" disabled>Mark Paid $0</button><br><small>Nothing due</small>';
+  return '<td><b>'+money3(amt)+'</b><br><small>'+esc(cut.label||'')+'<br>link '+money3(cut.linkAmount)+' ('+(Number(cut.linkHours)||0)+'h) + upload '+money3(cut.uploadAmount)+' ('+(cut.uploadCount||0)+')</small><br>'+status+'</td>';
+}
 function renderOwnerPayroll(){
   var host=document.getElementById('ownerPayrollList'); if(!host||role!=='owner') return;
   if(!lastOwnerStaff.length){ host.innerHTML='<p><small>Loading payroll…</small></p>'; return; }
+  if(WS_ID==='rem'){
+    var rtotal=0,rrows=lastOwnerStaff.map(function(s){
+      var pp=s.pendingPayment||{},pay=s.payroll||{};
+      var prev=pay.previousCutoff||pp.previousCutoff,cur=pay.currentCutoff||pp.currentCutoff;
+      rtotal+=(Number((prev||{}).amount)||0)+(Number((cur||{}).amount)||0);
+      var perms=permsForRoleId(s.jobRole);
+      return '<tr><td><b>'+esc(s.name)+'</b><br><small>'+esc(s.email)+'<br>'+esc(jobRoleLabel(s.jobRole))+' · '+esc(rateLabel(perms,s.rate,pp))+(pay.lastPaid?'<br>Last paid '+money3(pay.lastPaid.amount)+' · '+esc(pay.lastPaid.datetime):'<br>Never paid')+'</small></td>'
+        +remPayrollCutoffCell(s,prev,'previous')+remPayrollCutoffCell(s,cur,'current')
+        +'<td>'+esc(pp.nextPayout||nextPayoutLabel())+'</td></tr>';
+    }).join('');
+    host.innerHTML='<p><b>💰 REM payroll · unpaid total '+money3(rtotal)+' · cutoff Mon 00:01–Sun 23:59 PH · salary Tuesday</b></p>'
+      +'<div class="summarywrap"><table><tr><th>Staff · role</th><th>Previous cutoff</th><th>Current cutoff</th><th>Payout</th></tr>'+rrows+'</table></div>'
+      +'<p><small>Click <b>Mark Paid</b> once per staff + cutoff after paying them. It records Payments, clears that cutoff, shows Paid ✓ + date, and cannot be paid again. Pay previous cutoff first; open-session estimate is never paid.</small></p>';
+    return;
+  }
   var total=0;
   var totalHrs=0;
   var rows=lastOwnerStaff.map(function(s){
@@ -1401,7 +1424,7 @@ function loadOwner(){
         '<button class="ghost" onclick="adjustLog(\''+s.email+'\',\'add\')">Add</button></div>'+
         '<input id="adjreason-'+s.email+'" placeholder="Reason for log edit (required)">'+
         (s.payroll?'<p><b>Payroll:</b> unpaid '+s.payroll.unpaidHours+'h = <b>$'+s.payroll.amountDue+'</b> · cutoff Mon 00:01–Sun 23:59 PH · salary Tuesday · '+nextPayoutLabel()+' · no reset until you click Paid'+(s.payroll.lastPaid?' · last paid $'+s.payroll.lastPaid.amount+' on '+s.payroll.lastPaid.datetime:' · never paid')+'</p>'+
-        '<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>'+
+        (WS_ID==='rem'?'<p><small>Mark paid per cutoff in the <b>Payroll</b> tab.</small></p>':'<p><button class="gold" onclick="markPaid(\''+s.email+'\','+s.payroll.amountDue+','+s.payroll.unpaidHours+')">Mark as Paid ($'+s.payroll.amountDue+')</button></p>')+
         paymentHistoryHtml(s.payroll):'')+
         '<div class="settingsrow"><label>Rate $/hr<input id="rate-'+s.email+'" type="number" step="0.01" value="'+s.rate+'"></label>'+
         '<label>Hours/day<input id="hd-'+s.email+'" type="number" step="0.5" value="'+s.hrsDay+'"></label>'+
@@ -2077,11 +2100,19 @@ function loadOvertimeMine(){
       '<p><small>⏰ Overtime today: pending <b>'+fmtHM(pend)+'</b> · approved <b>'+fmtHM(o.approvedOvertimeTodayMinutes||0)+'</b> · rejected <b>'+fmtHM(o.rejectedOvertimeTodayMinutes||0)+'</b></small></p>'+otDecisionHtml(o):'';
   }).catch(function(){});
 }
-async function markPaid(email, amount, hours, payPeriod){
-  if (!await uiConfirm('Mark '+email+' '+(payPeriod||'')+' cutoff as PAID '+money3(amount)+' (link '+hours+'h + upload)? Previous unpaid clears; current running remains visible.')) return;
-  api('markPaid', {staffEmail:email,payPeriod:payPeriod||''}).then(function(r){
+var markPaidInFlight={};
+async function markPaid(email, amount, hours, payPeriod, cutoffKey, cutoffLabel, btn){
+  var flightKey=email+'|'+(cutoffKey||payPeriod||'');
+  if(markPaidInFlight[flightKey]) return;
+  var label=cutoffLabel?('cutoff '+cutoffLabel):((payPeriod||'')+' cutoff');
+  if (!await uiConfirm('Mark '+email+' '+label+' as PAID '+money3(amount)+' (link '+hours+'h + upload)? This records the payment once and cannot be paid again for this cutoff.')) return;
+  if(markPaidInFlight[flightKey]) return;
+  markPaidInFlight[flightKey]=true;
+  if(btn){btn.disabled=true;btn.textContent='Marking paid…';}
+  api('markPaid', {staffEmail:email,payPeriod:payPeriod||'',cutoffKey:cutoffKey||'',expectedAmount:amount}).then(function(r){
     msg(r.ok?r.message:r.error, r.ok); loadOwner();
-  });
+  }).catch(function(e){ msg('Connection error: '+e+' — refresh Payroll before retrying; do not pay again if it shows Paid ✓.'); loadOwner(); })
+  .finally(function(){ delete markPaidInFlight[flightKey]; });
 }
 async function adjustLog(email, mode){
   var reason=document.getElementById('adjreason-'+email).value.trim();
