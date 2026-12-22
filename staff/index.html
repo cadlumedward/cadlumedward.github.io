@@ -150,13 +150,13 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <p><a href="#" onclick="toggleForgot();return false">Forgot password?</a></p></section>
 
 <section id="forgotCard" class="card hidden"><h2>Reset your password</h2>
-<p><small><b>Step 1:</b> enter your staff email, tap Send code ONCE, then check Inbox + Spam/Promotions. <b>Step 2:</b> type the 6-digit code below (it is NOT your password) + a new password 8+ characters, tap Reset password. Code expires in 15 minutes; only the LATEST code works.</small></p><p id="fpStatus" style="font-weight:700"></p>
+<p><small><b>Step 1:</b> enter your staff email, tap Send code ONCE, then check Inbox + Spam/Promotions. <b>Step 2:</b> type the 6-digit code below (it is NOT your password) + a new password 8+ characters, tap Reset password. Code never expires, and you may request a code / change password as many times as you need. Use the exact email your login was sent to.</small></p><p id="fpStatus" style="font-weight:700"></p>
 <input id="fpEmail" type="email" placeholder="Your email">
 <button id="sendCodeBtn" onclick="sendCode()">Send code</button>
 <input id="fpCode" inputmode="numeric" placeholder="6-digit code from email">
 <div class="pwwrap"><input id="fpNew" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('fpNew',this)">👁</button></div>
 <button id="resetPwBtn" class="gold" onclick="resetPw()">Reset password</button>
-<p><small>No email after 2-3 minutes? Check Spam/Promotions for the code email. Do not tap Send code many times — each new code cancels the older ones. Still stuck? Ask the owner to reset it for you.</small></p></section>
+<p><small>No email after 2-3 minutes? Check Spam/Promotions for the code email. Any unused code emailed to you works. Still stuck? Ask the owner to reset it for you — you will receive a new login + temporary password by email.</small></p></section>
 
 <section id="changeCard" class="card hidden"><h2>Set your new password</h2>
 <div class="pwwrap"><input id="newpw" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('newpw',this)">👁</button></div>
@@ -188,7 +188,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <label>Hours/day<input id="newStaffHd" type="number" step="0.5" min="0.5" max="24" value="2"></label>
 <label>Hours/week<input id="newStaffHw" type="number" step="0.5" min="0.5" max="168" value="10"></label>
 <button class="gold" onclick="addStaff()">Add staff</button></div>
-<p><small>Creates a staff login with a one-time temp password (shown once below). Staff must change it on first login. Defaults match current staff: $1.20/hr, 2h/day, 10h/week.</small></p>
+<p><small>Creates a staff login and emails them the login + temporary password. Staff log in with it, then change password. Defaults match current staff: $1.20/hr, 2h/day, 10h/week.</small></p>
 <div id="addStaffResult"></div></details>
 <div id="owner"></div></div>
 <div id="ownersec-videos" class="ownersection hidden"><h2>Videos 🤖</h2>
@@ -250,7 +250,7 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <li><b>Wrong category?</b> Use the Category/Page dropdown + <b>Remap</b> to move the video to the correct lane (Gadget/Bahay/Talyer/Regalo). Every remap is logged with your email.</li>
 <li><b>No idle/cap logout:</b> you stay logged in until you log out yourself (or Edward logs you out) — even past your assigned hours. Clock Out when done link work; logout alone does not stop timer.</li>
 <li><b>Payroll:</b> cutoff <b>Monday 12:01 AM to Sunday 11:59 PM PH</b>. <b>Salary: Tuesday</b> (<span class="payoutDate">Tuesday</span> for current cutoff). Previous unpaid stays visible until Edward marks it paid. Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Earnings. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
-<li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (expires in 15 minutes). Never share your password.</li>
+<li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (never expires, no request limit). Never share your password.</li>
 <li><b>Shopee link lane:</b> 10 hours maximum a week. Overtime optional on weekends, subject to Edward approve/reject. Weekday work pauses at 2h/day + approved overtime.</li><li><b>Uploads:</b> no limit, upload anytime, no need to clock in. Approved upload = $0.075.</li>
 <li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
 <li><b>Roles:</b> you can have multiple roles. 🔗 QA Labeler = insert Shopee links only. 🎬 Capturer = upload product videos only. Staff with both roles see both lanes. Your tabs show only the lanes your roles allow. No faces, no watermark, not from famous content creators. Uploaded ≠ output — only audit-approved videos count.</li>
@@ -1504,22 +1504,22 @@ async function reviewSkip(row,requeue){
     msg(r.ok?r.message:r.error,r.ok); if(r.ok){loadOwner();loadQueue(true);loadStatus();}
   }).catch(function(e){msg('Connection error: '+e);});
 }
-function toggleForgot(){ document.getElementById('forgotCard').classList.toggle('hidden'); }
+function toggleForgot(){ var c=document.getElementById('forgotCard'); c.classList.toggle('hidden'); var e=document.getElementById('email').value.trim().toLowerCase(); if(e&&!c.classList.contains('hidden')) document.getElementById('fpEmail').value=e; }
 function fpSay(t){ var e=document.getElementById('fpStatus'); if(e)e.textContent=t; msg(t,true); }
 function sendCode(){
   var b=document.getElementById('sendCodeBtn'); if(b.disabled)return; b.disabled=true; b.textContent='Sending…';
   fpSay('Sending code… please wait, do not tap again.');
-  api('forgotPassword', {email:document.getElementById('fpEmail').value.trim()}).then(function(r){
+  api('forgotPassword', {email:document.getElementById('fpEmail').value.trim().toLowerCase()}).then(function(r){
     fpSay((r.message||r.error||'Done')+' Check Inbox + Spam/Promotions, then enter the code below.');
-    setTimeout(function(){b.disabled=false;b.textContent='Send code';},60000);
-  }).catch(function(e){ fpSay('Connection error: '+e+' — wait a minute, then try once.'); b.disabled=false; b.textContent='Send code'; });
+    b.disabled=false;b.textContent='Send code';
+  }).catch(function(e){ fpSay('Connection error: '+e+' — try again.'); b.disabled=false; b.textContent='Send code'; });
 }
 function resetPw(){
   var b=document.getElementById('resetPwBtn'); if(b.disabled)return; b.disabled=true; b.textContent='Resetting…';
-  api('resetPassword', {email:document.getElementById('fpEmail').value.trim(),
+  api('resetPassword', {email:document.getElementById('fpEmail').value.trim().toLowerCase(),
     code:document.getElementById('fpCode').value.trim(),
     newPassword:document.getElementById('fpNew').value}).then(function(r){
-    fpSay(r.ok ? (r.message+' Now log in above with your email + new password.') : (r.error+' — use the LATEST code email only; older codes no longer work.'));
+    fpSay(r.ok ? (r.message+' Now log in above with your email + new password.') : r.error);
     b.disabled=false; b.textContent='Reset password';
     if (r.ok) document.getElementById('forgotCard').classList.add('hidden');
   }).catch(function(e){ fpSay('Connection error: '+e); b.disabled=false; b.textContent='Reset password'; });
@@ -1528,7 +1528,7 @@ async function ownerReset(email){
   if (!await uiConfirm('Reset password for '+email+'? Their current sessions will be logged out.')) return;
   api('ownerResetPassword', {staffEmail:email}).then(function(r){
     if (!r.ok) return msg(r.error);
-    msg('Temp password for '+r.staffEmail+' (shown once — send it to them): '+r.tempPassword, true);
+    msg((r.message||('Temp password for '+r.staffEmail))+ (r.emailed?'':' Temp password (shown once): '+r.tempPassword), true);
   });
 }
 
@@ -1540,7 +1540,7 @@ async function addStaff(){
       hw=document.getElementById('newStaffHw').value,
       jr=newStaffRoleIds().join(',')||'none';
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return msg('Enter a valid staff email.');
-  if(!await uiConfirm('Add staff '+(name?name+' ':'')+'<'+email+'> as '+jobRoleLabel(jr)+' at $'+rate+'/hr, '+hd+'h/day, '+hw+'h/week? A one-time temp password will be shown once.')) return;
+  if(!await uiConfirm('Add staff '+(name?name+' ':'')+'<'+email+'> as '+jobRoleLabel(jr)+' at $'+rate+'/hr, '+hd+'h/day, '+hw+'h/week? Login + temporary password will be emailed to them.')) return;
   api('addStaff',{staffName:name,staffEmail:email,rate:rate,hrsDay:hd,hrsWeek:hw,jobRole:jr}).then(function(r){
     if(!r.ok) return msg(/unknown action/i.test(r.error||'')?'Add Staff backend not deployed yet — nothing was added. Deploy the new Apps Script version first.':r.error);
     document.getElementById('addStaffResult').innerHTML='<p><b>✅ Staff added:</b> '+esc(r.name)+' &lt;'+esc(r.staffEmail)+'&gt; · '+jobRoleLabel(jr)+'<br><b>Temp password (shown once — send it to them):</b> <code>'+esc(r.tempPassword)+'</code><br><small>They log in at this same page and must change the password on first login.</small></p>';
