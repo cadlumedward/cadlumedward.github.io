@@ -145,18 +145,18 @@ tr.optimistic{opacity:.55;transition:opacity .2s}tr.savedflash{background:#1d4a2
 <section id="loginCard" class="card"><h2>Staff Login</h2>
 <input id="email" type="email" placeholder="Email" autocomplete="username">
 <div class="pwwrap"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('password',this)">👁</button></div>
-<button onclick="login()">Log in</button>
+<button id="loginBtn" onclick="login()">Log in</button>
 <p><small>QA Labeler (Shopee-link lane): login does NOT clock you in — click Clock In to start earnings timer. Capturer (upload lane): no clock, work anytime, paid per approved upload. Login lasts up to 48 hours.</small></p>
 <p><a href="#" onclick="toggleForgot();return false">Forgot password?</a></p></section>
 
 <section id="forgotCard" class="card hidden"><h2>Reset your password</h2>
-<p><small>Enter your email and we will send a 6-digit code (expires in 15 minutes).</small></p>
+<p><small><b>Step 1:</b> enter your staff email, tap Send code ONCE, then check Inbox + Spam/Promotions. <b>Step 2:</b> type the 6-digit code below (it is NOT your password) + a new password 8+ characters, tap Reset password. Code expires in 15 minutes; only the LATEST code works.</small></p><p id="fpStatus" style="font-weight:700"></p>
 <input id="fpEmail" type="email" placeholder="Your email">
-<button onclick="sendCode()">Send code</button>
+<button id="sendCodeBtn" onclick="sendCode()">Send code</button>
 <input id="fpCode" inputmode="numeric" placeholder="6-digit code from email">
 <div class="pwwrap"><input id="fpNew" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('fpNew',this)">👁</button></div>
-<button class="gold" onclick="resetPw()">Reset password</button>
-<p><small>No email after a few minutes? Check spam, or ask Edward to reset it for you.</small></p></section>
+<button id="resetPwBtn" class="gold" onclick="resetPw()">Reset password</button>
+<p><small>No email after 2-3 minutes? Check Spam/Promotions for the code email. Do not tap Send code many times — each new code cancels the older ones. Still stuck? Ask the owner to reset it for you.</small></p></section>
 
 <section id="changeCard" class="card hidden"><h2>Set your new password</h2>
 <div class="pwwrap"><input id="newpw" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('newpw',this)">👁</button></div>
@@ -599,8 +599,10 @@ function restoreSession(){
   }).catch(function(){ msg('Connection hiccup — you are still logged in. Please wait a moment and refresh data.', false); });
 }
 function login(){
+  var lb=document.getElementById('loginBtn'); if(lb&&lb.disabled)return; if(lb){lb.disabled=true;lb.textContent='Logging in…';}
   api('login', {email:document.getElementById('email').value.trim(),
     password:document.getElementById('password').value}).then(function(r){
+    if(lb){lb.disabled=false;lb.textContent='Log in';}
     if(!r.ok) return msg(r.error);
     token = r.token; role = r.role; myEmail = r.email; saveSession();
     if (r.mustChange) localStorage.setItem(wsKey('mustChange'),'1'); else localStorage.removeItem(wsKey('mustChange'));
@@ -1503,18 +1505,24 @@ async function reviewSkip(row,requeue){
   }).catch(function(e){msg('Connection error: '+e);});
 }
 function toggleForgot(){ document.getElementById('forgotCard').classList.toggle('hidden'); }
+function fpSay(t){ var e=document.getElementById('fpStatus'); if(e)e.textContent=t; msg(t,true); }
 function sendCode(){
+  var b=document.getElementById('sendCodeBtn'); if(b.disabled)return; b.disabled=true; b.textContent='Sending…';
+  fpSay('Sending code… please wait, do not tap again.');
   api('forgotPassword', {email:document.getElementById('fpEmail').value.trim()}).then(function(r){
-    msg(r.message || r.error, r.ok);
-  }).catch(function(e){ msg('Connection error: '+e); });
+    fpSay((r.message||r.error||'Done')+' Check Inbox + Spam/Promotions, then enter the code below.');
+    setTimeout(function(){b.disabled=false;b.textContent='Send code';},60000);
+  }).catch(function(e){ fpSay('Connection error: '+e+' — wait a minute, then try once.'); b.disabled=false; b.textContent='Send code'; });
 }
 function resetPw(){
+  var b=document.getElementById('resetPwBtn'); if(b.disabled)return; b.disabled=true; b.textContent='Resetting…';
   api('resetPassword', {email:document.getElementById('fpEmail').value.trim(),
     code:document.getElementById('fpCode').value.trim(),
     newPassword:document.getElementById('fpNew').value}).then(function(r){
-    msg(r.ok ? r.message : r.error, r.ok);
+    fpSay(r.ok ? (r.message+' Now log in above with your email + new password.') : (r.error+' — use the LATEST code email only; older codes no longer work.'));
+    b.disabled=false; b.textContent='Reset password';
     if (r.ok) document.getElementById('forgotCard').classList.add('hidden');
-  }).catch(function(e){ msg('Connection error: '+e); });
+  }).catch(function(e){ fpSay('Connection error: '+e); b.disabled=false; b.textContent='Reset password'; });
 }
 async function ownerReset(email){
   if (!await uiConfirm('Reset password for '+email+'? Their current sessions will be logged out.')) return;
