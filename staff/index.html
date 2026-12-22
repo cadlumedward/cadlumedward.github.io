@@ -540,11 +540,13 @@ function liveSync(force){
   var jobs=[loadProfile(),loadRoles()];
   if(role==='owner'){
     if(!(window.ownerLogsState&&window.ownerLogsState.editing>=0)&&!userEditing('panel-owner')) jobs.push(loadOwner());
-    else jobs.push(loadOwnerVideos());
+    else jobs.push(Promise.resolve(loadOwnerVideos()));
+    if(!queueWorkInProgress()) jobs.push(Promise.resolve(loadQueue(true)));
+    jobs.push(Promise.resolve(loadStatus()));
   }else{
     jobs.push(Promise.resolve(loadStats()));
     if(myPerms.link_lane&&!queueWorkInProgress()) jobs.push(Promise.resolve(loadQueue(true)));
-    if(myPerms.upload_lane&&!disputeNoteTyped()&&!userEditing('panel-capturer')) jobs.push(Promise.resolve(loadMyVideos()));
+    if(myPerms.upload_lane&&!disputeNoteTyped()) jobs.push(Promise.resolve(loadMyVideos()));
     if(currentTab==='status') jobs.push(Promise.resolve(loadStatus()));
   }
   Promise.allSettled(jobs).then(function(){ liveSyncBusy=false;
@@ -1356,7 +1358,7 @@ function renderOwnerPayroll(){
 }
 var lastOwnerVideosAt=0,lastPresenceAt=0;
 function loadOwner(){
-  if(ownerSection==='videos'||Date.now()-lastOwnerVideosAt>60000){ lastOwnerVideosAt=Date.now(); loadOwnerVideos(); }
+  if(ownerSection==='videos'||Date.now()-lastOwnerVideosAt>15000){ lastOwnerVideosAt=Date.now(); loadOwnerVideos(); }
   /* owner auto-refresh via v20 liveSync 20s (edit-guarded) */
   renderOwnerStaffRoles(); return Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); renderOwnerStaffRoles(); msg('⚠️ Staff live data failed: '+(r.error||'unknown')+' — staff list still shown above, tap Refresh.',false); return; } r.staff=r.staff||[];
     r.corrections=(r.corrections||[]).filter(function(x){return !isRemovedVideo(x);});
