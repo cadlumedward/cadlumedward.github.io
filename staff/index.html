@@ -183,6 +183,10 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
   .shiftbar{padding:8px 12px;min-height:48px}
   #who{gap:6px}
 }
+.wsswitch{display:inline-flex;align-items:center;gap:2px;background:#EEF2F8;border:1px solid var(--line);border-radius:999px;padding:3px;margin:0 0 12px;max-width:100%}
+.wsswitch button{flex:0 0 auto;width:auto;min-height:32px;padding:6px 12px;border-radius:999px;background:transparent;color:var(--muted);font-size:12px;font-weight:700;box-shadow:none}
+.wsswitch button.active{background:#fff;color:var(--navy);box-shadow:0 1px 4px rgba(15,29,58,.08)}
+.wsswitch .wssep{color:var(--muted);font-size:12px;font-weight:700;padding:0 2px}
 
 </style></head><body>
 <div class="shell">
@@ -210,6 +214,9 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 <div id="msg" class="msg"></div>
 
 <section id="loginCard" class="card"><h2>Staff Login</h2>
+<div class="wsswitch" id="wsSwitcher" role="tablist" aria-label="Workspace">
+<button type="button" data-ws="edward" class="active">Edward Workspace</button><span class="wssep" aria-hidden="true">|</span><button type="button" data-ws="rem">REM Workspace</button>
+</div>
 <input id="email" type="email" placeholder="Email" autocomplete="username">
 <div class="pwwrap"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('password',this)">👁</button></div>
 <button id="loginBtn" onclick="login()">Log in</button>
@@ -364,14 +371,70 @@ function renderClockBar(){ var el=document.getElementById('who'); var bar=docume
 function clockInUI(){ api('clockIn').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadQueue(true); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function clockOutUI(){ api('clockOut').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=capState.capReached; capState.capReached=!!capReached; capState.timerStopped=!!capReached; if(message) capState.message=message; if(capState.capReached&&!was) msg(capState.message||'Assigned hours reached — timer stopped. You may stay logged in; work actions are paused.',false); }
-var WORKSPACES={edward:{id:'edward',name:'Budol Staff Platform',label:'Edward workspace',ownerName:'Edward',api:'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec',lanes:['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'],prefix:'',fallback:[{name:'Julius',jobRole:'qa_labeler,capturer'},{name:'Irizze',jobRole:'qa_labeler'},{name:'Jamaica',jobRole:'qa_labeler,capturer'},{name:'Edward (test)',jobRole:'qa_labeler,capturer'},{name:'Mimipot',jobRole:'capturer'}]},rem:{id:'rem',name:'REM Staff Platform',label:'REM workspace',ownerName:'REM Owner',api:'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec',lanes:['KusinaBudol PH','BeautyBudol PH','PetBudol PH'],prefix:'rem_',fallback:[{name:'REM Tester',jobRole:'qa_labeler,capturer'}]}};
+var WORKSPACES={edward:{id:'edward',name:'Budol Staff Platform',label:'Edward workspace',ownerName:'Edward',api:'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec',lanes:['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'],prefix:'',fallback:[{name:'Julius',jobRole:'qa_labeler,capturer'},{name:'Irizze',jobRole:'qa_labeler'},{name:'Jamaica',jobRole:'qa_labeler,capturer'},{name:'Edward (test)',jobRole:'qa_labeler,capturer'},{name:'Mimipot',jobRole:'capturer'}]},rem:{id:'rem',name:'REM Staff Platform',label:'REM workspace',ownerName:'REM Owner',api:'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec',lanes:['KusinaBudol PH','BeautyBudol PH','PetBudol PH'],prefix:'rem_',fallback:[{name:'REM Tester',jobRole:'qa_labeler,capturer'},{name:'Mimipot',jobRole:'capturer'},{name:'Jamaica',jobRole:'qa_labeler,capturer'}]}};
 var WS_ID=new URLSearchParams(location.search).get('ws')==='rem'?'rem':'edward',WS=WORKSPACES[WS_ID];
 function wsKey(k){return WS.prefix+k;}
 var API=WS.api,token=localStorage.getItem(wsKey('tok'))||'',queueData=[],role=localStorage.getItem(wsKey('role'))||'',myEmail=localStorage.getItem(wsKey('email'))||'';
+var remCopyApplied=false;
+function otherWorkspaceId(id){ return id==='rem'?'edward':'rem'; }
+function writeWorkspaceUrl(id){
+  try{
+    var url=new URL(location.href);
+    if(id==='rem') url.searchParams.set('ws','rem');
+    else url.searchParams.delete('ws');
+    history.replaceState(null,'',url.pathname+url.search+url.hash);
+  }catch(e){}
+}
+function applyRemCopy(toRem){
+  var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;
+  while(n=w.nextNode()){
+    if(n.parentElement && n.parentElement.closest && n.parentElement.closest('#wsSwitcher')) continue;
+    if(toRem) n.nodeValue=n.nodeValue.replace(/Edward/g,'REM Owner').replace(/Gadget\/Bahay\/Talyer\/Regalo/g,'Kusina/Beauty/Pet').replace(/Talyer → Regalo → Gadget → Bahay/g,'Kusina → Beauty → Pet');
+    else n.nodeValue=n.nodeValue.replace(/REM Owner/g,'Edward').replace(/Kusina\/Beauty\/Pet/g,'Gadget/Bahay/Talyer/Regalo').replace(/Kusina → Beauty → Pet/g,'Talyer → Regalo → Gadget → Bahay');
+  }
+  remCopyApplied=!!toRem;
+  var sw=document.getElementById('wsSwitcher');
+  if(sw){
+    var edwardBtn=sw.querySelector('button[data-ws="edward"]');
+    var remBtn=sw.querySelector('button[data-ws="rem"]');
+    if(edwardBtn) edwardBtn.textContent='Edward Workspace';
+    if(remBtn) remBtn.textContent='REM Workspace';
+  }
+}
+function applyWorkspaceChrome(){
+  document.title=WS.name;
+  document.querySelectorAll('h1').forEach(function(e){if(/Staff Platform/.test(e.textContent))e.textContent=WS.name;});
+  document.querySelectorAll('.wspill small').forEach(function(e){ e.textContent=WS.label; });
+  document.querySelectorAll('*').forEach(function(e){if(e.children.length===0&&(e.textContent==='Staff workspace'||e.textContent==='Edward workspace'||e.textContent==='REM workspace'))e.textContent=WS.label;});
+  var sw=document.getElementById('wsSwitcher');
+  if(sw) sw.querySelectorAll('button[data-ws]').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-ws')===WS_ID); });
+  if(WS_ID==='rem' && !remCopyApplied) applyRemCopy(true);
+  if(WS_ID!=='rem' && remCopyApplied) applyRemCopy(false);
+}
+function setWorkspace(id, opts){
+  opts=opts||{};
+  WS_ID=id==='rem'?'rem':'edward';
+  WS=WORKSPACES[WS_ID];
+  API=WS.api;
+  if(opts.reloadSession!==false){
+    token=localStorage.getItem(wsKey('tok'))||'';
+    role=localStorage.getItem(wsKey('role'))||'';
+    myEmail=localStorage.getItem(wsKey('email'))||'';
+  }
+  if(opts.updateUrl!==false) writeWorkspaceUrl(WS_ID);
+  applyWorkspaceChrome();
+}
+function pickLoginWorkspace(id){
+  var login=document.getElementById('loginCard');
+  if(token && login && login.classList.contains('hidden')) return;
+  setWorkspace(id);
+  if(token && role && role!=='owner' && readStaffSession()) restoreSession();
+}
 document.title=WS.name;
-window.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('h1').forEach(function(e){if(/Staff Platform/.test(e.textContent))e.textContent=WS.name;});
-document.querySelectorAll('*').forEach(function(e){if(e.children.length===0&&e.textContent==='Staff workspace')e.textContent=WS.label;});
-if(WS_ID==='rem'){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){n.nodeValue=n.nodeValue.replace(/Edward/g,'REM Owner').replace(/Gadget\/Bahay\/Talyer\/Regalo/g,'Kusina/Beauty/Pet').replace(/Talyer → Regalo → Gadget → Bahay/g,'Kusina → Beauty → Pet');}}
+window.addEventListener('DOMContentLoaded',function(){
+applyWorkspaceChrome();
+var sw=document.getElementById('wsSwitcher');
+if(sw) sw.addEventListener('click',function(e){ var b=e.target.closest('button[data-ws]'); if(b) pickLoginWorkspace(b.getAttribute('data-ws')); });
 if(WS.api.indexOf('PENDING')===0){var b=document.createElement('div');b.style.cssText='background:#7a1f1f;color:#fff;padding:12px;text-align:center;font-weight:700';b.textContent='REM workspace setup pending — backend not deployed yet';document.body.prepend(b);}});
 function toggleEye(id,btn){ var i=document.getElementById(id); var show=i.type==='password'; i.type=show?'text':'password'; btn.textContent=show?'🙈':'👁'; btn.setAttribute('aria-label',show?'Hide password':'Show password'); i.focus(); }
 var toastTimer=null;
@@ -757,20 +820,52 @@ function restoreSession(){
     if (!role){ role='staff'; saveSession(); enterApp(localStorage.getItem(wsKey('mustChange'))==='1'); }
   }).catch(function(){ msg('Connection hiccup — you are still logged in. Please wait a moment and refresh data.', false); });
 }
+function authErrorText(r){ return String((r && (r.error || r.message)) || ''); }
+function isMaintenanceLockout(r){
+  return !!(r && !r.ok && /maintenance|lockout|locked out|temporarily closed/i.test(authErrorText(r)));
+}
+function isCredentialMiss(r){
+  if(!r || r.ok || isMaintenanceLockout(r)) return false;
+  return /invalid|incorrect|wrong|not found|unknown|no account|does not exist|credentials|unrecognized|no user|not registered|no staff/i.test(authErrorText(r));
+}
+function apiOnWorkspace(wsId, action, extra){
+  var ws=WORKSPACES[wsId]||WS;
+  var body=Object.assign({action:action, token:'', _ts:Date.now()}, extra||{});
+  return fetch(ws.api+'?ts='+Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
+    .then(function(r){ return r.text(); })
+    .then(function(t){ try{ return JSON.parse(t); }catch(e){ throw new Error('bad response'); } });
+}
+function authWithFailover(action, extra){
+  var primary=WS_ID, secondary=otherWorkspaceId(primary);
+  return apiOnWorkspace(primary, action, extra).then(function(r){
+    if(r && r.ok) return {r:r, ws:primary};
+    if(!isCredentialMiss(r)) return {r:r, ws:primary};
+    return apiOnWorkspace(secondary, action, extra).then(function(r2){
+      if(r2 && r2.ok) return {r:r2, ws:secondary};
+      return {r:r, ws:primary};
+    }, function(){ return {r:r, ws:primary}; });
+  });
+}
+function adoptMatchedWorkspace(wsId){
+  if(wsId && wsId!==WS_ID) setWorkspace(wsId, {reloadSession:false, updateUrl:true});
+  else { writeWorkspaceUrl(WS_ID); applyWorkspaceChrome(); }
+}
 function login(){
   var lb=document.getElementById('loginBtn'); if(lb&&lb.disabled)return; if(lb){lb.disabled=true;lb.textContent='Logging in…';}
-  api('login', {email:document.getElementById('email').value.trim(),
-    password:document.getElementById('password').value}).then(function(r){
+  authWithFailover('login', {email:document.getElementById('email').value.trim(),
+    password:document.getElementById('password').value}).then(function(out){
+    var r=out.r;
     if(lb){lb.disabled=false;lb.textContent='Log in';}
     if(!r.ok) return msg(r.error);
     if(r.role==='owner'){ token=r.token; api('logout').catch(function(){}); clearSession(); return msg('Staff login only.'); }
+    adoptMatchedWorkspace(out.ws);
     token = r.token; role = r.role; myEmail = r.email; saveSession(true);
     if (r.mustChange) localStorage.setItem(wsKey('mustChange'),'1'); else localStorage.removeItem(wsKey('mustChange'));
     if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
     applyCap(r.cap,r.capReached,r.message); applyClock(r);
     enterApp(r.mustChange);
     msg(r.message||(clockRequired()?'Logged in. Click Clock In to start your earnings timer.':'Logged in. Capturer: no clock needed — upload anytime.'), !r.capReached);
-  }).catch(function(e){ msg('Connection error: '+e); });
+  }).catch(function(e){ if(lb){lb.disabled=false;lb.textContent='Log in';} msg('Connection error: '+e); });
 }
 
 function staffCanSeeQueue(){
@@ -1992,24 +2087,30 @@ async function reviewSkip(row,requeue){
 }
 function toggleForgot(){ var c=document.getElementById('forgotCard'); c.classList.toggle('hidden'); var e=document.getElementById('email').value.trim().toLowerCase(); if(e&&!c.classList.contains('hidden')) document.getElementById('fpEmail').value=e; }
 function fpSay(t){ var e=document.getElementById('fpStatus'); if(e)e.textContent=t; msg(t,true); }
-function sendCode(){
+function sendResetCode(){
   var b=document.getElementById('sendCodeBtn'); if(b.disabled)return; b.disabled=true; b.textContent='Sending…';
   fpSay('Sending code… please wait, do not tap again.');
-  api('forgotPassword', {email:document.getElementById('fpEmail').value.trim().toLowerCase()}).then(function(r){
+  authWithFailover('forgotPassword', {email:document.getElementById('fpEmail').value.trim().toLowerCase()}).then(function(out){
+    var r=out.r;
+    if(r && r.ok) adoptMatchedWorkspace(out.ws);
     fpSay((r.message||r.error||'Done')+' Check Inbox + Spam/Promotions, then enter the code below.');
     b.disabled=false;b.textContent='Send code';
   }).catch(function(e){ fpSay('Connection error: '+e+' — try again.'); b.disabled=false; b.textContent='Send code'; });
 }
-function resetPw(){
+function sendCode(){ return sendResetCode(); }
+function doResetPassword(){
   var b=document.getElementById('resetPwBtn'); if(b.disabled)return; b.disabled=true; b.textContent='Resetting…';
-  api('resetPassword', {email:document.getElementById('fpEmail').value.trim().toLowerCase(),
+  authWithFailover('resetPassword', {email:document.getElementById('fpEmail').value.trim().toLowerCase(),
     code:document.getElementById('fpCode').value.trim(),
-    newPassword:document.getElementById('fpNew').value}).then(function(r){
+    newPassword:document.getElementById('fpNew').value}).then(function(out){
+    var r=out.r;
+    if(r && r.ok) adoptMatchedWorkspace(out.ws);
     fpSay(r.ok ? (r.message+' Now log in above with your email + new password.') : r.error);
     b.disabled=false; b.textContent='Reset password';
     if (r.ok) document.getElementById('forgotCard').classList.add('hidden');
   }).catch(function(e){ fpSay('Connection error: '+e); b.disabled=false; b.textContent='Reset password'; });
 }
+function resetPw(){ return doResetPassword(); }
 async function ownerReset(email){
   if (!await uiConfirm('Reset password for '+email+'? Their current sessions will be logged out.')) return;
   api('ownerResetPassword', {staffEmail:email}).then(function(r){

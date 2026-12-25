@@ -1608,13 +1608,19 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var toastTimer = null;
 
   function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-  var OWNER_EMAIL_HASH = 'c580cc9eea8a8ba2236df7be09691d95a70d62893729b9aa7246f04009ae3741';
+  var OWNER_EMAIL_HASHES = {
+    'c580cc9eea8a8ba2236df7be09691d95a70d62893729b9aa7246f04009ae3741': 1,
+    'a6c1097f4ba51b9d2bb71ed8ef7642f5bd44c895b85d4e942a57e95b197b91cc': 1
+  };
+  var REM_OWNER_EMAIL_HASH = 'a6c1097f4ba51b9d2bb71ed8ef7642f5bd44c895b85d4e942a57e95b197b91cc';
+  var ownerSessionHash = '';
+  function ownerHashAllowed(hex){ return !!(hex && OWNER_EMAIL_HASHES[hex]); }
   function readOwnerSession(){
     try{
       var raw = localStorage.getItem(OWNER_SESSION_KEY);
       if(!raw) return null;
       var parsed = JSON.parse(raw);
-      if(parsed && parsed.hash === OWNER_EMAIL_HASH && typeof parsed.exp === 'number' && Date.now() < parsed.exp) return parsed;
+      if(parsed && ownerHashAllowed(parsed.hash) && typeof parsed.exp === 'number' && Date.now() < parsed.exp) return parsed;
       return null;
     }catch(e){
       return null;
@@ -1626,8 +1632,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
     });
   }
+  function emailOwnerHash(email){
+    return sha256Hex(String(email||'').trim().toLowerCase()).then(function(hex){ return ownerHashAllowed(hex) ? hex : ''; });
+  }
   function emailAllowed(email){
-    return sha256Hex(String(email||'').trim().toLowerCase()).then(function(hex){ return hex === OWNER_EMAIL_HASH; });
+    return emailOwnerHash(email).then(function(hex){ return !!hex; });
   }
   var reconnectingLive = false;
   function setOwnerGateCopy(reconnect){
@@ -1833,18 +1842,25 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     return apiAt(REM_API, remToken || token, action, extra, tries);
   }
   function settledWorkspaces(action, extra){
-    return Promise.allSettled([
-      api(action, extra).then(function(r){ markApiStatus('edward', !!(r && r.ok)); return r; }).catch(function(e){ markApiStatus('edward', false); throw e; }),
-      apiRem(action, extra).then(function(r){ markApiStatus('rem', !!(r && r.ok)); return r; }).catch(function(e){ markApiStatus('rem', false); throw e; })
-    ]);
+    var edwardCall = token
+      ? api(action, extra).then(function(r){ markApiStatus('edward', !!(r && r.ok)); return r; }).catch(function(e){ markApiStatus('edward', false); throw e; })
+      : Promise.resolve({ok:false, skipped:true}).then(function(r){ markApiStatus('edward', false); return r; });
+    var remCall = (remToken || token)
+      ? apiRem(action, extra).then(function(r){ markApiStatus('rem', !!(r && r.ok)); return r; }).catch(function(e){ markApiStatus('rem', false); throw e; })
+      : Promise.resolve({ok:false, skipped:true}).then(function(r){ markApiStatus('rem', false); return r; });
+    return Promise.allSettled([edwardCall, remCall]);
   }
   function settledValue(item){
     return item && item.status === 'fulfilled' ? item.value : null;
   }
   function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user|owner only/i.test(r.error||''); }
   function saveSession(){
-    localStorage.setItem(OWNER_SESSION_KEY, JSON.stringify({ hash: OWNER_EMAIL_HASH, exp: Date.now() + OWNER_SESSION_MS }));
+    var session = readOwnerSession();
+    var hash = ownerSessionHash || (session && session.hash) || '';
+    if(!ownerHashAllowed(hash)) return;
+    localStorage.setItem(OWNER_SESSION_KEY, JSON.stringify({ hash: hash, exp: Date.now() + OWNER_SESSION_MS }));
     if(token) localStorage.setItem('ownerDashTok', token);
+    else try{ localStorage.removeItem('ownerDashTok'); }catch(e){}
     if(remToken) localStorage.setItem('ownerDashRemTok', remToken);
     localStorage.removeItem('ownerDashRole');
   }
@@ -1861,7 +1877,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function clearSession(){
     try{ localStorage.removeItem(OWNER_SESSION_KEY); }catch(e){}
     clearLegacyOwnerKeys();
-    token=''; remToken=''; role=''; staffRows=[]; staffRoleRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; ownerLinkRows=[]; ownerTagRows=[]; liveApiNotes=[]; liveLoadPromise=null;
+    token=''; remToken=''; role=''; ownerSessionHash=''; staffRows=[]; staffRoleRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; ownerLinkRows=[]; ownerTagRows=[]; liveApiNotes=[]; liveLoadPromise=null;
     try{ localStorage.removeItem('ownerDashRemTok'); }catch(e){}
     payrollPending=[]; payrollPaid=[]; payrollLiveEmails={};
     wipeDashboardDom();
@@ -2383,6 +2399,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     setLiveActionButtons();
     if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
     function pull(ws, action, extra){
+      if(ws === 'rem' && !(remToken || token)) return Promise.resolve({ok:false, value:{ok:false, skipped:true}, timeout:false});
+      if(ws !== 'rem' && !token) return Promise.resolve({ok:false, value:{ok:false, skipped:true}, timeout:false});
       return settleApi(ws === 'rem' ? apiRem(action, extra) : api(action, extra));
     }
     function onWorkspaceView(ws, settled){
@@ -2499,8 +2517,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     window.OWNER_ROLES_LOADING = true;
     renderStaffRoles();
     return Promise.allSettled([
-      settleApi(api('ownerView')),
-      settleApi(apiRem('ownerView'))
+      token ? settleApi(api('ownerView')) : Promise.resolve({ok:false, value:{ok:false, skipped:true}, timeout:false}),
+      (remToken || token) ? settleApi(apiRem('ownerView')) : Promise.resolve({ok:false, value:{ok:false, skipped:true}, timeout:false})
     ]).then(function(all){
       window.OWNER_ROLES_LOADING = false;
       var notes = [];
@@ -2509,7 +2527,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         var ws = item[0], label = item[1], settledWrap = item[2];
         var settled = settledWrap.status === 'fulfilled' ? settledWrap.value : {ok:false, timeout:false, error: settledWrap.reason, status:'rejected', reason: settledWrap.reason};
         var viewE = settled && settled.value;
-        var note = exactApiError(label + ' ownerView', settled, viewE);
+        var note = (viewE && viewE.skipped) ? '' : exactApiError(label + ' ownerView', settled, viewE);
         if(note) notes.push(note);
         if(viewE && viewE.ok){
           (viewE.staff || []).forEach(function(s){
@@ -2677,7 +2695,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 
   var PHP_PER_USD = 64.2395;
   var PAYROLL_STORE = 'ownerPayrollPaid.v1';
-  var TESTER_EMAIL_HASHES = {'6e6d98c08d3e2e0696aee78dc64b1490250074fbe373abebd10a1e46c11aec29':1};
+  var TESTER_EMAIL_HASHES = {'6e6d98c08d3e2e0696aee78dc64b1490250074fbe373abebd10a1e46c11aec29':1,'d44b82a5be90962a32940888860747f25c0503c5121e160e52457d0e90ec0ce6':1};
   var SNAPSHOT_PENDING = [
     {handle:'julius', name:'Julius', amountPhp:609.20, note:'334 unique · after advance'},
     {handle:'irizze', name:'Irizze', amountPhp:722.69, note:'150 unique · no advance'},
@@ -2808,7 +2826,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(!staff) return true;
     if(staff.isTest || staff.isOwner) return true;
     if(isTesterName(staff.name)) return true;
-    if(emailHash && (emailHash === OWNER_EMAIL_HASH || TESTER_EMAIL_HASHES[emailHash])) return true;
+    if(emailHash && (OWNER_EMAIL_HASHES[emailHash] || TESTER_EMAIL_HASHES[emailHash])) return true;
     return false;
   }
   function snapshotPendingRows(){
@@ -3083,8 +3101,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       showGate(false);
       return;
     }
-    if(session && session.hash === OWNER_EMAIL_HASH && typeof session.exp === 'number' && Date.now() < session.exp){
+    if(session && ownerHashAllowed(session.hash) && typeof session.exp === 'number' && Date.now() < session.exp){
       role = 'owner';
+      ownerSessionHash = session.hash;
       token = localStorage.getItem('ownerDashTok') || token || '';
       remToken = localStorage.getItem('ownerDashRemTok') || remToken || '';
       liveAuthRejected = false;
@@ -3134,22 +3153,53 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var email = document.getElementById('ownerEmail').value.trim().toLowerCase();
     var password = document.getElementById('ownerPassword').value;
     document.getElementById('ownerPassword').value = '';
-    emailAllowed(email).then(function(ok){
-      if(!ok){ denyAccess(); return null; }
-      return api('login', {email:email, password:password});
-    }).then(function(r){
-      if(!r) return;
-      if(!r.ok || r.role !== 'owner'){ if(r && r.token){ token = r.token; } denyAccess(); return null; }
-      return emailAllowed(r.email).then(function(emailOk){
-        if(!emailOk){ token = r.token; denyAccess(); return; }
-        token = r.token;
-        return apiOnceAt(REM_API, '', 'login', {email:email, password:password}).then(function(rem){
-          if(rem && rem.ok && rem.token) remToken = rem.token;
-          else markApiStatus('rem', false);
-          unlockOwner();
-        }).catch(function(){
-          markApiStatus('rem', false);
-          unlockOwner();
+    emailOwnerHash(email).then(function(matchedHash){
+      if(!matchedHash){ denyAccess(); return null; }
+      function ownerLoginOk(r){ return !!(r && r.ok && r.role === 'owner' && r.token); }
+      function returnedEmailOk(r){
+        if(!r || !r.email) return Promise.resolve(true);
+        return emailAllowed(r.email);
+      }
+      if(matchedHash === REM_OWNER_EMAIL_HASH){
+        return Promise.allSettled([
+          apiOnceAt(API, '', 'login', {email:email, password:password}),
+          apiOnceAt(REM_API, '', 'login', {email:email, password:password})
+        ]).then(function(all){
+          var edward = all[0].status === 'fulfilled' ? all[0].value : null;
+          var rem = all[1].status === 'fulfilled' ? all[1].value : null;
+          var edwardOk = ownerLoginOk(edward);
+          var remOk = ownerLoginOk(rem);
+          if(!remOk && !edwardOk){ denyAccess(); return null; }
+          return Promise.all([
+            edwardOk ? returnedEmailOk(edward) : Promise.resolve(true),
+            remOk ? returnedEmailOk(rem) : Promise.resolve(true)
+          ]).then(function(checks){
+            if(edwardOk && !checks[0]) edwardOk = false;
+            if(remOk && !checks[1]) remOk = false;
+            if(!remOk && !edwardOk){ denyAccess(); return; }
+            token = edwardOk ? edward.token : '';
+            remToken = remOk ? rem.token : '';
+            ownerSessionHash = matchedHash;
+            if(!edwardOk) markApiStatus('edward', false);
+            if(!remOk) markApiStatus('rem', false);
+            unlockOwner();
+          });
+        });
+      }
+      return apiOnceAt(API, '', 'login', {email:email, password:password}).then(function(r){
+        if(!ownerLoginOk(r)){ if(r && r.token){ token = r.token; } denyAccess(); return null; }
+        return returnedEmailOk(r).then(function(emailOk){
+          if(!emailOk){ token = r.token; denyAccess(); return; }
+          token = r.token;
+          ownerSessionHash = matchedHash;
+          return apiOnceAt(REM_API, '', 'login', {email:email, password:password}).then(function(rem){
+            if(rem && rem.ok && rem.token) remToken = rem.token;
+            else markApiStatus('rem', false);
+            unlockOwner();
+          }).catch(function(){
+            markApiStatus('rem', false);
+            unlockOwner();
+          });
         });
       });
     }).catch(function(){ denyAccess(); });
