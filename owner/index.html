@@ -640,6 +640,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           <select id="logStaffFilter"><option value="">All staff</option></select>
           <select id="logTabFilter">
             <option value="Sessions">Sessions</option>
+            <option value="VideoUploads">Video Uploads</option>
+            <option value="Earnings">Earnings</option>
             <option value="Presence">Presence</option>
             <option value="Insertions">Insertions</option>
             <option value="Reservations">Reservations</option>
@@ -994,7 +996,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     drawChart();
   }
   function fetchWithTimeout(url, opts, ms){
-    ms = ms || 25000;
+    ms = ms || 45000;
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     var settled = false;
     return new Promise(function(resolve, reject){
@@ -1335,15 +1337,19 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       var action = WEEKLY_PAGE_TRENDS.appsScriptAction;
       if(!action) return false;
       function pullTrends(apiUrl){
-        return fetchWithTimeout(apiUrl + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify({action:action, _ts:Date.now()})}, 25000)
-          .then(function(r){ return r.text(); })
-          .then(function(t){ try { return JSON.parse(t); } catch(e){ return null; } })
-          .then(function(j){
-            var payload = j && (j.WEEKLY_PAGE_TRENDS || j.weeklyPageTrends || j.data || j);
-            if(!j || j.ok === false) return {reachable: !!j, payload: null};
-            return {reachable: true, payload: payload};
-          })
-          .catch(function(){ return {reachable:false, payload:null}; });
+        var run = function(){
+          return fetchWithTimeout(apiUrl + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify({action:action, _ts:Date.now()})}, window.OWNER_APPS_SCRIPT_TIMEOUT_MS || 45000)
+            .then(function(r){ return r.text(); })
+            .then(function(t){ try { return JSON.parse(t); } catch(e){ return null; } })
+            .then(function(j){
+              var payload = j && (j.WEEKLY_PAGE_TRENDS || j.weeklyPageTrends || j.data || j);
+              if(!j || j.ok === false) return {reachable: !!j, payload: null};
+              return {reachable: true, payload: payload};
+            })
+            .catch(function(){ return {reachable:false, payload:null}; });
+        };
+        if(typeof window.ownerEnqueueAppsScript === 'function') return window.ownerEnqueueAppsScript(apiUrl, run, false);
+        return run();
       }
       return Promise.allSettled([pullTrends(TRENDS_API), pullTrends(REM_TRENDS_API)]).then(function(settled){
         var edwardRes = settled[0].status === 'fulfilled' ? settled[0].value : {reachable:false, payload:null};
@@ -1664,6 +1670,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var logRows = [];
   var staffRoleRows = [];
   var logTab = 'Sessions';
+  var logTabUserPicked = false;
   var staffDatePreset = 'all';
   var staffDateFrom = '';
   var staffDateTo = '';
@@ -1875,8 +1882,45 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var tagged = ws || (remOwnerActive() && !token ? 'rem' : 'edward');
     return cur === 'all' || tagged === cur;
   }
+  var APPS_SCRIPT_TIMEOUT_MS = 45000;
+  var MAX_CONCURRENT_APPS_SCRIPT = 2;
+  var DEDUPE_READ_ACTIONS = {ownerView:1, ownerTotals:1, ownerVideos:1, ownerLogs:1, ownerPayroll:1, getQueue:1, weeklyTrends:1, trends:1, weeklyPageTrends:1};
+  var inflightReadRequests = {};
+  var appsScriptHostQueues = {};
+  window.OWNER_APPS_SCRIPT_TIMEOUT_MS = APPS_SCRIPT_TIMEOUT_MS;
+  function appsScriptHostQueue(base){
+    var key = String(base || '');
+    if(!appsScriptHostQueues[key]) appsScriptHostQueues[key] = {active:0, high:[], low:[]};
+    return appsScriptHostQueues[key];
+  }
+  function pumpAppsScriptHost(base){
+    var q = appsScriptHostQueue(base);
+    while(q.active < MAX_CONCURRENT_APPS_SCRIPT && (q.high.length || q.low.length)){
+      var job = q.high.length ? q.high.shift() : q.low.shift();
+      q.active += 1;
+      Promise.resolve().then(job.run).then(function(value){
+        q.active -= 1;
+        job.resolve(value);
+        pumpAppsScriptHost(base);
+      }, function(err){
+        q.active -= 1;
+        job.reject(err);
+        pumpAppsScriptHost(base);
+      });
+    }
+  }
+  function enqueueAppsScript(base, run, priority){
+    return new Promise(function(resolve, reject){
+      var q = appsScriptHostQueue(base);
+      var job = {run:run, resolve:resolve, reject:reject};
+      if(priority) q.high.push(job);
+      else q.low.push(job);
+      pumpAppsScriptHost(base);
+    });
+  }
+  window.ownerEnqueueAppsScript = enqueueAppsScript;
   function fetchWithTimeout(url, opts, ms){
-    ms = ms || 25000;
+    ms = ms || APPS_SCRIPT_TIMEOUT_MS;
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     var settled = false;
     return new Promise(function(resolve, reject){
@@ -1924,10 +1968,25 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(typeof setLiveActionButtons === 'function') setLiveActionButtons();
   }
   function apiOnceAt(base, tok, action, extra){
-    var body = Object.assign({action:action, token:tok || '', _ts:Date.now()}, extra||{});
-    return fetchWithTimeout(base + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)}, 25000)
-      .then(function(r){ return r.text(); })
-      .then(function(t){ try { return JSON.parse(t); } catch(e){ throw new Error('bad response'); } });
+    extra = extra || {};
+    var dedupe = !!DEDUPE_READ_ACTIONS[action];
+    var key = String(base || '') + '|' + String(action || '') + '|' + JSON.stringify(extra);
+    if(dedupe && inflightReadRequests[key]) return inflightReadRequests[key];
+    var pending = enqueueAppsScript(base, function(){
+      var body = Object.assign({action:action, token:tok || '', _ts:Date.now()}, extra);
+      return fetchWithTimeout(base + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)}, APPS_SCRIPT_TIMEOUT_MS)
+        .then(function(r){ return r.text(); })
+        .then(function(t){ try { return JSON.parse(t); } catch(e){ throw new Error('bad response'); } });
+    }, action === 'ownerView');
+    if(!dedupe) return pending;
+    inflightReadRequests[key] = pending.then(function(value){
+      delete inflightReadRequests[key];
+      return value;
+    }, function(err){
+      delete inflightReadRequests[key];
+      throw err;
+    });
+    return inflightReadRequests[key];
   }
   function apiOnce(action, extra){
     return apiOnceAt(API, token, action, extra);
@@ -2002,11 +2061,12 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
 
   function snapshotRows(){
+    var ws = (remOwnerActive() && !token) ? 'rem' : 'edward';
     return SNAPSHOT_STAFF.map(function(s){
       return {
         name:s.name, email:'', jobRole:'', presence:'—', session:'—',
         hoursToday:null, hoursWeek:null, hoursTotal:null,
-        finished:null, audited:null, approved:s.approved, snapshot:true, workspace:'edward'
+        finished:null, audited:null, approved:s.approved, snapshot:true, workspace:ws
       };
     });
   }
@@ -2184,9 +2244,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
 
   function logStaffName(row){
+    if(row && row.name) return row.name;
     var email = String(row.staff || row.email || row.staff_email || row.assignee_email || row.staffEmail || '').toLowerCase();
     for(var i=0;i<staffRows.length;i++) if(String(staffRows[i].email).toLowerCase()===email) return staffRows[i].name;
-    return email ? 'Staff' : '—';
+    if(!email) return '—';
+    return email.indexOf('@') > 0 ? email.split('@')[0] : email;
   }
 
   function ymdFromLogValue(v){
@@ -2315,7 +2377,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       host.innerHTML = '<div class="tablewrap"><table><thead><tr><th>Staff</th><th>Time</th><th>Detail</th><th>Status</th><th></th></tr></thead><tbody>'+
         rows.map(function(r){
           var idx = logRows.indexOf(r);
-          return '<tr><td>'+esc(logStaffName(r))+'</td><td>'+esc(r.time || r.last_seen || r.datetime || '—')+'</td><td>'+esc(r.product || r.idle_seconds || r.tracker_row || '—')+'</td><td>'+esc(r.status || '—')+'</td>'+
+          return '<tr><td>'+esc(logStaffName(r))+'</td><td>'+esc(r.time || r.last_seen || r.datetime || r.uploadedAt || r.timestamp || r.date || r.login || '—')+'</td><td>'+esc(r.product || r.fileName || r.productName || r.videoUrl || r.idle_seconds || r.tracker_row || r.amount || r.note || '—')+'</td><td>'+esc(r.status || r.paid || '—')+'</td>'+
             '<td><button class="btn danger" data-del="'+idx+'" type="button">Delete</button></td></tr>';
         }).join('') + '</tbody></table></div>';
     }
@@ -2486,6 +2548,26 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     }
     if(rows.some(function(s){ return s && s.snapshot === false; })) staffRows = rows;
     else if(!liveStaffRowsPresent()) staffRows = rows.length ? rows : snapshotRows();
+    var roleRows = [];
+    views.forEach(function(item){
+      (item.view.staff||[]).forEach(function(s){
+        roleRows.push({
+          name: s.name || 'Staff',
+          email: s.email || s.staffEmail || '',
+          jobRole: s.jobRole || 'qa_labeler',
+          workspace: item.ws || s.workspace || 'edward',
+          snapshot: false
+        });
+      });
+    });
+    if(!(liveBundle.edward.view && liveBundle.edward.view.ok)){
+      (staffRoleRows || []).filter(function(s){ return s && s.snapshot === false && (s.workspace || 'edward') === 'edward'; }).forEach(function(s){ roleRows.push(s); });
+    }
+    if(!(liveBundle.rem.view && liveBundle.rem.view.ok)){
+      (staffRoleRows || []).filter(function(s){ return s && s.snapshot === false && (s.workspace || 'edward') === 'rem'; }).forEach(function(s){ roleRows.push(s); });
+    }
+    if(roleRows.length) staffRoleRows = roleRows;
+    else if(staffRows && staffRows.some(function(s){ return s && s.snapshot === false; })) staffRoleRows = staffRows;
     syncLiveTokenFlag();
     if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
     renderAll();
@@ -2627,22 +2709,40 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     });
   }
 
+  function liveStaffRoleRowsPresent(){
+    return !!(staffRoleRows && staffRoleRows.some(function(s){ return s && s.snapshot === false; }));
+  }
+  function startOwnerLiveLoad(){
+    if(!signedIn() || !hasLiveToken()) return Promise.resolve();
+    return loadLive().then(function(){
+      if(currentView === 'payroll') return loadPayroll();
+    });
+  }
   function refreshOwnerStaffSurfaces(){
-    var jobs = [];
     if(signedIn() && hasLiveToken()){
-      jobs.push(loadStaffRoles());
-      jobs.push(loadLive());
-      jobs.push(loadPayroll());
-    } else {
-      renderStaffRoles();
-      renderAll();
-      renderPayroll();
+      return loadLive().then(function(){
+        renderStaffRoles();
+        if(currentView === 'payroll') return loadPayroll();
+      }).catch(function(){ return null; });
     }
-    return Promise.all(jobs.map(function(p){ return Promise.resolve(p).catch(function(){ return null; }); }));
+    renderStaffRoles();
+    renderAll();
+    renderPayroll();
+    return Promise.resolve();
   }
 
   var rolesLoadPromise = null;
-  function loadStaffRoles(){
+  function loadStaffRoles(force){
+    if(!force && liveLoadPromise){
+      return liveLoadPromise.then(function(){
+        if(liveStaffRoleRowsPresent()){ renderStaffRoles(); return; }
+        return loadStaffRoles(true);
+      });
+    }
+    if(!force && liveStaffRoleRowsPresent()){
+      renderStaffRoles();
+      return Promise.resolve();
+    }
     if(rolesLoadPromise) return rolesLoadPromise;
     rolesLoadPromise = loadStaffRolesNow().then(function(v){
       rolesLoadPromise = null;
@@ -2700,22 +2800,67 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     });
   }
 
-  function loadLogs(){
+  function ownerLogPayloadRows(payload){
+    if(!payload) return [];
+    return payload.rows || payload.logs || payload.sessions || payload.videos || payload.uploads || payload.earnings || [];
+  }
+  function workspaceVisibleLogCount(rows){
+    return (rows || []).filter(function(r){ return inWorkspace(r.workspace); }).length;
+  }
+  function remHasVideoUploadData(){
+    if(videosByEmail && videosByEmail.__loaded){
+      for(var key in videosByEmail){
+        if(key === '__loaded') continue;
+        var item = videosByEmail[key];
+        if(item && (Number(item.uploaded) > 0 || Number(item.approved) > 0)) return true;
+      }
+    }
+    if(liveBundle){
+      var remVid = liveBundle.rem && liveBundle.rem.vid;
+      if(remVid && remVid.ok && collectVideoRows(remVid, 'rem').length) return true;
+    }
+    return remOwnerActive() || ownerWorkspace() === 'rem';
+  }
+  function videoRowsFromLiveBundle(){
+    if(!liveBundle) return [];
+    return collectVideoRows(liveBundle.edward && liveBundle.edward.vid, 'edward').concat(collectVideoRows(liveBundle.rem && liveBundle.rem.vid, 'rem'));
+  }
+  function setLogTabValue(tab){
+    logTab = tab;
+    var sel = document.getElementById('logTabFilter');
+    if(sel) sel.value = tab;
+  }
+  function loadLogs(opts){
+    opts = opts || {};
     if(!signedIn() || editingRow >= 0) return Promise.resolve();
     logTab = document.getElementById('logTabFilter').value || 'Sessions';
     return settledWorkspaces('ownerLogs', {tab:logTab, limit:500, range:'all'}).then(function(settled){
       var e = settledValue(settled[0]);
       var r = settledValue(settled[1]);
       var rows = [];
-      if(e && e.ok) rows = rows.concat(tagWorkspaceRows(e.rows || e.logs || e.sessions, 'edward'));
+      if(e && e.ok) rows = rows.concat(tagWorkspaceRows(ownerLogPayloadRows(e), 'edward'));
       else rows = rows.concat((logRows || []).filter(function(row){ return (row.workspace || 'edward') === 'edward'; }));
-      if(r && r.ok) rows = rows.concat(tagWorkspaceRows(r.rows || r.logs || r.sessions, 'rem'));
+      if(r && r.ok) rows = rows.concat(tagWorkspaceRows(ownerLogPayloadRows(r), 'rem'));
       else rows = rows.concat((logRows || []).filter(function(row){ return (row.workspace || 'edward') === 'rem'; }));
-      if(!rows.length && !(e && e.ok) && !(r && r.ok)){
+      if(!rows.length && !(e && e.ok) && !(r && r.ok) && logTab !== 'Sessions'){
         document.getElementById('ownerLogsHost').innerHTML = '<p class="note">Logs unavailable for the selected workspace. Other dashboard data stays visible.</p>';
         return;
       }
       logRows = rows;
+      var visible = workspaceVisibleLogCount(logRows);
+      if(logTab === 'Sessions' && !visible && !logTabUserPicked && remHasVideoUploadData() && !opts.fallback){
+        setLogTabValue('VideoUploads');
+        return loadLogs({fallback:true});
+      }
+      if(logTab === 'VideoUploads' && !visible){
+        var fromVideos = videoRowsFromLiveBundle();
+        if(workspaceVisibleLogCount(fromVideos)){
+          logRows = fromVideos;
+        } else if(!opts.earningsTried){
+          setLogTabValue('Earnings');
+          return loadLogs({fallback:true, earningsTried:true});
+        }
+      }
       renderLogs();
       var logNotes = collectLiveDiagnostics();
       if(!(e && e.ok) && !skippedApiResult(e, settled[0])) logNotes.push(exactApiError('Edward ownerLogs', settled[0], e));
@@ -3335,9 +3480,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     showDashboard();
     renderAll();
     if(hasLiveToken()){
-      loadLive();
-      loadStaffRoles();
-      loadPayroll();
+      startOwnerLiveLoad();
     } else {
       applySnapshotFallback();
       applyPaidFilter(snapshotPendingRows(), activeCutoff());
@@ -3372,9 +3515,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         renderAll();
       }
       if(hasLiveToken()){
-        loadLive();
-        loadStaffRoles();
-        loadPayroll();
+        startOwnerLiveLoad();
       } else {
         applySnapshotFallback();
         staffRoleRows = snapshotRows();
@@ -3466,13 +3607,13 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   syncAddStaffWorkspace();
   document.getElementById('staffSearch').addEventListener('input', renderStaffTable);
   document.getElementById('staffRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLive(); else renderAll(); });
-  document.getElementById('staffRolesRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadStaffRoles(); else renderStaffRoles(); });
+  document.getElementById('staffRolesRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadStaffRoles(true); else renderStaffRoles(); });
   document.getElementById('retryLiveDataBtn').addEventListener('click', function(){ if(signedIn()) loadLive(); });
   document.getElementById('reconnectLiveDataBtn').addEventListener('click', function(){ openOwnerLoginModal(); });
   document.getElementById('ownerLoginCancel').addEventListener('click', function(){ closeOwnerLoginModal(); });
   document.getElementById('logRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLogs(); });
   document.getElementById('logStaffFilter').addEventListener('change', renderLogs);
-  document.getElementById('logTabFilter').addEventListener('change', function(){ setEditingRow(-1); loadLogs(); });
+  document.getElementById('logTabFilter').addEventListener('change', function(){ logTabUserPicked = true; setEditingRow(-1); loadLogs(); });
   document.getElementById('staffDatePills').addEventListener('click', function(e){
     var btn = e.target.closest('button[data-range]');
     if(!btn) return;
@@ -3527,8 +3668,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   restoreSession();
   liveTimer = setInterval(function(){
     if(typeof window.ownerQuietRefreshBlocked === 'function' && window.ownerQuietRefreshBlocked()) return;
-    if(signedIn() && currentView === 'stafflogs' && editingRow < 0 && !liveAuthRejected) loadLive();
-    if(signedIn() && currentView === 'staffroles' && !liveAuthRejected) loadStaffRoles();
+    if(signedIn() && (currentView === 'stafflogs' || currentView === 'staffroles') && editingRow < 0 && !liveAuthRejected) loadLive();
   }, 300000);
 })();
 </script>
