@@ -676,7 +676,7 @@ function loadProfile(){ return api('myProfile').then(function(r){
 /* Quiet live sync: owner changes reflect on staff on a 5-minute cadence, no relogin.
    Poll profile/roles/lanes + payroll/videos/queue. Skip when the tab is hidden or a form field is focused.
    Guards: never clobber typed links, dispute notes, owner log/OT edits, uploads. */
-var STAFF_AUTO_REFRESH_MS=300000;
+var STAFF_AUTO_REFRESH_MS=30000; /* worklog sync: 30s, was 5min */
 var liveSyncTimer=null,liveSyncBusy=false,liveSyncLast=0;
 function staffFormFocused(){
   var a=document.activeElement; if(!a||a===document.body||a===document.documentElement) return false;
@@ -943,15 +943,28 @@ function apiOnWorkspace(wsId, action, extra){
     .then(function(t){ try{ return JSON.parse(t); }catch(e){ throw new Error('bad response'); } });
 }
 function authWithFailover(action, extra){
-  var primary=WS_ID, secondary=otherWorkspaceId(primary);
-  return apiOnWorkspace(primary, action, extra).then(function(r){
-    if(r && r.ok) return {r:r, ws:primary};
-    if(!isCredentialMiss(r)) return {r:r, ws:primary};
-    return apiOnWorkspace(secondary, action, extra).then(function(r2){
-      if(r2 && r2.ok) return {r:r2, ws:secondary};
-      return {r:r, ws:primary};
-    }, function(){ return {r:r, ws:primary}; });
-  });
+  /* Workspace-correct auth only: Edward/REM are distinct owners with distinct
+     staff sheets. Never send a password/reset code to the other workspace:
+     forgotPassword is generic-ok for unknown emails, so cross-workspace
+     failover could report success while sending no code, and a login miss
+     could increment failed_count/lock the same email in the other sheet.
+     Staff use the workspace switcher / ?ws=rem link for their owner. */
+  var primary=WS_ID;
+  return apiOnWorkspace(primary, action, extra).then(function(r){ return {r:r, ws:primary}; });
+}
+function mergeWorklogRows(prev, next, keyFn){
+  var seen={}, out=[];
+  (next||[]).concat(prev||[]).forEach(function(x){ if(!x) return; var k=keyFn(x); if(seen[k]) return; seen[k]=1; out.push(x); });
+  return out;
+}
+function mergeAllTimeStats(prev, next){
+  if(!prev || !prev.stats || !next || !next.stats) return next;
+  next.stats.sessions=mergeWorklogRows(prev.stats.sessions,next.stats.sessions,function(x){return x.sheetRow?('s'+x.sheetRow):('s'+x.login+'|'+x.logout);});
+  next.stats.insertions=mergeWorklogRows(prev.stats.insertions,next.stats.insertions,function(x){return x.sheetRow?('i'+x.sheetRow):('i'+(x.datetime||x.insertedAt||'')+'|'+(x.product||x.url||''));});
+  return next;
+}
+function mergeAllTimeVideos(prev, next){
+  return mergeWorklogRows(prev,next,function(x){return x.id||x.videoId||x.sheetRow||((x.datetime||'')+'|'+(x.product_name||x.product||'')+'|'+(x.file_name||''));});
 }
 function adoptMatchedWorkspace(wsId){
   if(wsId && wsId!==WS_ID) setWorkspace(wsId, {reloadSession:false, updateUrl:true});
@@ -959,7 +972,7 @@ function adoptMatchedWorkspace(wsId){
 }
 function login(){
   var lb=document.getElementById('loginBtn'); if(lb&&lb.disabled)return; if(lb){lb.disabled=true;lb.textContent='Logging in…';}
-  authWithFailover('login', {email:document.getElementById('email').value.trim(),
+  authWithFailover('login', {email:document.getElementById('email').value.trim().toLowerCase(),
     password:document.getElementById('password').value}).then(function(out){
     var r=out.r;
     if(lb){lb.disabled=false;lb.textContent='Log in';}
@@ -1316,7 +1329,7 @@ function loadArchive(paymentId){
   }).catch(function(e){ el.dataset.loading=''; el.innerHTML='<p><small>Connection error: '+esc(e)+'</small></p>'; });
 }
 function loadStats(){
-  api('myStats', {range:'all'}).then(function(r){ if(!r.ok) return; lastMyStats=r; rememberCutoffPayload(r); myEarningsCache={payroll:r.payroll,rate:r.rate}; applyClock(r); renderEarningsBar();
+  api('myStats', {range:'all', limit:5000}).then(function(r){ if(!r.ok) return; r=mergeAllTimeStats(lastMyStats,r); lastMyStats=r; rememberCutoffPayload(r); myEarningsCache={payroll:r.payroll,rate:r.rate}; applyClock(r); renderEarningsBar();
     if(r.cap) applyCap(r.cap,r.cap.capReached,'');
     var s=r.stats||{};
     var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0)); myPendingFirst=pendFirst; if(document.getElementById('reserveBar')) renderReserveBar();
@@ -1844,9 +1857,9 @@ function latestCutoffEarningsHtml(payroll, rate){
 function ensureMyVideos(){
   if(lastMyVideosReady) return Promise.resolve(lastMyVideos);
   if(myVideosInflight) return myVideosInflight;
-  myVideosInflight=api('myVideos', {range:'all'}).then(function(r){
+  myVideosInflight=api('myVideos', {range:'all', limit:5000}).then(function(r){
     myVideosInflight=null;
-    if(r&&r.ok){ rememberCutoffPayload(r); lastMyVideos=videosFromPayload(r); lastMyVideosReady=true; }
+    if(r&&r.ok){ rememberCutoffPayload(r); lastMyVideos=mergeAllTimeVideos(lastMyVideos,videosFromPayload(r)); lastMyVideosReady=true; }
     return lastMyVideos;
   }).catch(function(){ myVideosInflight=null; return lastMyVideos; });
   return myVideosInflight;
@@ -2477,10 +2490,10 @@ function loadMyVideos(silent){
   renderCutoffBadges();
   renderLaneEarningBoxes(); if(role!=='owner' && !silent) loadStats();
   var host=document.getElementById('myVideos'); if(!host) return;
-  api('myVideos', {range:'all'}).then(function(r){
+  api('myVideos', {range:'all', limit:5000}).then(function(r){
     if(!r.ok){ host.innerHTML='<p><small>'+esc(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet.':r.error)+'</small></p>'; return; }
     rememberCutoffPayload(r);
-    lastMyVideos=videosFromPayload(r); lastMyVideosReady=true;
+    lastMyVideos=mergeAllTimeVideos(lastMyVideos,videosFromPayload(r)); lastMyVideosReady=true;
     renderCutoffBadges();
     renderLaneEarningBoxes();
     renderMyVideosHost(host);
@@ -2951,7 +2964,7 @@ function renderOwnerTotals(){
     if(r&&!/unknown action/i.test(r.error||'')){ host.innerHTML='<h3>Totals</h3><p><small>Totals unavailable: '+esc(r.error||'error')+'</small></p>'; return; }
     // Fallback until ownerTotals backend deploys: compute from ownerLogs tabs.
     Promise.all(['Insertions','Sessions','Corrections','Skips','Payments'].map(function(tab){
-      return api('ownerLogs',{tab:tab,limit:500}).then(function(x){ return x&&x.ok?x.rows:[]; }).catch(function(){ return []; });
+      return api('ownerLogs',{tab:tab,limit:5000,range:'all'}).then(function(x){ return x&&x.ok?x.rows:[]; }).catch(function(){ return []; });
     })).then(function(all){
       var ins=all[0],ses=all[1],cor=all[2],skp=all[3],pay=all[4],lastPaid={},today=manilaTodayKey(),by={};
       pay.forEach(function(x){ var e=String(x.staffEmail||x.staff||'').toLowerCase(),d=parseWall(x.datetime);

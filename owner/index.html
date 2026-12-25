@@ -827,7 +827,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   };
   var state = JSON.parse(JSON.stringify(SNAPSHOT));
   var auto = true, timer = null;
-  var OWNER_AUTO_REFRESH_MS = 300000;
+  var OWNER_AUTO_REFRESH_MS = 30000; /* worklog sync: 30s, was 5min */
   function ownerFormFocused(){
     var a = document.activeElement;
     if(!a || a === document.body || a === document.documentElement) return false;
@@ -2322,8 +2322,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       if(!inWorkspace(r.workspace)) return false;
       if(!logInDateRange(r)) return false;
       if(!filter) return true;
-      var email = String(r.staff || r.email || r.staff_email || r.assignee_email || r.staffEmail || '').toLowerCase();
-      return email === filter.toLowerCase();
+      var f = filter.toLowerCase();
+      var ids = [r.staff, r.email, r.staff_email, r.assignee_email, r.staffEmail, r.staff_name, r.name, logStaffName(r)];
+      return ids.some(function(v){ return String(v || '').toLowerCase() === f; });
     });
   }
   function renderStaffPeriodTotals(){
@@ -2852,11 +2853,19 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var sel = document.getElementById('logTabFilter');
     if(sel) sel.value = tab;
   }
+  var loadedLogTab = '';
+  function dedupeLogRows(rows){
+    var seen = {}, out = [];
+    (rows || []).forEach(function(r){ if(!r) return;
+      var k = (r.workspace||'')+'|'+(r.id||r.earningId||r.sheetRow||((r.login||r.datetime||r.insertedAt||'')+'|'+(r.logout||'')+'|'+(r.staff||r.staff_name||r.staffEmail||r.email||'')+'|'+(r.product||r.product_name||'')));
+      if(seen[k]) return; seen[k]=1; out.push(r); });
+    return out;
+  }
   function loadLogs(opts){
     opts = opts || {};
     if(!signedIn() || editingRow >= 0) return Promise.resolve();
     logTab = document.getElementById('logTabFilter').value || 'Sessions';
-    return settledWorkspaces('ownerLogs', {tab:logTab, limit:500, range:'all'}).then(function(settled){
+    return settledWorkspaces('ownerLogs', {tab:logTab, limit:5000, range:'all'}).then(function(settled){
       var e = settledValue(settled[0]);
       var r = settledValue(settled[1]);
       var rows = [];
@@ -2868,6 +2877,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         document.getElementById('ownerLogsHost').innerHTML = '<p class="note">Logs unavailable for the selected workspace. Other dashboard data stays visible.</p>';
         return;
       }
+      if(loadedLogTab === logTab) rows = dedupeLogRows(rows.concat(logRows || [])); else rows = dedupeLogRows(rows);
+      loadedLogTab = logTab;
       logRows = rows;
       var visible = workspaceVisibleLogCount(logRows);
       if(logTab === 'Sessions' && !visible && !logTabUserPicked && remHasVideoUploadData() && !opts.fallback){
