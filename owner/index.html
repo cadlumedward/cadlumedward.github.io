@@ -869,7 +869,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var view = 'overview';
     try{ view = (location.hash||'#overview').slice(1) || 'overview'; }catch(e){}
     pill.classList.remove('warn','good');
-    if(!hasToken){
+    if(!hasToken || window.OWNER_LIVE_AUTH_REJECTED){
       pill.textContent = 'Snapshot Mode — Sign In to Refresh';
       pill.classList.add('warn');
     } else if(edwardOk && remOk){
@@ -1171,10 +1171,13 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         var edwardPayload = edwardRes && edwardRes.payload;
         var remPayload = remRes && remRes.payload;
         window.OWNER_API_STATUS = window.OWNER_API_STATUS || {};
-        if(edwardRes && edwardRes.reachable) window.OWNER_API_STATUS.edward = 'ok';
-        else if(window.OWNER_API_STATUS.edward !== 'ok') window.OWNER_API_STATUS.edward = 'fail';
-        if(remRes && remRes.reachable) window.OWNER_API_STATUS.rem = 'ok';
-        else if(window.OWNER_API_STATUS.rem !== 'ok') window.OWNER_API_STATUS.rem = 'fail';
+        function keepStaffStatus(cur){ return cur === 'ok' || cur === 'timeout' || cur === 'error' || cur === 'snapshot'; }
+        if(edwardRes && edwardRes.reachable){
+          if(!keepStaffStatus(window.OWNER_API_STATUS.edward) || window.OWNER_API_STATUS.edward === 'ok') window.OWNER_API_STATUS.edward = 'ok';
+        } else if(!keepStaffStatus(window.OWNER_API_STATUS.edward)) window.OWNER_API_STATUS.edward = 'fail';
+        if(remRes && remRes.reachable){
+          if(!keepStaffStatus(window.OWNER_API_STATUS.rem) || window.OWNER_API_STATUS.rem === 'ok') window.OWNER_API_STATUS.rem = 'ok';
+        } else if(!keepStaffStatus(window.OWNER_API_STATUS.rem)) window.OWNER_API_STATUS.rem = 'fail';
         setWorkspacePill();
         var applied = false;
         if(edwardPayload) applied = applyLiveTrends(edwardPayload) || applied;
