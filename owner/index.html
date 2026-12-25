@@ -829,7 +829,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     {name:'Mimipot', approved:0}
   ];
   var token = localStorage.getItem('ownerDashTok') || '';
-  var role = localStorage.getItem('ownerDashRole') || '';
+  var role = '';
+  var OWNER_SESSION_KEY = 'ownerDashSession';
+  var OWNER_SESSION_MS = 172800000;
+  var OWNER_LEGACY_LOCAL_KEYS = ['ownerDashTok','ownerDashRole','ownerDashEmail','ownerEmail','ownerTok','ownerRole'];
+  var OWNER_LEGACY_SESSION_KEYS = ['ownerDashTok','ownerDashRole','ownerDashEmail','ownerEmail','ownerTok','ownerRole','ownerDashSession'];
   var staffRows = [];
   var totalsByEmail = {};
   var videosByEmail = {};
@@ -846,7 +850,18 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 
   function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   var OWNER_EMAIL_HASH = 'c580cc9eea8a8ba2236df7be09691d95a70d62893729b9aa7246f04009ae3741';
-  function signedIn(){ return !!(token && role === 'owner'); }
+  function readOwnerSession(){
+    try{
+      var raw = localStorage.getItem(OWNER_SESSION_KEY);
+      if(!raw) return null;
+      var parsed = JSON.parse(raw);
+      if(parsed && parsed.hash === OWNER_EMAIL_HASH && typeof parsed.exp === 'number' && Date.now() < parsed.exp) return parsed;
+      return null;
+    }catch(e){
+      return null;
+    }
+  }
+  function signedIn(){ return !!readOwnerSession(); }
   function sha256Hex(text){
     return crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text||''))).then(function(buf){
       return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
@@ -954,8 +969,27 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     });
   }
   function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user|owner only/i.test(r.error||''); }
-  function saveSession(){ localStorage.setItem('ownerDashTok', token); localStorage.setItem('ownerDashRole', role); }
-  function clearSession(){ localStorage.removeItem('ownerDashTok'); localStorage.removeItem('ownerDashRole'); token=''; role=''; staffRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; insertionRows=[]; videoRows=[]; remoteTelemetry={}; }
+  function saveSession(){
+    localStorage.setItem(OWNER_SESSION_KEY, JSON.stringify({ hash: OWNER_EMAIL_HASH, exp: Date.now() + OWNER_SESSION_MS }));
+    if(token) localStorage.setItem('ownerDashTok', token);
+    localStorage.removeItem('ownerDashRole');
+  }
+  function clearLegacyOwnerKeys(){
+    OWNER_LEGACY_LOCAL_KEYS.forEach(function(k){ try{ localStorage.removeItem(k); }catch(e){} });
+    OWNER_LEGACY_SESSION_KEYS.forEach(function(k){ try{ sessionStorage.removeItem(k); }catch(e){} });
+  }
+  function wipeDashboardDom(){
+    ['staffHoursBody','ownerLogsHost','staffActivityHost','aiOfficeBody','aiOfficeCards'].forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) el.innerHTML = '';
+    });
+  }
+  function clearSession(){
+    try{ localStorage.removeItem(OWNER_SESSION_KEY); }catch(e){}
+    clearLegacyOwnerKeys();
+    token=''; role=''; staffRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; insertionRows=[]; videoRows=[]; remoteTelemetry={};
+    wipeDashboardDom();
+  }
 
   function setAuthUi(){
     if(signedIn()) showDashboard();
@@ -1304,7 +1338,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       api('ownerVideos').catch(function(){ return null; })
     ]).then(function(res){
       var view = res[0];
-      if(isAuthError(view)){ clearSession(); setAuthUi(); renderAll(); toast('Owner session ended. Sign in again.'); return; }
+      if(isAuthError(view)){ toast('Live staff data needs a fresh sign-in. Dashboard stays open for this 48-hour session.'); renderAll(); return; }
       if(!view || !view.ok){ toast((view && view.error) || 'Staff live data unavailable'); renderAll(); return; }
       totalsByEmail = {};
       if(res[1] && res[1].ok) (res[1].staff||[]).forEach(function(x){ totalsByEmail[String(x.staff||'').toLowerCase()] = x; });
@@ -1390,30 +1424,36 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(currentView === 'stafflogs') loadLive();
   }
   function restoreSession(){
+    var session = null;
+    try{
+      var raw = localStorage.getItem(OWNER_SESSION_KEY);
+      session = raw ? JSON.parse(raw) : null;
+    }catch(e){
+      session = null;
+      clearSession();
+      showGate(false);
+      return;
+    }
+    if(session && session.hash === OWNER_EMAIL_HASH && typeof session.exp === 'number' && Date.now() < session.exp){
+      role = 'owner';
+      token = localStorage.getItem('ownerDashTok') || token || '';
+      showDashboard();
+      renderAll();
+      if(currentView === 'stafflogs' && token) loadLive();
+      return;
+    }
+    clearSession();
     showGate(false);
-    if(!token){ return; }
-    api('myStats').then(function(stats){
-      if(!stats || !stats.ok || !stats.email){ denyAccess(); return null; }
-      return emailAllowed(stats.email).then(function(ok){
-        if(!ok){ denyAccess(); return null; }
-        return api('ownerView');
-      });
-    }).then(function(view){
-      if(!view) return;
-      if(!view.ok){ denyAccess(); return; }
-      unlockOwner();
-    }).catch(function(){ denyAccess(); });
   }
   function signOut(){
-    api('logout').catch(function(){ return {}; }).then(function(){
-      clearSession();
-      if(typeof window.stopOwnerDashboard === 'function') window.stopOwnerDashboard();
-      var email = document.getElementById('ownerEmail');
-      var password = document.getElementById('ownerPassword');
-      if(email) email.value = '';
-      if(password) password.value = '';
-      showGate(false);
-    });
+    if(token){ api('logout').catch(function(){ return {}; }); }
+    clearSession();
+    if(typeof window.stopOwnerDashboard === 'function') window.stopOwnerDashboard();
+    var email = document.getElementById('ownerEmail');
+    var password = document.getElementById('ownerPassword');
+    if(email) email.value = '';
+    if(password) password.value = '';
+    showGate(false);
   }
 
   document.getElementById('ownerLoginForm').addEventListener('submit', function(e){
@@ -1450,7 +1490,6 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   });
 
   currentView = (location.hash||'#overview').slice(1) || 'overview';
-  showGate(false);
   restoreSession();
   liveTimer = setInterval(function(){
     if(signedIn() && currentView === 'stafflogs' && editingRow < 0) loadLive();
