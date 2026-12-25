@@ -101,8 +101,29 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 .list a{display:block;padding:8px 0;border-bottom:1px solid var(--line)}
 .note{color:var(--muted);font-size:12.5px;line-height:1.45}
 .menuBtn{display:none}
+.hidden{display:none!important}
+.kpis.kpis3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.authbar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px;box-shadow:var(--shadow)}
+.authbar b{display:block;font-size:13.5px}
+.authbar small{color:var(--muted)}
+.authform{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.authform input{height:40px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:160px;font:inherit}
+.authform .btn{min-height:40px}
+.stafftools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.stafftools input,.stafftools select,.logedit input{height:38px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font:inherit;background:#fff}
+.stafftools select,.roledrop{min-width:150px}
+.roledrop{height:36px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;font:inherit;background:#fff}
+.presence.on{color:#15803D;font-weight:800}.presence.idle{color:#C2410C;font-weight:800}.presence.off{color:var(--muted);font-weight:700}
+.logrow-edit td{background:#F8FAFD}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:80;background:#0B1936;color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;font-weight:700;box-shadow:var(--shadow);max-width:min(440px,92vw)}
+.toast.err{background:#9A3412}
+.modalback{position:fixed;inset:0;background:rgba(11,25,54,.45);display:flex;align-items:center;justify-content:center;padding:18px;z-index:90}
+.modalbox{background:#fff;border-radius:16px;max-width:420px;width:100%;padding:18px;border-top:6px solid var(--blue)}
+.modalbox h3{margin:0 0 8px}.modalbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.btn.ghost{background:#EEF2F8;color:var(--text)}
+.btn.danger{background:#FEE2E2;color:#B91C1C}
 @media (max-width:1100px){
-  .kpis,.grid2,.grid3{grid-template-columns:1fr 1fr}
+  .kpis,.kpis.kpis3,.grid2,.grid3{grid-template-columns:1fr 1fr}
   .subs{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:860px){
@@ -110,7 +131,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   .sidebar{position:fixed;z-index:40;transform:translateX(-105%);transition:transform .2s;width:min(280px,86vw)}
   .sidebar.open{transform:none}
   .menuBtn{display:inline-flex}
-  .kpis,.grid2,.grid3,.accounts,.metrics3{grid-template-columns:1fr}
+  .kpis,.kpis.kpis3,.grid2,.grid3,.accounts,.metrics3{grid-template-columns:1fr}
   .subs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .main{padding:14px}
 }
@@ -129,6 +150,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       <button data-view="trackers"><span class="ico">☰</span>Trackers</button>
       <button data-view="accounts"><span class="ico">☺</span>Accounts (3 Muse / 3 Claude)</button>
       <button data-view="payroll"><span class="ico">₱</span>Payroll</button>
+      <button data-view="stafflogs"><span class="ico">☷</span>Staff &amp; Work Logs</button>
       <button data-view="reports"><span class="ico">▤</span>Reports &amp; EOD</button>
       <button data-view="alerts"><span class="ico">⚑</span>Alerts &amp; Logs</button>
       <a class="navlink" href="../staff/"><span class="ico">↗</span>Staff Portal</a>
@@ -157,6 +179,21 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       <b>NOT ON TRACK</b> — ₱307.50 / ₱100,000 (0.31%, 6 orders, Gate 1 FAIL, pace needed ₱4,153.85/day).
       Views mismatch: owner figure 20,693 · Post Performance 20,750 · Weekly 19,740.
       Staff downtime notice: maintenance wraps up January 3, 2027.
+    </div>
+    <div class="authbar" id="ownerAuthBar">
+      <div id="ownerAuthCopy">
+        <b>Sign in as Owner to manage staff &amp; edit logs</b>
+        <small>Verified Dec 25 snapshot stays visible while signed out. Session stays on this device.</small>
+      </div>
+      <form class="authform" id="ownerLoginForm">
+        <input id="ownerEmail" type="email" placeholder="Owner email" autocomplete="username" required>
+        <input id="ownerPassword" type="password" placeholder="Password" autocomplete="current-password" required>
+        <button class="btn blue" type="submit">Sign in</button>
+      </form>
+      <div class="authform hidden" id="ownerSignedInBar" hidden>
+        <span class="chip" id="ownerWho">Owner signed in</span>
+        <button class="btn ghost" type="button" id="ownerLogoutBtn">Sign out</button>
+      </div>
     </div>
 
     <section class="view active" id="view-overview">
@@ -328,6 +365,51 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         <p class="note"><b>Conflict list.</b> ₱1,331.89 = live unique pending upload earnings for Julius and Irizze after the advance. $38.85 = 518 non-void Earnings rows × $0.075 as of the Dec 24 metrics note, counting duplicates and rows since marked paid — row-count total, not payable. ₱870.01 = MASTER-INDEX Dec 23–24 figure that cannot be reproduced from live Earnings, Payments, or Sessions. Stale. Do not pay from it.</p>
         <p>Previous cutoff paid Dec 25: Julius link $12.00 · Irizze link $10.11 · Maica link $1.48 · Maica upload backfill $1.05 · Mimipot upload backfill $1.275. Maica and Mimipot pending now 0.</p>
         <p><button class="btn hold locked" type="button" disabled>Mark Paid — LOCKED / HELD</button></p>
+      </article>
+    </section>
+
+    <section class="view" id="view-stafflogs">
+      <div class="kpis" id="staffKpis">
+        <article class="card kpi"><div><div class="label">Online</div><div class="val" id="kpiOnline">—</div><div class="sub" id="kpiPresenceSub">Live presence after Owner sign-in</div></div><div class="iconbadge ib-green">●</div></article>
+        <article class="card kpi"><div><div class="label">Hours today</div><div class="val" id="kpiHoursToday">—</div><div class="sub">Paid H:MM · Manila day</div></div><div class="iconbadge ib-blue">⏱</div></article>
+        <article class="card kpi"><div><div class="label">Hours this week</div><div class="val" id="kpiHoursWeek">—</div><div class="sub">Paid H:MM · Mon–Sun PH</div></div><div class="iconbadge ib-orange">▦</div></article>
+        <article class="card kpi"><div><div class="label">Hours total</div><div class="val" id="kpiHoursTotal">—</div><div class="sub">Paid H:MM · all-time after sign-in</div></div><div class="iconbadge ib-violet">Σ</div></article>
+      </div>
+      <div class="kpis kpis3" id="staffTaskKpis">
+        <article class="card kpi"><div><div class="label">Total Finished Tasks</div><div class="val" id="kpiFinished">—</div><div class="sub" id="kpiFinishedSub">Unavailable in Dec 25 snapshot · unique tasks + uploads</div></div><div class="iconbadge ib-blue">▣</div></article>
+        <article class="card kpi"><div><div class="label">Total Audited</div><div class="val" id="kpiAudited">—</div><div class="sub" id="kpiAuditedSub">Unavailable in Dec 25 snapshot · reviewed / audited items</div></div><div class="iconbadge ib-orange">☑</div></article>
+        <article class="card kpi"><div><div class="label">Total Approved</div><div class="val" id="kpiApproved">484</div><div class="sub" id="kpiApprovedSub">Julius 334 · Irizze 150 · Dec 25 unique upload snapshot</div></div><div class="iconbadge ib-green">✓</div></article>
+      </div>
+      <article class="card" style="margin-bottom:12px">
+        <h2>Staff roles, presence &amp; hours</h2>
+        <p class="hint" id="staffTableHint">Signed out: verified Dec 25 names and approved unique counts only. Finished Tasks and Audited stay labeled unavailable until live owner data loads.</p>
+        <div class="stafftools">
+          <input id="staffSearch" type="search" placeholder="Filter staff">
+          <button class="btn ghost" type="button" id="staffRefreshBtn">Refresh</button>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Staff</th><th>Role</th><th>Presence</th><th>Session</th><th>Today</th><th>Week</th><th>Total</th><th>Finished Tasks</th><th>Audited</th><th>Approved</th></tr></thead>
+            <tbody id="staffHoursBody"></tbody>
+          </table>
+        </div>
+      </article>
+      <article class="card">
+        <h2>Work logs</h2>
+        <p class="hint">Sessions are editable: Start, End, and Paid H:MM. Totals refresh after save or delete. Mark Paid stays locked.</p>
+        <div class="stafftools">
+          <select id="logStaffFilter"><option value="">All staff</option></select>
+          <select id="logTabFilter">
+            <option value="Sessions">Sessions</option>
+            <option value="Presence">Presence</option>
+            <option value="Insertions">Insertions</option>
+            <option value="Reservations">Reservations</option>
+            <option value="Corrections">Corrections</option>
+            <option value="Skips">Skips</option>
+          </select>
+          <button class="btn ghost" type="button" id="logRefreshBtn">Refresh logs</button>
+        </div>
+        <div id="ownerLogsHost"><p class="note">Sign in as Owner to check and edit work logs.</p></div>
       </article>
     </section>
 
@@ -575,6 +657,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     document.querySelectorAll('#nav button').forEach(function(b){ b.classList.toggle('active', b.dataset.view === name); });
     document.getElementById('sidebar').classList.remove('open');
     if(location.hash !== '#'+name) history.replaceState(null,'','#'+name);
+    document.dispatchEvent(new CustomEvent('owner-view',{detail:name}));
   }
   document.getElementById('nav').addEventListener('click', function(e){
     var btn = e.target.closest('button[data-view]');
@@ -598,6 +681,449 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   applyHash();
   syncLive();
   timer = setInterval(function(){ if(auto) syncLive(); }, 20000);
+})();
+</script>
+<script>
+(function(){
+  var API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
+  var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1};
+  var SNAPSHOT_STAFF = [
+    {name:'Julius', approved:334},
+    {name:'Irizze', approved:150},
+    {name:'Maica', approved:0},
+    {name:'Mimipot', approved:0}
+  ];
+  var token = localStorage.getItem('ownerDashTok') || '';
+  var role = localStorage.getItem('ownerDashRole') || '';
+  var staffRows = [];
+  var totalsByEmail = {};
+  var videosByEmail = {};
+  var videoMetrics = null;
+  var logRows = [];
+  var logTab = 'Sessions';
+  var editingRow = -1;
+  var currentView = 'overview';
+  var liveTimer = null;
+  var toastTimer = null;
+
+  function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function signedIn(){ return !!(token && role === 'owner'); }
+  function toast(msg, ok){
+    var el = document.getElementById('ownerToast');
+    if(!el){ el = document.createElement('div'); el.id = 'ownerToast'; document.body.appendChild(el); }
+    el.className = 'toast' + (ok ? '' : ' err');
+    el.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.remove(); }, 2800);
+  }
+  function confirmBox(message){
+    return new Promise(function(resolve){
+      var back = document.createElement('div');
+      back.className = 'modalback';
+      back.innerHTML = '<div class="modalbox"><h3>Please confirm</h3><p>'+esc(message)+'</p><div class="modalbtns"><button class="btn ghost" data-m="no" type="button">Cancel</button><button class="btn blue" data-m="yes" type="button">Confirm</button></div></div>';
+      document.body.appendChild(back);
+      function done(v){ back.remove(); resolve(v); }
+      back.addEventListener('click', function(e){ if(e.target===back) done(false); });
+      back.querySelector('[data-m="no"]').onclick = function(){ done(false); };
+      back.querySelector('[data-m="yes"]').onclick = function(){ done(true); };
+    });
+  }
+  function fmtHMM(hours){
+    if(hours == null || hours === '' || isNaN(Number(hours))) return '—';
+    var m = Math.round(Number(hours) * 60);
+    return Math.floor(m/60) + ':' + ('0' + (m % 60)).slice(-2);
+  }
+  function parseDur(s){ var m = String(s||'').trim().match(/^(\d+):([0-5]\d)$/); return m ? (+m[1])*60 + (+m[2]) : null; }
+  function dtLocal(v){
+    if(!v) return '';
+    var t = String(v).trim(), m;
+    if(t.indexOf('T')>=0 && /Z$|[+-]\d{2}:?\d{2}$/.test(t)){
+      var d = new Date(t);
+      if(!isNaN(d)) return d.toLocaleString('en-CA',{timeZone:'Asia/Manila', hour12:false}).replace(',','').slice(0,16).replace(' ','T');
+    }
+    m = t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    if(m) return m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5];
+    m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);
+    if(m) return m[3]+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2)+'T'+('0'+m[4]).slice(-2)+':'+m[5];
+    return '';
+  }
+  function dtSheet(v){ var t = String(v||'').trim(); return t ? t + ':00+08:00' : ''; }
+  function parseRoleIds(jr){
+    var out=[], seen={};
+    String(jr||'').split(',').forEach(function(part){
+      var id = part.trim().toLowerCase();
+      if(id==='both'){ ['qa_labeler','capturer'].forEach(function(x){ if(!seen[x]){ seen[x]=1; out.push(x); } }); }
+      else if(id && id!=='none' && !seen[id]){ seen[id]=1; out.push(id); }
+    });
+    return out;
+  }
+  function roleDropdownValue(jr){
+    var ids = parseRoleIds(jr);
+    if(ids.indexOf('qa_labeler')>-1 && ids.indexOf('capturer')>-1) return 'qa_labeler,capturer';
+    if(ids.indexOf('capturer')>-1) return 'capturer';
+    if(ids.indexOf('qa_labeler')>-1) return 'qa_labeler';
+    return String(jr||'').trim() ? 'none' : 'qa_labeler';
+  }
+  function presenceKind(status){
+    var s = String(status||'');
+    if(/online/i.test(s)) return 'Online';
+    if(/idle/i.test(s)) return 'Idle';
+    return 'Offline';
+  }
+  function apiOnce(action, extra){
+    var body = Object.assign({action:action, token:token, _ts:Date.now()}, extra||{});
+    return fetch(API + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
+      .then(function(r){ return r.text(); })
+      .then(function(t){ try { return JSON.parse(t); } catch(e){ throw new Error('bad response'); } });
+  }
+  function api(action, extra, tries){
+    tries = tries===undefined ? (IDEMPOTENT[action] ? 3 : 1) : tries;
+    return apiOnce(action, extra).catch(function(e){
+      if(tries>1) return new Promise(function(res){ setTimeout(res, 1200); }).then(function(){ return api(action, extra, tries-1); });
+      throw e;
+    });
+  }
+  function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user|owner only/i.test(r.error||''); }
+  function saveSession(){ localStorage.setItem('ownerDashTok', token); localStorage.setItem('ownerDashRole', role); }
+  function clearSession(){ localStorage.removeItem('ownerDashTok'); localStorage.removeItem('ownerDashRole'); token=''; role=''; staffRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; }
+
+  function setAuthUi(){
+    var form = document.getElementById('ownerLoginForm');
+    var bar = document.getElementById('ownerSignedInBar');
+    var copy = document.getElementById('ownerAuthCopy');
+    if(signedIn()){
+      form.classList.add('hidden'); form.hidden = true;
+      bar.classList.remove('hidden'); bar.hidden = false;
+      copy.innerHTML = '<b>Owner session active</b><small>Staff roles and work logs stay available while you switch views.</small>';
+    } else {
+      form.classList.remove('hidden'); form.hidden = false;
+      bar.classList.add('hidden'); bar.hidden = true;
+      copy.innerHTML = '<b>Sign in as Owner to manage staff &amp; edit logs</b><small>Verified Dec 25 snapshot stays visible while signed out. Session stays on this device.</small>';
+    }
+  }
+
+  function snapshotRows(){
+    return SNAPSHOT_STAFF.map(function(s){
+      return {
+        name:s.name, email:'', jobRole:'', presence:'—', session:'—',
+        hoursToday:null, hoursWeek:null, hoursTotal:null,
+        finished:null, audited:null, approved:s.approved, snapshot:true
+      };
+    });
+  }
+
+  function num(v){ return (v==null || v==='' || isNaN(Number(v))) ? null : Number(v); }
+  function addKnown(a,b){
+    if(a==null && b==null) return null;
+    return (a||0) + (b||0);
+  }
+
+  function liveRow(s){
+    var email = String(s.email||'').toLowerCase();
+    var t = s.stats || {};
+    var tot = totalsByEmail[email] || null;
+    var vid = videosByEmail[email] || {};
+    var linkFinished = tot && tot.products != null ? num(tot.products) : num(t.submittedUnique);
+    var uploadFinished = vid.uploaded != null ? num(vid.uploaded) : (videosByEmail.__loaded ? 0 : null);
+    var linkReady = tot && tot.ready != null && tot.ready !== '—' ? num(tot.ready) : num(t.netOutput);
+    var uploadApproved = vid.approved != null ? num(vid.approved) : (videosByEmail.__loaded ? 0 : null);
+    var linkAudited = null;
+    if(linkReady != null){
+      linkAudited = (linkReady||0) + (num(tot && tot.incorrectOpen != null ? tot.incorrectOpen : t.correctionsReturned)||0) + (num(t.correctionsResubmitted)||0);
+    }
+    var videoAudited = null;
+    if(vid.approved != null || vid.rejected != null || vid.duplicates != null){
+      videoAudited = (num(vid.approved)||0) + (num(vid.rejected)||0) + (num(vid.duplicates)||0);
+    } else if(videosByEmail.__loaded) videoAudited = 0;
+    var presence = s.presence || {};
+    var kind = presenceKind(presence.status);
+    var session = presence.elapsedHours != null ? fmtHMM(presence.elapsedHours) : (presence.sessionStart ? String(presence.sessionStart).slice(11,16) : '—');
+    return {
+      name: s.name || 'Staff',
+      email: s.email || '',
+      jobRole: s.jobRole || 'qa_labeler',
+      presence: kind,
+      session: session,
+      hoursToday: num(t.hoursToday),
+      hoursWeek: num(t.hoursWeek),
+      hoursTotal: tot && tot.hours != null ? num(tot.hours) : null,
+      finished: addKnown(linkFinished, uploadFinished),
+      audited: addKnown(linkAudited, videoAudited),
+      approved: addKnown(linkReady, uploadApproved),
+      snapshot:false
+    };
+  }
+
+  function dash(v){ return v==null ? 'Unavailable' : String(v); }
+  function hoursCell(v){ return v==null ? 'Unavailable' : fmtHMM(v); }
+
+  function renderStaffTable(){
+    var q = (document.getElementById('staffSearch').value || '').toLowerCase();
+    var rows = (signedIn() ? staffRows : snapshotRows()).filter(function(s){
+      return !q || String(s.name).toLowerCase().indexOf(q) >= 0;
+    });
+    var body = document.getElementById('staffHoursBody');
+    if(!rows.length){ body.innerHTML = '<tr><td colspan="10">No staff match this filter.</td></tr>'; return; }
+    body.innerHTML = rows.map(function(s){
+      var roleCell = signedIn() && s.email
+        ? '<select class="roledrop" data-email="'+esc(s.email)+'">'+
+            '<option value="qa_labeler"'+(roleDropdownValue(s.jobRole)==='qa_labeler'?' selected':'')+'>QA Labeler</option>'+
+            '<option value="capturer"'+(roleDropdownValue(s.jobRole)==='capturer'?' selected':'')+'>Capturer</option>'+
+            '<option value="qa_labeler,capturer"'+(roleDropdownValue(s.jobRole)==='qa_labeler,capturer'?' selected':'')+'>Both</option>'+
+            '<option value="none"'+(roleDropdownValue(s.jobRole)==='none'?' selected':'')+'>No Role</option>'+
+          '</select>'
+        : '<span class="note">Sign in to change</span>';
+      var pcls = s.presence==='Online'?'on':s.presence==='Idle'?'idle':'off';
+      return '<tr>'+
+        '<td><b>'+esc(s.name)+'</b></td>'+
+        '<td>'+roleCell+'</td>'+
+        '<td><span class="presence '+pcls+'">'+esc(s.presence)+'</span></td>'+
+        '<td>'+esc(s.session)+'</td>'+
+        '<td>'+hoursCell(s.hoursToday)+'</td>'+
+        '<td>'+hoursCell(s.hoursWeek)+'</td>'+
+        '<td>'+hoursCell(s.hoursTotal)+'</td>'+
+        '<td>'+dash(s.finished)+'</td>'+
+        '<td>'+dash(s.audited)+'</td>'+
+        '<td>'+dash(s.approved)+'</td>'+
+      '</tr>';
+    }).join('');
+    body.querySelectorAll('.roledrop').forEach(function(sel){
+      sel.onchange = function(){ saveRole(sel.getAttribute('data-email'), sel); };
+    });
+  }
+
+  function sumField(rows, key){
+    var any = false, total = 0;
+    rows.forEach(function(r){ if(r[key] != null){ any = true; total += Number(r[key])||0; } });
+    return any ? total : null;
+  }
+
+  function renderKpis(){
+    var rows = signedIn() ? staffRows : snapshotRows();
+    var online = 0, idle = 0, offline = 0;
+    if(signedIn()){
+      rows.forEach(function(r){
+        if(r.presence==='Online') online++;
+        else if(r.presence==='Idle') idle++;
+        else offline++;
+      });
+      document.getElementById('kpiOnline').textContent = String(online);
+      document.getElementById('kpiPresenceSub').textContent = 'Idle '+idle+' · Offline '+offline;
+    } else {
+      document.getElementById('kpiOnline').textContent = '—';
+      document.getElementById('kpiPresenceSub').textContent = 'Live presence after Owner sign-in';
+    }
+    var ht = sumField(rows, 'hoursToday'), hw = sumField(rows, 'hoursWeek'), ha = sumField(rows, 'hoursTotal');
+    document.getElementById('kpiHoursToday').textContent = ht==null ? '—' : fmtHMM(ht);
+    document.getElementById('kpiHoursWeek').textContent = hw==null ? '—' : fmtHMM(hw);
+    document.getElementById('kpiHoursTotal').textContent = ha==null ? '—' : fmtHMM(ha);
+    var fin = sumField(rows, 'finished'), aud = sumField(rows, 'audited'), appr = sumField(rows, 'approved');
+    document.getElementById('kpiFinished').textContent = fin==null ? '—' : String(fin);
+    document.getElementById('kpiAudited').textContent = aud==null ? '—' : String(aud);
+    document.getElementById('kpiApproved').textContent = appr==null ? '—' : String(appr);
+    document.getElementById('kpiFinishedSub').textContent = signedIn()
+      ? 'Unique tasks and uploads submitted'
+      : 'Unavailable in Dec 25 snapshot · unique tasks + uploads';
+    document.getElementById('kpiAuditedSub').textContent = signedIn()
+      ? 'Reviewed links and audited uploads'
+      : 'Unavailable in Dec 25 snapshot · reviewed / audited items';
+    document.getElementById('kpiApprovedSub').textContent = signedIn()
+      ? 'Verified Ready links + approved uploads'
+      : 'Julius 334 · Irizze 150 · Dec 25 unique upload snapshot';
+    document.getElementById('staffTableHint').textContent = signedIn()
+      ? 'Live ownerView + ownerTotals + ownerVideos. Role changes save immediately with setJobRole.'
+      : 'Signed out: verified Dec 25 names and approved unique counts only. Finished Tasks and Audited stay labeled unavailable until live owner data loads.';
+  }
+
+  function fillStaffFilter(){
+    var sel = document.getElementById('logStaffFilter');
+    var cur = sel.value;
+    var opts = '<option value="">All staff</option>';
+    staffRows.forEach(function(s){
+      opts += '<option value="'+esc(s.email)+'">'+esc(s.name)+'</option>';
+    });
+    sel.innerHTML = opts;
+    if(cur) sel.value = cur;
+  }
+
+  function logStaffName(row){
+    var email = String(row.staff || row.email || row.staff_email || row.assignee_email || row.staffEmail || '').toLowerCase();
+    for(var i=0;i<staffRows.length;i++) if(String(staffRows[i].email).toLowerCase()===email) return staffRows[i].name;
+    return email ? 'Staff' : '—';
+  }
+
+  function renderLogs(){
+    var host = document.getElementById('ownerLogsHost');
+    if(!signedIn()){ host.innerHTML = '<p class="note">Sign in as Owner to check and edit work logs.</p>'; return; }
+    var filter = document.getElementById('logStaffFilter').value;
+    var rows = logRows.filter(function(r){
+      if(!filter) return true;
+      var email = String(r.staff || r.email || r.staff_email || r.assignee_email || r.staffEmail || '').toLowerCase();
+      return email === filter.toLowerCase();
+    });
+    if(!rows.length){ host.innerHTML = '<p class="note">No logs in this filter.</p>'; return; }
+    if(logTab === 'Sessions'){
+      host.innerHTML = '<div class="tablewrap"><table><thead><tr><th>Staff</th><th>Start</th><th>End</th><th>Paid H:MM</th><th></th></tr></thead><tbody>'+
+        rows.map(function(r, i){
+          var idx = logRows.indexOf(r);
+          var ed = editingRow === idx;
+          var start = dtLocal(r.login);
+          var end = dtLocal(r.logout);
+          var paid = r.duration || fmtHMM(r.paidHours != null ? r.paidHours : r.hours);
+          if(ed){
+            return '<tr class="logrow-edit" data-idx="'+idx+'"><td>'+esc(logStaffName(r))+'</td>'+
+              '<td><input type="datetime-local" data-f="login" value="'+esc(start)+'"></td>'+
+              '<td><input type="datetime-local" data-f="logout" value="'+esc(end)+'"></td>'+
+              '<td><input data-f="duration" value="'+esc(paid)+'" placeholder="1:30"></td>'+
+              '<td><input data-f="reason" placeholder="Reason" value="owner edit from dashboard"> <button class="btn blue" data-save="'+idx+'" type="button">Save</button> <button class="btn ghost" data-cancel="1" type="button">Cancel</button></td></tr>';
+          }
+          return '<tr><td>'+esc(logStaffName(r))+'</td><td>'+esc(start.replace('T',' ')||r.login||'—')+'</td><td>'+esc((end||'').replace('T',' ')||r.logout||'—')+'</td><td>'+esc(paid)+'</td>'+
+            '<td><button class="btn ghost" data-edit="'+idx+'" type="button">Edit</button> <button class="btn danger" data-del="'+idx+'" type="button">Delete</button></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    } else {
+      host.innerHTML = '<div class="tablewrap"><table><thead><tr><th>Staff</th><th>Time</th><th>Detail</th><th>Status</th><th></th></tr></thead><tbody>'+
+        rows.map(function(r){
+          var idx = logRows.indexOf(r);
+          return '<tr><td>'+esc(logStaffName(r))+'</td><td>'+esc(r.time || r.last_seen || r.datetime || '—')+'</td><td>'+esc(r.product || r.idle_seconds || r.tracker_row || '—')+'</td><td>'+esc(r.status || '—')+'</td>'+
+            '<td><button class="btn danger" data-del="'+idx+'" type="button">Delete</button></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    host.querySelectorAll('[data-edit]').forEach(function(b){ b.onclick = function(){ editingRow = +b.getAttribute('data-edit'); renderLogs(); }; });
+    host.querySelectorAll('[data-cancel]').forEach(function(b){ b.onclick = function(){ editingRow = -1; renderLogs(); }; });
+    host.querySelectorAll('[data-save]').forEach(function(b){ b.onclick = function(){ saveLog(+b.getAttribute('data-save')); }; });
+    host.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){ deleteLog(+b.getAttribute('data-del')); }; });
+  }
+
+  function renderAll(){ renderKpis(); renderStaffTable(); fillStaffFilter(); renderLogs(); }
+
+  function loadLive(){
+    if(!signedIn()){ staffRows = []; renderAll(); return Promise.resolve(); }
+    return Promise.all([
+      api('ownerView'),
+      api('ownerTotals', {range:'all'}).catch(function(){ return null; }),
+      api('ownerVideos').catch(function(){ return null; })
+    ]).then(function(res){
+      var view = res[0];
+      if(isAuthError(view)){ clearSession(); setAuthUi(); renderAll(); toast('Owner session ended. Sign in again.'); return; }
+      if(!view || !view.ok){ toast((view && view.error) || 'Staff live data unavailable'); renderAll(); return; }
+      totalsByEmail = {};
+      if(res[1] && res[1].ok) (res[1].staff||[]).forEach(function(x){ totalsByEmail[String(x.staff||'').toLowerCase()] = x; });
+      videosByEmail = {};
+      if(res[2] && res[2].ok){
+        videoMetrics = res[2].metrics || null;
+        videosByEmail.__loaded = true;
+        (res[2].perStaff||[]).forEach(function(p){ videosByEmail[String(p.staffEmail||'').toLowerCase()] = p; });
+      }
+      staffRows = (view.staff||[]).map(liveRow);
+      renderAll();
+      return loadLogs();
+    }).catch(function(){ toast('Could not refresh staff data'); renderAll(); });
+  }
+
+  function loadLogs(){
+    if(!signedIn() || editingRow >= 0) return Promise.resolve();
+    logTab = document.getElementById('logTabFilter').value || 'Sessions';
+    return api('ownerLogs', {tab:logTab, limit:200}).then(function(r){
+      if(!r || !r.ok){ document.getElementById('ownerLogsHost').innerHTML = '<p class="note">Logs unavailable: '+esc((r && r.error) || 'error')+'</p>'; return; }
+      logRows = r.rows || [];
+      renderLogs();
+    }).catch(function(){ document.getElementById('ownerLogsHost').innerHTML = '<p class="note">Logs unavailable right now.</p>'; });
+  }
+
+  function saveRole(email, sel){
+    var jr = sel.value;
+    sel.disabled = true;
+    api('setJobRole', {staffEmail:email, jobRole:jr, roleIds:parseRoleIds(jr)}).then(function(r){
+      sel.disabled = false;
+      if(!r || !r.ok){ toast((r && r.error) || 'Role not saved'); loadLive(); return; }
+      staffRows.forEach(function(s){ if(s.email===email) s.jobRole = jr; });
+      toast('Role saved', true);
+      renderStaffTable();
+    }).catch(function(){ sel.disabled = false; toast('Role save failed'); loadLive(); });
+  }
+
+  function saveLog(idx){
+    var row = logRows[idx]; if(!row) return;
+    var tr = document.querySelector('tr[data-idx="'+idx+'"]'); if(!tr) return;
+    var start = tr.querySelector('[data-f="login"]').value;
+    var end = tr.querySelector('[data-f="logout"]').value;
+    var duration = tr.querySelector('[data-f="duration"]').value.trim();
+    var reason = tr.querySelector('[data-f="reason"]').value.trim();
+    if(!start || !end) return toast('Set both Start and End.');
+    var span = (new Date(end) - new Date(start)) / 60000;
+    if(isNaN(span) || span < 0) return toast('End must be the same as or after Start.');
+    var mins = parseDur(duration);
+    if(mins == null) return toast('Paid duration must be H:MM, e.g. 1:30');
+    if(mins > span + 0.5) return toast('Paid duration cannot be longer than End minus Start.');
+    if(!reason) return toast('Reason is required.');
+    api('updateLog', {tab:'Sessions', sheetRow:row.sheetRow, fingerprint:row.fingerprint, fields:{login:dtSheet(start), logout:dtSheet(end)}, duration:duration, reason:reason}).then(function(r){
+      if(!r || !r.ok){ toast((r && r.error) || 'Save failed'); return; }
+      editingRow = -1;
+      toast('Log saved', true);
+      loadLive();
+    }).catch(function(){ toast('Save failed'); });
+  }
+
+  function deleteLog(idx){
+    var row = logRows[idx]; if(!row) return;
+    confirmBox('Delete this '+logTab+' log row? This cannot be undone from the dashboard.').then(function(ok){
+      if(!ok) return;
+      api('deleteLog', {tab:logTab, sheetRow:row.sheetRow, fingerprint:row.fingerprint, reason:'owner delete from dashboard'}).then(function(r){
+        if(!r || !r.ok){ toast((r && r.error) || 'Delete failed'); return; }
+        toast('Log deleted', true);
+        loadLive();
+      }).catch(function(){ toast('Delete failed'); });
+    });
+  }
+
+  function restoreSession(){
+    if(!token){ setAuthUi(); renderAll(); return; }
+    api('ownerView').then(function(r){
+      if(!r || !r.ok){ clearSession(); setAuthUi(); renderAll(); return; }
+      role = 'owner'; saveSession(); setAuthUi();
+      if(currentView === 'stafflogs') loadLive();
+      else renderAll();
+    }).catch(function(){ setAuthUi(); renderAll(); });
+  }
+
+  document.getElementById('ownerLoginForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var email = document.getElementById('ownerEmail').value.trim();
+    var password = document.getElementById('ownerPassword').value;
+    api('login', {email:email, password:password}).then(function(r){
+      document.getElementById('ownerPassword').value = '';
+      if(!r || !r.ok){ toast((r && r.error) || 'Sign-in failed'); return; }
+      if(r.role !== 'owner'){ toast('Owner account required.'); api('logout').catch(function(){}); return; }
+      token = r.token; role = 'owner'; saveSession(); setAuthUi();
+      toast('Signed in', true);
+      loadLive();
+    }).catch(function(){ toast('Sign-in connection error'); });
+  });
+  document.getElementById('ownerLogoutBtn').addEventListener('click', function(){
+    api('logout').catch(function(){ return {}; }).then(function(){
+      clearSession(); setAuthUi(); renderAll(); toast('Signed out', true);
+    });
+  });
+  document.getElementById('staffSearch').addEventListener('input', renderStaffTable);
+  document.getElementById('staffRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLive(); else renderAll(); });
+  document.getElementById('logRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLogs(); });
+  document.getElementById('logStaffFilter').addEventListener('change', renderLogs);
+  document.getElementById('logTabFilter').addEventListener('change', function(){ editingRow = -1; loadLogs(); });
+  document.addEventListener('owner-view', function(e){
+    currentView = e.detail || 'overview';
+    if(currentView === 'stafflogs'){
+      if(signedIn()) loadLive();
+      else renderAll();
+    }
+  });
+
+  currentView = (location.hash||'#overview').slice(1) || 'overview';
+  setAuthUi();
+  renderAll();
+  restoreSession();
+  liveTimer = setInterval(function(){
+    if(signedIn() && currentView === 'stafflogs' && editingRow < 0) loadLive();
+  }, 20000);
 })();
 </script>
 </body>
