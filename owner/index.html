@@ -104,6 +104,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 .menuBtn{display:none}
 .hidden{display:none!important}
 .gate{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,#0B1936,#0F1D3A)}
+.gate.asmodal{position:fixed;inset:0;z-index:95;min-height:0;background:rgba(11,25,54,.45)}
 .gatecard{width:min(420px,100%);background:#fff;border-radius:18px;padding:22px;box-shadow:var(--shadow)}
 .gatecard h1{margin:0 0 6px;font-size:22px}
 .gatecard p{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.45}
@@ -224,6 +225,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     <label for="ownerPassword">Password</label>
     <input id="ownerPassword" type="password" placeholder="Password" autocomplete="current-password" required>
     <button class="btn blue" type="submit">Sign in</button>
+    <button class="btn ghost hidden" type="button" id="ownerLoginCancel">Cancel</button>
     <div class="gateerr" id="ownerGateErr" role="alert">Access denied — Owner account only</div>
   </form>
 </div>
@@ -267,7 +269,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           <button type="button" data-ws="edward">Edward Cadlum (4)</button>
           <button type="button" data-ws="rem">Yie Ang / REM (3)</button>
         </div>
-        <span class="chip" id="workspaceApiPill">Workspaces loading…</span>
+        <span class="chip warn" id="workspaceApiPill">Snapshot Mode — Sign In to Refresh</span>
         <span class="chip" id="dateChip">Dec 25, 2026</span>
         <button class="chip" id="refreshBtn" type="button">↻ Auto-refresh ON</button>
         <div class="userchip"><span class="avatar">EC</span><div><b>Edward Cadlum</b><br><small>Owner</small></div></div>
@@ -522,6 +524,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         <div class="stafftools">
           <input id="staffSearch" type="search" placeholder="Filter staff">
           <button class="btn ghost" type="button" id="staffRefreshBtn">Refresh</button>
+          <button class="btn ghost hidden" type="button" id="retryLiveDataBtn">Retry Live Data</button>
+          <button class="btn blue hidden" type="button" id="reconnectLiveDataBtn">Reconnect Live Data</button>
         </div>
         <div class="tablewrap">
           <table>
@@ -819,11 +823,38 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     drawChart();
   }
   function fetchWithTimeout(url, opts, ms){
+    ms = ms || 12000;
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); }, ms || 12000);
-    var req = Object.assign({}, opts || {});
-    if(ctrl) req.signal = ctrl.signal;
-    return fetch(url, req).finally(function(){ clearTimeout(timer); });
+    var settled = false;
+    return new Promise(function(resolve, reject){
+      var timer = setTimeout(function(){
+        if(settled) return;
+        settled = true;
+        if(ctrl) try{ ctrl.abort(); }catch(err){}
+        var e = new Error('timeout');
+        e.name = 'TimeoutError';
+        e.liveStatus = 'timeout';
+        reject(e);
+      }, ms);
+      var req = Object.assign({}, opts || {});
+      if(ctrl) req.signal = ctrl.signal;
+      fetch(url, req).then(function(r){
+        if(settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(r);
+      }).catch(function(err){
+        if(settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if(err && (err.name === 'AbortError' || err.name === 'TimeoutError')){
+          var e = new Error('timeout');
+          e.name = 'TimeoutError';
+          e.liveStatus = 'timeout';
+          reject(e);
+        } else reject(err);
+      });
+    });
   }
   function setWorkspacePill(){
     var pill = document.getElementById('workspaceApiPill');
@@ -831,17 +862,32 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var st = window.OWNER_API_STATUS || {};
     var edwardOk = st.edward === 'ok';
     var remOk = st.rem === 'ok';
+    var hasToken = window.OWNER_HAS_LIVE_TOKEN;
+    if(hasToken == null){
+      try{ hasToken = !!(localStorage.getItem('ownerDashTok') || localStorage.getItem('ownerDashRemTok')); }catch(e){ hasToken = false; }
+    }
+    var view = 'overview';
+    try{ view = (location.hash||'#overview').slice(1) || 'overview'; }catch(e){}
     pill.classList.remove('warn','good');
-    if(edwardOk && remOk){
-      pill.textContent = 'Edward + REM live';
-      pill.classList.add('good');
-    } else if(edwardOk || remOk){
-      pill.textContent = (edwardOk ? 'Edward live' : 'Edward unavailable') + ' · ' + (remOk ? 'REM live' : 'REM unavailable');
+    if(!hasToken || window.OWNER_LIVE_AUTH_REJECTED){
+      pill.textContent = 'Snapshot Mode — Sign In to Refresh';
       pill.classList.add('warn');
-    } else if(st.edward === 'pending' || st.rem === 'pending'){
+    } else if(edwardOk && remOk){
+      pill.textContent = 'Live Synced';
+      pill.classList.add('good');
+    } else if(edwardOk){
+      pill.textContent = 'Edward Live';
+      pill.classList.add('warn');
+    } else if(remOk){
+      pill.textContent = 'REM Live';
+      pill.classList.add('warn');
+    } else if(window.OWNER_LIVE_AUTH_REJECTED){
+      pill.textContent = 'Snapshot Mode — Sign In to Refresh';
+      pill.classList.add('warn');
+    } else if(window.OWNER_LIVE_LOADING && view === 'stafflogs' && (st.edward === 'pending' || st.rem === 'pending')){
       pill.textContent = 'Workspaces loading…';
     } else {
-      pill.textContent = 'Using available workspace data';
+      pill.textContent = 'Snapshot Mode — Sign In to Refresh';
       pill.classList.add('warn');
     }
   }
@@ -1125,10 +1171,13 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         var edwardPayload = edwardRes && edwardRes.payload;
         var remPayload = remRes && remRes.payload;
         window.OWNER_API_STATUS = window.OWNER_API_STATUS || {};
-        if(edwardRes && edwardRes.reachable) window.OWNER_API_STATUS.edward = 'ok';
-        else if(window.OWNER_API_STATUS.edward !== 'ok') window.OWNER_API_STATUS.edward = 'fail';
-        if(remRes && remRes.reachable) window.OWNER_API_STATUS.rem = 'ok';
-        else if(window.OWNER_API_STATUS.rem !== 'ok') window.OWNER_API_STATUS.rem = 'fail';
+        function keepStaffStatus(cur){ return cur === 'ok' || cur === 'timeout' || cur === 'error' || cur === 'snapshot'; }
+        if(edwardRes && edwardRes.reachable){
+          if(!keepStaffStatus(window.OWNER_API_STATUS.edward) || window.OWNER_API_STATUS.edward === 'ok') window.OWNER_API_STATUS.edward = 'ok';
+        } else if(!keepStaffStatus(window.OWNER_API_STATUS.edward)) window.OWNER_API_STATUS.edward = 'fail';
+        if(remRes && remRes.reachable){
+          if(!keepStaffStatus(window.OWNER_API_STATUS.rem) || window.OWNER_API_STATUS.rem === 'ok') window.OWNER_API_STATUS.rem = 'ok';
+        } else if(!keepStaffStatus(window.OWNER_API_STATUS.rem)) window.OWNER_API_STATUS.rem = 'fail';
         setWorkspacePill();
         var applied = false;
         if(edwardPayload) applied = applyLiveTrends(edwardPayload) || applied;
@@ -1365,24 +1414,52 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function emailAllowed(email){
     return sha256Hex(String(email||'').trim().toLowerCase()).then(function(hex){ return hex === OWNER_EMAIL_HASH; });
   }
+  var reconnectingLive = false;
   function showGate(denied){
     var gate = document.getElementById('ownerGate');
     var app = document.getElementById('ownerApp');
     var err = document.getElementById('ownerGateErr');
+    var cancel = document.getElementById('ownerLoginCancel');
+    reconnectingLive = false;
     if(app){ app.classList.add('hidden'); }
-    if(gate){ gate.classList.remove('hidden'); gate.style.display = 'grid'; }
+    if(gate){ gate.classList.remove('hidden'); gate.classList.remove('asmodal'); gate.style.display = 'grid'; }
+    if(cancel) cancel.classList.add('hidden');
     if(err){ err.classList.toggle('show', !!denied); }
   }
   function showDashboard(){
     var gate = document.getElementById('ownerGate');
     var app = document.getElementById('ownerApp');
     var err = document.getElementById('ownerGateErr');
-    if(gate){ gate.classList.add('hidden'); gate.style.display = 'none'; }
+    var cancel = document.getElementById('ownerLoginCancel');
+    reconnectingLive = false;
+    if(gate){ gate.classList.add('hidden'); gate.classList.remove('asmodal'); gate.style.display = 'none'; }
+    if(cancel) cancel.classList.add('hidden');
     if(app){ app.classList.remove('hidden'); }
     if(err){ err.classList.remove('show'); }
     if(typeof window.startOwnerDashboard === 'function') window.startOwnerDashboard();
   }
+  function openOwnerLoginModal(){
+    var gate = document.getElementById('ownerGate');
+    var err = document.getElementById('ownerGateErr');
+    var cancel = document.getElementById('ownerLoginCancel');
+    reconnectingLive = true;
+    if(gate){ gate.classList.remove('hidden'); gate.classList.add('asmodal'); gate.style.display = 'grid'; }
+    if(cancel) cancel.classList.remove('hidden');
+    if(err) err.classList.remove('show');
+  }
+  function closeOwnerLoginModal(){
+    var gate = document.getElementById('ownerGate');
+    var cancel = document.getElementById('ownerLoginCancel');
+    reconnectingLive = false;
+    if(gate){ gate.classList.add('hidden'); gate.classList.remove('asmodal'); gate.style.display = 'none'; }
+    if(cancel) cancel.classList.add('hidden');
+  }
   function denyAccess(){
+    if(reconnectingLive){
+      var err = document.getElementById('ownerGateErr');
+      if(err) err.classList.add('show');
+      return;
+    }
     if(token){ api('logout').catch(function(){}); }
     clearSession();
     if(typeof window.stopOwnerDashboard === 'function') window.stopOwnerDashboard();
@@ -1456,17 +1533,52 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     return cur === 'all' || (ws || 'edward') === cur;
   }
   function fetchWithTimeout(url, opts, ms){
+    ms = ms || 12000;
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); }, ms || 12000);
-    var req = Object.assign({}, opts || {});
-    if(ctrl) req.signal = ctrl.signal;
-    return fetch(url, req).finally(function(){ clearTimeout(timer); });
+    var settled = false;
+    return new Promise(function(resolve, reject){
+      var timer = setTimeout(function(){
+        if(settled) return;
+        settled = true;
+        if(ctrl) try{ ctrl.abort(); }catch(err){}
+        var e = new Error('timeout');
+        e.name = 'TimeoutError';
+        e.liveStatus = 'timeout';
+        reject(e);
+      }, ms);
+      var req = Object.assign({}, opts || {});
+      if(ctrl) req.signal = ctrl.signal;
+      fetch(url, req).then(function(r){
+        if(settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(r);
+      }).catch(function(err){
+        if(settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if(err && (err.name === 'AbortError' || err.name === 'TimeoutError')){
+          var e = new Error('timeout');
+          e.name = 'TimeoutError';
+          e.liveStatus = 'timeout';
+          reject(e);
+        } else reject(err);
+      });
+    });
   }
-  function markApiStatus(ws, ok){
+  function isTimeoutErr(e){
+    return !!(e && (e.liveStatus === 'timeout' || e.name === 'TimeoutError' || e.name === 'AbortError' || /timeout/i.test(e && e.message || '')));
+  }
+  function markApiStatus(ws, state){
     window.OWNER_API_STATUS = window.OWNER_API_STATUS || {edward:'pending', rem:'pending'};
-    if(ok) window.OWNER_API_STATUS[ws] = 'ok';
-    else if(window.OWNER_API_STATUS[ws] !== 'ok') window.OWNER_API_STATUS[ws] = 'fail';
+    if(state === true || state === 'ok') window.OWNER_API_STATUS[ws] = 'ok';
+    else if(state === 'timeout') window.OWNER_API_STATUS[ws] = 'timeout';
+    else if(state === 'snapshot') window.OWNER_API_STATUS[ws] = 'snapshot';
+    else if(state === 'pending') window.OWNER_API_STATUS[ws] = 'pending';
+    else if(state === 'error' || state === false) window.OWNER_API_STATUS[ws] = 'error';
+    else window.OWNER_API_STATUS[ws] = 'error';
     if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+    if(typeof setLiveActionButtons === 'function') setLiveActionButtons();
   }
   function apiOnceAt(base, tok, action, extra){
     var body = Object.assign({action:action, token:tok || '', _ts:Date.now()}, extra||{});
@@ -1480,7 +1592,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function apiAt(base, tok, action, extra, tries){
     tries = tries===undefined ? (IDEMPOTENT[action] ? 2 : 1) : tries;
     return apiOnceAt(base, tok, action, extra).catch(function(e){
-      if(tries>1) return new Promise(function(res){ setTimeout(res, 800); }).then(function(){ return apiAt(base, tok, action, extra, tries-1); });
+      if(tries>1 && !isTimeoutErr(e)) return new Promise(function(res){ setTimeout(res, 800); }).then(function(){ return apiAt(base, tok, action, extra, tries-1); });
       throw e;
     });
   }
@@ -1588,7 +1700,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 
   function renderStaffTable(){
     var q = (document.getElementById('staffSearch').value || '').toLowerCase();
-    var rows = (signedIn() ? staffRows : snapshotRows()).filter(function(s){
+    var sourceRows = (staffRows && staffRows.length) ? staffRows : snapshotRows();
+    var rows = sourceRows.filter(function(s){
       return inWorkspace(s.workspace) && (!q || String(s.name).toLowerCase().indexOf(q) >= 0);
     });
     var body = document.getElementById('staffHoursBody');
@@ -1628,7 +1741,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
 
   function renderKpis(){
-    var rows = (signedIn() ? staffRows : snapshotRows()).filter(function(s){ return inWorkspace(s.workspace); });
+    var rows = ((staffRows && staffRows.length) ? staffRows : snapshotRows()).filter(function(s){ return inWorkspace(s.workspace); });
     var online = 0, idle = 0, offline = 0;
     if(signedIn()){
       rows.forEach(function(r){
@@ -1881,49 +1994,177 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     });
     return out;
   }
+  var liveSeq = 0;
+  var liveBundle = null;
+  var liveAuthRejected = false;
+  function hasLiveToken(){ return !!(token || remToken); }
+  function syncLiveTokenFlag(){
+    window.OWNER_HAS_LIVE_TOKEN = hasLiveToken();
+    window.OWNER_LIVE_AUTH_REJECTED = !!liveAuthRejected;
+  }
+  function setLiveActionButtons(){
+    var retry = document.getElementById('retryLiveDataBtn');
+    var recon = document.getElementById('reconnectLiveDataBtn');
+    var st = window.OWNER_API_STATUS || {};
+    var failed = /error|timeout|fail/.test(String(st.edward||'')) || /error|timeout|fail/.test(String(st.rem||''));
+    var needReconnect = signedIn() && (!hasLiveToken() || liveAuthRejected);
+    if(retry) retry.classList.toggle('hidden', !(signedIn() && hasLiveToken() && !liveAuthRejected && failed));
+    if(recon) recon.classList.toggle('hidden', !needReconnect);
+  }
+  function applySnapshotFallback(opts){
+    opts = opts || {};
+    if(opts.authRejected) liveAuthRejected = true;
+    staffRows = snapshotRows();
+    window.OWNER_LIVE_LOADING = false;
+    window.OWNER_API_STATUS = window.OWNER_API_STATUS || {edward:'snapshot', rem:'snapshot'};
+    if(!hasLiveToken() || liveAuthRejected){
+      window.OWNER_API_STATUS.edward = 'snapshot';
+      window.OWNER_API_STATUS.rem = 'snapshot';
+    }
+    syncLiveTokenFlag();
+    if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+    renderAll();
+    setLiveActionButtons();
+  }
+  function emptyLiveBundle(){
+    return {
+      edward:{view:null, tot:null, vid:null, status:'pending'},
+      rem:{view:null, tot:null, vid:null, status:'pending'}
+    };
+  }
+  function settleApi(promise){
+    return promise.then(function(v){
+      return {ok:true, value:v, timeout:false};
+    }).catch(function(e){
+      return {ok:false, value:null, timeout:isTimeoutErr(e), error:e};
+    });
+  }
+  function statusFromSettled(settled){
+    if(!settled) return 'error';
+    if(settled.timeout) return 'timeout';
+    if(settled.value && isAuthError(settled.value)) return 'snapshot';
+    if(settled.value && settled.value.ok) return 'ok';
+    return 'error';
+  }
+  function applyLiveBundle(){
+    if(!liveBundle) return;
+    var views = [];
+    if(liveBundle.edward.view && liveBundle.edward.view.ok) views.push({ws:'edward', view:liveBundle.edward.view});
+    if(liveBundle.rem.view && liveBundle.rem.view.ok) views.push({ws:'rem', view:liveBundle.rem.view});
+    totalsByEmail = {};
+    [liveBundle.edward.tot, liveBundle.rem.tot].forEach(function(tot){
+      if(tot && tot.ok) (tot.staff||[]).forEach(function(x){ totalsByEmail[String(x.staff||'').toLowerCase()] = x; });
+    });
+    videosByEmail = {};
+    var vidE = liveBundle.edward.vid;
+    var vidR = liveBundle.rem.vid;
+    videoMetrics = (vidE && vidE.ok && vidE.metrics) || (vidR && vidR.ok && vidR.metrics) || null;
+    if((vidE && vidE.ok) || (vidR && vidR.ok)) videosByEmail.__loaded = true;
+    [vidE, vidR].forEach(function(vid){
+      if(vid && vid.ok) (vid.perStaff||[]).forEach(function(p){ videosByEmail[String(p.staffEmail||'').toLowerCase()] = p; });
+    });
+    var rows = [];
+    views.forEach(function(item){
+      (item.view.staff||[]).forEach(function(s){
+        rows.push(liveRow(Object.assign({}, s, {workspace:item.ws})));
+      });
+    });
+    if(!(liveBundle.edward.view && liveBundle.edward.view.ok)){
+      snapshotRows().forEach(function(s){ rows.push(s); });
+    }
+    staffRows = rows.length ? rows : snapshotRows();
+    videoRows = collectVideoRows(vidE, 'edward').concat(collectVideoRows(vidR, 'rem'));
+    syncLiveTokenFlag();
+    if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+    renderAll();
+    setLiveActionButtons();
+  }
   function loadLive(){
-    if(!signedIn()){ staffRows = []; renderAll(); return Promise.resolve(); }
-    return Promise.all([
-      settledWorkspaces('ownerView'),
-      settledWorkspaces('ownerTotals', {range:'all'}),
-      settledWorkspaces('ownerVideos')
-    ]).then(function(groups){
-      var viewE = settledValue(groups[0][0]);
-      var viewR = settledValue(groups[0][1]);
-      var totE = settledValue(groups[1][0]);
-      var totR = settledValue(groups[1][1]);
-      var vidE = settledValue(groups[2][0]);
-      var vidR = settledValue(groups[2][1]);
-      var views = [];
-      if(viewE && viewE.ok) views.push({ws:'edward', view:viewE});
-      if(viewR && viewR.ok) views.push({ws:'rem', view:viewR});
-      if(!views.length){
-        if(isAuthError(viewE) || isAuthError(viewR)) toast('Live staff data needs a fresh sign-in. Dashboard stays open for this 48-hour session.');
-        else toast('Staff live data unavailable. Showing the last available workspace snapshot.');
-        renderAll();
+    if(!signedIn()){ staffRows = []; renderAll(); setLiveActionButtons(); return Promise.resolve(); }
+    var seq = ++liveSeq;
+    liveAuthRejected = false;
+    syncLiveTokenFlag();
+    if(!hasLiveToken()){
+      applySnapshotFallback({authRejected:false});
+      return Promise.resolve();
+    }
+    liveBundle = emptyLiveBundle();
+    window.OWNER_LIVE_LOADING = true;
+    window.OWNER_API_STATUS = {edward:'pending', rem:'pending'};
+    if(!staffRows.length) staffRows = snapshotRows();
+    renderAll();
+    setLiveActionButtons();
+    if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+    function pull(ws, action, extra){
+      return settleApi(ws === 'rem' ? apiRem(action, extra) : api(action, extra));
+    }
+    function onWorkspaceView(ws, settled){
+      if(seq !== liveSeq || !liveBundle) return;
+      liveBundle[ws].view = settled.value;
+      liveBundle[ws].status = statusFromSettled(settled);
+      if(liveBundle[ws].status === 'snapshot') liveAuthRejected = true;
+      markApiStatus(ws, liveBundle[ws].status);
+      applyLiveBundle();
+    }
+    var eView = pull('edward', 'ownerView').then(function(s){ onWorkspaceView('edward', s); return s; });
+    var rView = pull('rem', 'ownerView').then(function(s){ onWorkspaceView('rem', s); return s; });
+    var eTot = pull('edward', 'ownerTotals', {range:'all'});
+    var rTot = pull('rem', 'ownerTotals', {range:'all'});
+    var eVid = pull('edward', 'ownerVideos');
+    var rVid = pull('rem', 'ownerVideos');
+    return Promise.allSettled([eView, rView, eTot, rTot, eVid, rVid]).then(function(all){
+      if(seq !== liveSeq || !liveBundle) return;
+      liveBundle.edward.tot = all[2].status === 'fulfilled' ? all[2].value.value : null;
+      liveBundle.rem.tot = all[3].status === 'fulfilled' ? all[3].value.value : null;
+      liveBundle.edward.vid = all[4].status === 'fulfilled' ? all[4].value.value : null;
+      liveBundle.rem.vid = all[5].status === 'fulfilled' ? all[5].value.value : null;
+      [['edward', all[2], all[4]], ['rem', all[3], all[5]]].forEach(function(triple){
+        var ws = triple[0];
+        [triple[1], triple[2]].forEach(function(item){
+          if(item.status !== 'fulfilled'){
+            if(liveBundle[ws].status === 'ok') liveBundle[ws].status = 'error';
+            return;
+          }
+          var settled = item.value;
+          var extraStatus = statusFromSettled(settled);
+          if(extraStatus === 'snapshot'){ liveBundle[ws].status = 'snapshot'; liveAuthRejected = true; }
+          else if(extraStatus === 'timeout' && liveBundle[ws].status === 'ok') liveBundle[ws].status = 'timeout';
+          else if(extraStatus === 'error' && liveBundle[ws].status === 'ok') liveBundle[ws].status = 'error';
+        });
+        markApiStatus(ws, liveBundle[ws].status === 'pending' ? 'error' : liveBundle[ws].status);
+      });
+      window.OWNER_LIVE_LOADING = false;
+      var viewE = liveBundle.edward.view;
+      var viewR = liveBundle.rem.view;
+      if(!(viewE && viewE.ok) && !(viewR && viewR.ok)){
+        if(isAuthError(viewE) || isAuthError(viewR) || liveAuthRejected){
+          applySnapshotFallback({authRejected:true});
+          toast('Live staff data needs a fresh sign-in. Dashboard stays open for this 48-hour session.');
+        } else {
+          applySnapshotFallback();
+          if(liveBundle.edward.status === 'timeout' || liveBundle.rem.status === 'timeout'){
+            markApiStatus('edward', liveBundle.edward.status);
+            markApiStatus('rem', liveBundle.rem.status);
+          }
+          toast('Staff live data unavailable. Showing the last available workspace snapshot.');
+        }
+        setLiveActionButtons();
         return;
       }
-      totalsByEmail = {};
-      [totE, totR].forEach(function(tot){
-        if(tot && tot.ok) (tot.staff||[]).forEach(function(x){ totalsByEmail[String(x.staff||'').toLowerCase()] = x; });
-      });
-      videosByEmail = {};
-      videoMetrics = (vidE && vidE.ok && vidE.metrics) || (vidR && vidR.ok && vidR.metrics) || null;
-      if((vidE && vidE.ok) || (vidR && vidR.ok)) videosByEmail.__loaded = true;
-      [vidE, vidR].forEach(function(vid){
-        if(vid && vid.ok) (vid.perStaff||[]).forEach(function(p){ videosByEmail[String(p.staffEmail||'').toLowerCase()] = p; });
-      });
-      staffRows = [];
-      views.forEach(function(item){
-        (item.view.staff||[]).forEach(function(s){
-          var row = liveRow(Object.assign({}, s, {workspace:item.ws}));
-          staffRows.push(row);
-        });
-      });
-      videoRows = collectVideoRows(vidE, 'edward').concat(collectVideoRows(vidR, 'rem'));
-      renderAll();
+      if(isAuthError(viewE) || isAuthError(viewR)){
+        liveAuthRejected = true;
+        toast('Live staff data needs a fresh sign-in. Dashboard stays open for this 48-hour session.');
+      }
+      applyLiveBundle();
       return Promise.all([loadLogs(), loadStaffActivity(), loadOwnerLinks()]);
-    }).catch(function(){ toast('Could not refresh staff data. Available workspace data stays on screen.'); renderAll(); });
+    }).catch(function(){
+      if(seq !== liveSeq) return;
+      window.OWNER_LIVE_LOADING = false;
+      applySnapshotFallback();
+      markApiStatus('edward', (window.OWNER_API_STATUS && window.OWNER_API_STATUS.edward === 'timeout') ? 'timeout' : 'error');
+      markApiStatus('rem', (window.OWNER_API_STATUS && window.OWNER_API_STATUS.rem === 'timeout') ? 'timeout' : 'error');
+      toast('Could not refresh staff data. Available workspace data stays on screen.');
+    });
   }
 
   function loadLogs(){
@@ -1946,10 +2187,12 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 
   function tagMatchLabel(v){
     if(!v) return 'Pending QA';
-    if(v.productTagMatch === true || v.tagMatch === true || /match/i.test(String(v.productTagMatch || v.tagMatch || v.tagQa || ''))) return 'Matched';
-    if(v.productTagMatch === false || v.tagMatch === false || /mismatch|fail/i.test(String(v.productTagMatch || v.tagMatch || v.tagQa || ''))) return 'Mismatch';
+    var text = String((v && typeof v === 'object') ? (v.productTagMatch || v.tagMatch || v.tagQa || '') : v);
+    if((v && typeof v === 'object' && (v.productTagMatch === false || v.tagMatch === false)) || /mismatch|fail/i.test(text)) return 'Mismatch';
+    if((v && typeof v === 'object' && (v.productTagMatch === true || v.tagMatch === true)) || /match/i.test(text)) return 'Matched';
     return 'Pending QA';
   }
+  window.tagMatchLabel = tagMatchLabel;
   function renderOwnerLinks(){
     var body = document.getElementById('ownerLinksBody');
     if(!body) return;
@@ -2427,6 +2670,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function unlockOwner(){
     role = 'owner';
     saveSession();
+    liveAuthRejected = false;
+    syncLiveTokenFlag();
     showDashboard();
     renderAll();
       if(currentView === 'stafflogs') loadLive();
@@ -2452,15 +2697,27 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       role = 'owner';
       token = localStorage.getItem('ownerDashTok') || token || '';
       remToken = localStorage.getItem('ownerDashRemTok') || remToken || '';
+      liveAuthRejected = false;
+      syncLiveTokenFlag();
       showDashboard();
-      renderAll();
-      if(currentView === 'stafflogs' && token) loadLive();
+      if(!hasLiveToken()){
+        applySnapshotFallback();
+      } else {
+        if(!staffRows.length) staffRows = snapshotRows();
+        renderAll();
+      }
+      if(currentView === 'stafflogs'){
+        if(hasLiveToken()) loadLive();
+        else applySnapshotFallback();
+      }
       if(currentView === 'links') loadOwnerLinks();
       if(currentView === 'payroll') loadPayroll();
       else {
         applyPaidFilter(snapshotPendingRows(), activeCutoff());
         renderPayroll();
       }
+      if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+      setLiveActionButtons();
       return;
     }
     clearSession();
@@ -2507,12 +2764,16 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   document.getElementById('ownerSidebarSignOut').addEventListener('click', signOut);
   document.getElementById('staffSearch').addEventListener('input', renderStaffTable);
   document.getElementById('staffRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLive(); else renderAll(); });
+  document.getElementById('retryLiveDataBtn').addEventListener('click', function(){ if(signedIn()) loadLive(); });
+  document.getElementById('reconnectLiveDataBtn').addEventListener('click', function(){ openOwnerLoginModal(); });
+  document.getElementById('ownerLoginCancel').addEventListener('click', function(){ closeOwnerLoginModal(); });
   document.getElementById('logRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLogs(); });
   document.getElementById('logStaffFilter').addEventListener('change', renderLogs);
   document.getElementById('logTabFilter').addEventListener('change', function(){ editingRow = -1; loadLogs(); });
   document.getElementById('payrollRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadPayroll(); });
   document.addEventListener('owner-view', function(e){
     currentView = e.detail || 'overview';
+    if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
     if(currentView === 'stafflogs'){
       if(signedIn()) loadLive();
       else renderAll();
@@ -2536,6 +2797,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   });
 
   currentView = (location.hash||'#overview').slice(1) || 'overview';
+  syncLiveTokenFlag();
   restoreSession();
   liveTimer = setInterval(function(){
     if(signedIn() && currentView === 'stafflogs' && editingRow < 0) loadLive();
