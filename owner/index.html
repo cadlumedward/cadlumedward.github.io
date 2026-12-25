@@ -598,7 +598,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       <div class="kpis kpis3" id="staffTaskKpis">
         <article class="card kpi"><div><div class="label">Total Finished Tasks</div><div class="val" id="kpiFinished">—</div><div class="sub" id="kpiFinishedSub">Unavailable in Dec 25 snapshot · unique tasks + uploads</div></div><div class="iconbadge ib-blue">▣</div></article>
         <article class="card kpi"><div><div class="label">Total Audited</div><div class="val" id="kpiAudited">—</div><div class="sub" id="kpiAuditedSub">Unavailable in Dec 25 snapshot · reviewed / audited items</div></div><div class="iconbadge ib-orange">☑</div></article>
-        <article class="card kpi"><div><div class="label">Total Approved</div><div class="val" id="kpiApproved">484</div><div class="sub" id="kpiApprovedSub">Julius 334 · Irizze 150 · Dec 25 unique upload snapshot</div></div><div class="iconbadge ib-green">✓</div></article>
+        <article class="card kpi"><div><div class="label">Total Approved</div><div class="val" id="kpiApproved">492</div><div class="sub" id="kpiApprovedSub">Julius 342 · Irizze 150 · Dec 25 approved-upload snapshot</div></div><div class="iconbadge ib-green">✓</div></article>
       </div>
       <article class="card" style="margin-bottom:12px">
         <h2>Staff presence &amp; hours</h2>
@@ -1649,7 +1649,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var REM_API = 'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec';
   var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1, ownerPayroll:1, getQueue:1};
   var SNAPSHOT_STAFF = [
-    {name:'Julius', approved:334, finished:null, workspace:'edward', jobRole:'capturer'},
+    {name:'Julius', approved:342, finished:null, workspace:'edward', jobRole:'capturer'},
     {name:'Irizze', approved:150, finished:null, workspace:'edward', jobRole:'capturer'},
     {name:'Edward (test)', approved:0, finished:0, workspace:'edward', jobRole:'capturer'},
     {name:'maicapot', approved:30, finished:37, workspace:'rem', jobRole:'capturer'},
@@ -2244,7 +2244,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       : 'Unavailable in Dec 25 snapshot · reviewed / audited items';
     document.getElementById('kpiApprovedSub').textContent = signedIn()
       ? 'Verified Ready links + approved uploads'
-      : 'Julius 334 · Irizze 150 · Dec 25 unique upload snapshot';
+      : 'Julius 342 · Irizze 150 · Dec 25 approved-upload snapshot';
     document.getElementById('staffTableHint').textContent = signedIn()
       ? 'Live ownerView + ownerTotals + ownerVideos. KPI cards stay live while the Weekly Date Filter applies to work logs and period totals.'
       : 'Signed out: verified Dec 25 names and approved unique counts only. Finished Tasks and Audited stay labeled unavailable until live owner data loads.';
@@ -3026,7 +3026,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var PAYROLL_STORE = 'ownerPayrollPaid.v1';
   var TESTER_EMAIL_HASHES = {'6e6d98c08d3e2e0696aee78dc64b1490250074fbe373abebd10a1e46c11aec29':1,'d44b82a5be90962a32940888860747f25c0503c5121e160e52457d0e90ec0ce6':1};
   var SNAPSHOT_PENDING = [
-    {handle:'julius', name:'Julius', amountPhp:609.20, note:'334 unique · after advance', workspace:'edward'},
+    {handle:'julius', name:'Julius', amountPhp:609.20, note:'334 unique pending earnings · after advance', workspace:'edward'},
     {handle:'irizze', name:'Irizze', amountPhp:722.69, note:'150 unique · no advance', workspace:'edward'},
     {handle:'maicapot', name:'maicapot', amountPhp:144.54, amountUsd:2.25, uploads:37, approved:30, note:'37 uploads · 30 approved × $0.075 = $2.25 pending · rejected/duplicate/pending excluded', workspace:'rem'},
     {handle:'mimipotpot', name:'mimipotpot', amountPhp:558.88, amountUsd:8.70, uploads:133, approved:116, note:'133 uploads · 116 approved × $0.075 = $8.70 pending · rejected/duplicate/pending excluded', workspace:'rem'}
