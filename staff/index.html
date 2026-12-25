@@ -21,15 +21,32 @@ body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI"
 .sidefoot{margin-top:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px}
 .sidefoot .ok{color:#4ADE80;font-weight:700;font-size:12px}.sidefoot small{display:block;color:#9BB0D3;margin-top:4px}
 .maincol{min-width:0}
-.banner{background:#FFF7ED;border-bottom:1px solid #FED7AA;color:#9A3412;padding:12px 18px;font-size:13.5px;line-height:1.45}
-header{background:#fff;padding:14px 18px;display:grid;grid-template-columns:auto minmax(0,1fr) 400px;gap:8px 14px;align-items:center;border-bottom:1px solid var(--line)}
-header p{margin:0;white-space:nowrap;color:var(--muted)}#who{word-break:break-word;font-size:14px;min-width:0;text-align:right}
-#earningsBar{width:400px;min-width:0;max-width:400px;min-height:92px;font-variant-numeric:tabular-nums;line-height:1.45;overflow:hidden;background:#F8FAFD!important;border:1px solid var(--line)!important;color:var(--text)!important}
-#liveSyncAsOf{display:inline-block;min-width:118px;text-align:left}
-.headtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;min-width:0}
-.headtools .opsmodel{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.02em}
-.headtools #staffRefreshBtn{min-height:36px;padding:8px 12px;font-size:13px}
-.headtools #staffLastUpdated{white-space:nowrap}
+.banner{background:#FFF7ED;border-bottom:1px solid #FED7AA;color:#9A3412;padding:6px 16px;font-size:12.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header{background:#fff;padding:8px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px 12px;min-height:56px;border-bottom:1px solid var(--line);flex-wrap:nowrap}
+.headbrand{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
+.headbrand h1{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wspill{display:inline-flex;align-items:center;background:#EEF2F8;color:var(--muted);border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;white-space:nowrap;flex:0 0 auto}
+.wspill small{color:inherit;font-size:inherit}
+header p{margin:0;white-space:nowrap;color:var(--muted)}
+#who{word-break:break-word;font-size:13px;min-width:0;text-align:left;display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%}
+#who .shiftwho{font-weight:700;overflow-wrap:anywhere}
+#who .pill{margin:0}
+#who button{min-height:32px;padding:6px 12px;font-size:13px}
+.shiftbar{background:#fff;border-bottom:1px solid var(--line);min-height:48px;padding:6px 16px;display:flex;align-items:center}
+#earningsBar{width:100%;min-width:0;max-width:100%;min-height:0;margin:0 0 12px;padding:12px 14px;font-variant-numeric:tabular-nums;line-height:1.4;overflow:hidden;background:#fff!important;border:1px solid var(--line)!important;color:var(--text)!important;border-radius:16px;box-shadow:0 8px 24px rgba(15,29,58,.06)}
+.kpistriphead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.kpistriphead small{color:var(--muted);font-weight:600}
+.kpigrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpicard{background:#F8FAFD;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.kpicard span{display:block;font-size:12px;color:var(--muted);font-weight:700}
+.kpicard b{display:block;font-size:22px;color:var(--navy);margin:4px 0;overflow-wrap:anywhere}
+.kpicard small{display:block;line-height:1.35}
+#liveSyncAsOf{display:inline-flex;align-items:center;min-width:0;text-align:left;margin:0}
+.headtools{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;justify-content:flex-end;min-width:0;flex:0 1 auto}
+.headtools .opsmodel{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.02em;white-space:nowrap}
+.headtools .headdot{color:var(--muted);font-weight:700}
+.headtools #staffRefreshBtn,.headtools #staffHeaderSignOut{min-height:32px;padding:6px 12px;font-size:13px}
+.headtools #staffLastUpdated{white-space:nowrap;font-size:12px}
 h1{font-size:19px;margin:0}h1 span{color:var(--orange)}h2{font-size:19px;line-height:1.3}h3{word-break:break-word}
 main{max-width:1100px;margin:0 auto;padding:16px 18px 28px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0;overflow-wrap:break-word;box-shadow:0 8px 24px rgba(15,29,58,.06)}
@@ -95,7 +112,7 @@ button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
 .reflist .qitem{padding:12px 0}
 .earnbeside{font-size:13px;color:var(--muted);font-weight:600;margin-left:6px;overflow-wrap:anywhere}
 #earningsBar,.simple{max-width:100%;overflow-wrap:anywhere}
-header,.maincol,.shell{max-width:100%;min-width:0}
+header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 .sopstrip{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
 .sopchip{background:#F8FAFD;border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:140px;flex:1 1 140px}
 .sopchip b{display:block;font-size:13px;color:var(--navy)}
@@ -141,14 +158,30 @@ header,.maincol,.shell{max-width:100%;min-width:0}
   .payhistchev{grid-column:2;grid-row:1 / span 2;align-self:center}
 }
 @media (max-width:860px){.sopcompare,.sopgrid{grid-template-columns:1fr}}
-@media (max-width:980px){header{grid-template-columns:auto minmax(0,1fr)}header p{display:none}.headtools{grid-column:1/-1;justify-content:flex-start}#who,#earningsBar{grid-column:1/-1;width:100%;max-width:none;min-width:0}}
+@media (min-width:981px){header{min-height:56px;max-height:68px}}
+@media (max-width:980px){
+  header{flex-wrap:wrap;max-height:none;padding:8px 12px}
+  .headtools{flex-wrap:wrap;justify-content:flex-start;width:100%;gap:6px}
+  .headbrand{width:auto;flex:1 1 auto}
+}
+@media (max-width:430px){
+  .headtools .headdot{display:none}
+  .headtools #staffRefreshBtn,.headtools #staffHeaderSignOut{padding:6px 10px}
+  .headbrand h1{font-size:15px}
+}
 @media (max-width:860px){
   .shell{grid-template-columns:1fr}
   .sidebar{position:fixed;z-index:40;transform:translateX(-105%);transition:transform .2s;width:min(280px,86vw)}
   .sidebar.open{transform:none}
-  .menuBtn{display:inline-flex;width:auto;max-width:max-content;justify-self:start}
+  .menuBtn{display:inline-flex;width:auto;max-width:max-content;min-height:32px;padding:6px 10px;font-size:13px}
   header h1{min-width:0}
   .deskgrid,.bigstats{grid-template-columns:1fr 1fr}
+}
+@media (max-width:720px){
+  .banner{white-space:normal;font-size:12px;padding:6px 12px}
+  .kpigrid{grid-template-columns:1fr}
+  .shiftbar{padding:8px 12px;min-height:48px}
+  #who{gap:6px}
 }
 
 </style></head><body>
@@ -170,8 +203,9 @@ header,.maincol,.shell{max-width:100%;min-width:0}
   </div>
 </aside>
 <div class="maincol">
-<div class="banner" id="returnBanner"><div>Project maintenance until January 3, 2027. Contact the owner for questions</div><div>Earnings and records are preserved.</div></div>
-<header><button type="button" class="ghost menuBtn" id="staffMenuBtn">Menu</button><h1>Budol <span>Staff Platform</span></h1><p><small>Staff workspace</small></p><div class="headtools"><span class="opsmodel" id="opsModelLabel">Ops.model</span><button type="button" class="ghost" id="staffRefreshBtn">Refresh</button><button type="button" class="ghost" id="staffHeaderSignOut">Sign Out</button><small id="staffLastUpdated">Last updated: --:-- PH</small></div><div id="who"></div><div id="earningsBar" class="hidden" style="margin-top:8px;padding:10px 12px;border:2px solid #d9a441;border-radius:12px;background:rgba(217,164,65,.12)"><b>💰 Earnings</b> <small>loading role + rate…</small></div></header>
+<div class="banner" id="returnBanner">Project maintenance until January 3, 2027. Contact the owner for questions · Earnings and records are preserved.</div>
+<header><button type="button" class="ghost menuBtn" id="staffMenuBtn">Menu</button><div class="headbrand"><h1>Budol <span>Staff Platform</span></h1><span class="wspill"><small>Staff workspace</small></span></div><div class="headtools"><span class="opsmodel" id="opsModelLabel">Ops.model</span><span class="headdot" aria-hidden="true">·</span><small id="staffLastUpdated">Last updated: --:-- PH</small><span class="headdot" aria-hidden="true">·</span><button type="button" class="ghost" id="staffRefreshBtn">Refresh</button><button type="button" class="ghost" id="staffHeaderSignOut">Sign Out</button></div></header>
+<div class="shiftbar hidden" id="staffShiftBar"><div id="who"></div></div>
 <main>
 <div id="msg" class="msg"></div>
 
@@ -196,6 +230,7 @@ header,.maincol,.shell{max-width:100%;min-width:0}
 <button class="gold" onclick="changePw()">Save password</button></section>
 
 <div id="app" class="hidden">
+<div id="earningsBar" class="hidden"><div class="kpistriphead"><span class="cutoffbadge">Active Cutoff</span></div><div class="kpigrid"><div class="kpicard"><span>Upload Earning</span><b>—</b><small>loading role + rate…</small></div><div class="kpicard"><span>Shopee Link Earning</span><b>—</b><small>loading…</small></div><div class="kpicard"><span>Latest Cutoff Earnings</span><b>—</b><small>loading…</small></div></div></div>
 <div class="tabs" id="tabbar"></div>
 
 <div id="panel-capturer" class="tabpanel hidden">
@@ -312,17 +347,20 @@ function applyClock(r){ if(!r) return; var c=r.clock||r; if(c.clockedIn!==undefi
   if(c.pendingLimit) clockState.pendingLimit=c.pendingLimit;
   if(c.clockRequired!==undefined) clockState.clockRequired=!!c.clockRequired;
   renderClockBar(); if(document.getElementById('reserveBar')) renderReserveBar(); }
-function renderClockBar(){ var el=document.getElementById('who'); if(typeof renderEarningsBar==='function')renderEarningsBar(); if(!el||!myEmail) return;
-  if(role==='owner'){ el.innerHTML=esc(myEmail)+' · Owner <small id="liveSyncAsOf">🔄 Live · quiet refresh every 5 min</small>'; return; }
-  if(typeof profileLoaded!=='undefined'&&!profileLoaded){ el.innerHTML=esc(myEmail)+' <small>Loading role…</small>'; return; }
+function renderClockBar(){ var el=document.getElementById('who'); var bar=document.getElementById('staffShiftBar'); if(typeof renderEarningsBar==='function')renderEarningsBar(); if(!el||!myEmail){ if(bar) bar.classList.add('hidden'); if(el) el.innerHTML=''; return; }
+  if(bar) bar.classList.remove('hidden');
+  var who='<span class="shiftwho">'+esc(myEmail)+'</span>';
+  var sync='<span class="pill" id="liveSyncAsOf">Quiet sync 5 min</span>';
+  if(role==='owner'){ el.innerHTML=who+' <span class="pill">Owner</span> '+sync; return; }
+  if(typeof profileLoaded!=='undefined'&&!profileLoaded){ el.innerHTML=who+' <span class="pill">Loading role…</span> '+sync; return; }
   if(!clockRequired()){
-    var legacy=clockState.clockedIn?'<button class="gold" onclick="clockOutUI()">⏹ Clock Out</button> ':'';
-    el.innerHTML=esc(myEmail)+' '+legacy+'<small>'+(clockState.clockedIn?'🟢 Previous link-lane timer still running — Clock Out to stop it. ':'')+'🎬 Capturer — no clock needed, work anytime · earns per approved upload ($0.075) · '+jobRoleLabel(jobRole)+'</small> <small id="liveSyncAsOf">🔄 Quiet sync 5 min</small>'; return; }
-  var btn=clockState.clockedIn?'<button class="gold" onclick="clockOutUI()">⏹ Clock Out</button>'
-    :'<button class="gold" onclick="clockInUI()">▶ Clock In</button>';
-  el.innerHTML=esc(myEmail)+' '+btn+' <small>'+(clockState.clockedIn
-    ?('🟢 Clocked in'+(clockState.sessionType==='correction-only'?' — correction-only':''))
-    :'⚪ Clocked out — login does not start timer')+' · '+jobRoleLabel(jobRole)+(myPerms.upload_lane?' · upload anytime, no clock':'')+' · site login up to 48 hours</small> <small id="liveSyncAsOf">🔄 Quiet sync 5 min</small>'; }
+    var legacy=clockState.clockedIn?'<button class="gold" onclick="clockOutUI()">Clock Out</button> ':'';
+    el.innerHTML=who+' '+legacy+'<span class="pill">'+(clockState.clockedIn?'Previous timer running':'No clock needed')+'</span> <span class="pill rolebadge">'+esc(jobRoleLabel(jobRole))+'</span> '+sync; return; }
+  var btn=clockState.clockedIn?'<button class="gold" onclick="clockOutUI()">Clock Out</button>'
+    :'<button class="gold" onclick="clockInUI()">Clock In</button>';
+  el.innerHTML=who+' '+btn+' <span class="pill">'+(clockState.clockedIn
+    ?('Clocked in'+(clockState.sessionType==='correction-only'?' · correction-only':''))
+    :'Clocked out')+'</span> <span class="pill rolebadge">'+esc(jobRoleLabel(jobRole))+'</span> '+sync; }
 function clockInUI(){ api('clockIn').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadQueue(true); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function clockOutUI(){ api('clockOut').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=capState.capReached; capState.capReached=!!capReached; capState.timerStopped=!!capReached; if(message) capState.message=message; if(capState.capReached&&!was) msg(capState.message||'Assigned hours reached — timer stopped. You may stay logged in; work actions are paused.',false); }
@@ -595,7 +633,7 @@ function liveSync(force){
     if(currentTab==='status') jobs.push(Promise.resolve(loadStatus()));
   }
   Promise.allSettled(jobs).then(function(){ liveSyncBusy=false;
-    var el=document.getElementById('liveSyncAsOf'); if(el)el.textContent='🔄 Live · synced '+phNow()+' PH · quiet refresh every 5 min';
+    var el=document.getElementById('liveSyncAsOf'); if(el)el.textContent='Quiet sync 5 min';
     stampStaffUpdated();
     if(!force) restoreStaffScroll(scrollY);
   });
@@ -745,7 +783,7 @@ function buildTabs(){
     ? '<p><b>🚫 No upload access yet.</b> Ask the owner to assign the upload role. Product Links stays reference-only.</p>' : '';
   document.getElementById('tabbar').innerHTML = tabs.map(function(t){
     return '<button id="tab-'+t[0]+'" onclick="showTab(\''+t[0]+'\')">'+t[1]+'</button>';
-  }).join('') + '<span class="spacer"></span><button class="ghost" onclick="logout()">Sign Out</button>';
+  }).join('');
   var keep = tabs.some(function(t){return t[0]===currentTab;}) ? currentTab : tabs[0][0];
   showTab(keep);
 }
@@ -1586,11 +1624,19 @@ function renderEarningsBar(){
   var el=document.getElementById('earningsBar'); if(!el) return;
   if(!myEmail||role==='owner'){ el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
-  if(typeof profileLoaded!=='undefined'&&!profileLoaded){ el.innerHTML='<b>💰 Earnings</b> <small>loading role + rate…</small>'; return; }
+  if(typeof profileLoaded!=='undefined'&&!profileLoaded){
+    el.innerHTML='<div class="kpistriphead"><span class="cutoffbadge">Active Cutoff</span></div><div class="kpigrid"><div class="kpicard"><span>Upload Earning</span><b>—</b><small>loading role + rate…</small></div><div class="kpicard"><span>Shopee Link Earning</span><b>—</b><small>loading…</small></div><div class="kpicard"><span>Latest Cutoff Earnings</span><b>—</b><small>loading…</small></div></div>';
+    return;
+  }
   var e=latestCutoffEarnings();
   var pp=myEarningsCache?pendingPaymentOf(myEarningsCache.payroll,myEarningsCache.rate):pendingPaymentOf(null,0);
   var rate=myEarningsCache?myEarningsCache.rate:pp.rate;
-  el.innerHTML=activeCutoffBadgeHtml()+'<br>🎬 <b>Upload earning: '+money3(e.uploadAmount)+'</b> <small>('+e.approved+' approved × $0.075)</small><br>🔗 <b>Shopee link earning: '+money3(e.linkAmount)+'</b> <small>('+e.hours+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr)</small><br>💰 <b>Latest Cutoff Earnings: '+money3(e.amount)+'</b> <small class="earnbeside">'+esc(e.win.label)+' (PH)</small>';
+  el.innerHTML='<div class="kpistriphead"><span class="cutoffbadge">Active Cutoff</span><small>'+esc(e.win.label)+' (PH)</small></div>'
+    +'<div class="kpigrid">'
+    +'<div class="kpicard"><span>Upload Earning</span><b>'+money3(e.uploadAmount)+'</b><small>'+e.approved+' approved × $0.075</small></div>'
+    +'<div class="kpicard"><span>Shopee Link Earning</span><b>'+money3(e.linkAmount)+'</b><small>'+e.hours+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr</small></div>'
+    +'<div class="kpicard"><span>Latest Cutoff Earnings</span><b>'+money3(e.amount)+'</b><small>'+esc(e.win.label)+' (PH)</small></div>'
+    +'</div>';
 }
 function pendingPaymentHtml(payroll,rate,perms){
   return latestCutoffEarningsHtml(payroll, rate);
