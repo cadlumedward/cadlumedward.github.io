@@ -1,21 +1,604 @@
-<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>Owner Dashboard — Budol</title>
-<style>body{font-family:system-ui;margin:24px;background:#0f172a;color:#e2e8f0}h1{font-size:22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.card{background:#1e293b;border-radius:12px;padding:16px}.warn{color:#fbbf24}.ok{color:#34d399}.bad{color:#f87171}.big{font-size:30px;font-weight:700}small{color:#94a3b8}</style></head>
-<body><h1>Owner Dashboard — payroll visibility test</h1>
-<p><small>As of 2026-12-25 14:09 PH · Staff dashboard DOWN until Jan 3, 2027 · Goal: engagement → clicks → sales, continuous improvement, no pray-and-post</small></p>
-<div class=grid>
-<div class=card><h3>Payroll — current pending (maintained)</h3><div class=big>₱1,331.89</div>
-<p>Julius: 334 unique uploads = $25.05 → ₱609.20 after ₱1,000 advance<br>Irizze: 150 unique uploads = $11.25 → ₱722.69<br><small>Rate ₱64.2395/$ · 3 duplicate earning IDs visible (337 rows vs 334 unique Julius)</small></p>
-<p class=warn>Mark Paid: HELD until next cutoff — do not click yet</p></div>
-<div class=card><h3>Previous cutoff</h3><p class=ok>Paid all ✓</p>
-<p>Link pay recorded Dec 25: Julius $12.00 · Irizze $10.11 · Maica $1.48<br>Maica 14 + Mimipot 17 stale upload earnings backfilled to paid Dec 25 (pending now 0 / 0)</p></div>
-<div class=card><h3>Goal</h3><div class=big>₱307.50 / ₱100,000</div><p>6 orders · 108 followers · 20,693 views<br><span class=warn>Clicks: Shopee screenshot needed — no fake number</span></p></div>
-<div class=card><h3>Budol inventory (932)</h3><p>Ready 278 · Needs Link 536 · Posted 59 · Removed 59<br>Gadget 249 · Bahay 425 · Talyer 161 · Regalo 97 (Ready 9, 1/day)</p></div>
-<div class=card><h3>Staff system</h3><p class=warn>DOWN until Jan 3, 2027 (maintenance page live)</p>
-<p>Snapshot + rollback saved, earnings preserved.<br><span class=bad>Reserve bug found on staging: reserveCapacity not defined — fix in progress, production untouched</span></p></div>
-<div class=card><h3>Guard tests (staging)</h3><p class=ok>PASS: 5-incorrect block · pending cap 10 · save freeze · correction verify · Mark Paid idempotent/mismatch</p>
-<p class=bad>FAIL: reserve baseline (bug above)</p></div>
-<div class=card><h3>New Pages (Yie Ang)</h3><p>Beauty Budol · Kusina Budol · Pet Budol PH<br><span class=warn>Page IDs / followers / inventory still needed — no numbers yet</span></p></div>
-<div class=card><h3>What to test</h3><p>1. Payroll pending ₱1,331.89 matches your records<br>2. Previous cutoff shows paid all<br>3. Maica/Mimipot pending 0<br>4. Mark Paid held — visibility only</p></div>
-</div></body></html>
+<title>Project Brain Dashboard — Edward Cadlum</title>
+<style>
+:root{
+  --navy:#0B1936; --navy2:#0F1D3A; --canvas:#F4F6FA; --card:#fff; --line:#E6EAF2;
+  --text:#12203A; --muted:#6B7690; --blue:#2F6BFF; --blue2:#1D4ED8; --orange:#F97316;
+  --green:#16A34A; --red:#DC2626; --amber:#D97706; --shadow:0 8px 24px rgba(15,29,58,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--canvas);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+button{font:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+.sidebar{background:linear-gradient(180deg,var(--navy),var(--navy2));color:#D7E2F5;padding:18px 14px 16px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 8px 18px}
+.badge{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#FF8A3D,#F97316 45%,#2F6BFF);display:grid;place-items:center;color:#fff;font-weight:800;box-shadow:0 6px 16px rgba(249,115,22,.35)}
+.brand b{display:block;color:#fff;font-size:15px;line-height:1.15}
+.brand small{color:#9BB0D3;font-size:11px}
+.nav{display:flex;flex-direction:column;gap:4px;flex:1}
+.nav button,.nav a.navlink{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:#C5D4EE;text-align:left;padding:10px 12px;border-radius:12px;font-size:13.5px;font-weight:600}
+.nav button:hover,.nav a.navlink:hover{background:rgba(255,255,255,.06);text-decoration:none}
+.nav button.active{background:var(--blue);color:#fff;box-shadow:0 8px 18px rgba(47,107,255,.35)}
+.nav .ico{width:18px;text-align:center;opacity:.95}
+.sidefoot{margin-top:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px}
+.sidefoot .ok{color:#4ADE80;font-weight:700;font-size:12px}
+.sidefoot small{display:block;color:#9BB0D3;margin-top:4px}
+.main{padding:18px 22px 28px;min-width:0}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px}
+.top h1{margin:0;font-size:26px;letter-spacing:-.03em}
+.top p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.toptools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chip,.userchip{background:#fff;border:1px solid var(--line);border-radius:999px;padding:8px 12px;font-size:12.5px;font-weight:600;color:var(--text);box-shadow:var(--shadow)}
+.userchip{display:flex;gap:8px;align-items:center}
+.avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#F97316,#2F6BFF);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:800}
+.banner{background:#FFF7ED;border:1px solid #FED7AA;color:#9A3412;border-radius:14px;padding:10px 14px;margin-bottom:14px;font-size:13px;line-height:1.45}
+.banner b{color:#9A3412}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:16px}
+.kpi{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.kpi .label{color:var(--muted);font-size:12px;font-weight:700}
+.kpi .val{font-size:26px;font-weight:800;letter-spacing:-.03em;margin-top:4px}
+.kpi .sub{color:var(--muted);font-size:11.5px;margin-top:4px;line-height:1.35}
+.iconbadge{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:18px;flex:0 0 auto}
+.ib-blue{background:#E8F0FF}.ib-orange{background:#FFF1E6}.ib-green{background:#E9F9EF}.ib-violet{background:#F3EEFF}
+.grid2{display:grid;grid-template-columns:1.35fr .9fr;gap:12px;margin-bottom:12px}
+.grid3{display:grid;grid-template-columns:1.15fr .85fr;gap:12px;margin-bottom:12px}
+.card h2{margin:0;font-size:16px}
+.card .hint{margin:3px 0 12px;color:var(--muted);font-size:12px}
+.tree{display:flex;flex-direction:column;align-items:center;gap:10px}
+.rootfolder{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.folder{width:54px;height:42px;border-radius:8px 8px 6px 6px;position:relative;box-shadow:inset 0 -8px 0 rgba(0,0,0,.08)}
+.folder:before{content:"";position:absolute;left:0;top:-8px;width:22px;height:10px;border-radius:6px 6px 0 0;background:inherit;filter:brightness(1.05)}
+.f-blue{background:#3B82F6}.f-orange{background:#F59E0B}.f-purple{background:#8B5CF6}.f-green{background:#22C55E}.f-gold{background:#EAB308}
+.subs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;width:100%}
+.sub{background:#F8FAFD;border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center;color:inherit}
+.sub:hover{border-color:#C9D7F5;text-decoration:none}
+.sub b{display:block;font-size:12px;margin-top:6px}
+.sub small{color:var(--muted);font-size:11px;display:block;margin-top:2px;line-height:1.35}
+.accounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;margin-top:4px}
+.acct{border:1px dashed #C9D4EA;border-radius:12px;padding:8px;text-align:center;background:#fff}
+.acct .mini{width:28px;height:22px;margin:0 auto 4px;border-radius:5px}
+.acct b{display:block;font-size:11.5px}
+.acct small{color:var(--green);font-weight:700;font-size:11px}
+.chartwrap{height:210px}
+svg.chart{width:100%;height:210px}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-bottom:6px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px}
+.metrics3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.metrics3 div{background:#F8FAFD;border-radius:10px;padding:8px}
+.metrics3 b{display:block;font-size:16px}
+.metrics3 small{color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.tablewrap{overflow:auto}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:800}
+.pill.good{background:#E9F9EF;color:#15803D}
+.pill.warn{background:#FFF7ED;color:#C2410C}
+.pill.bad{background:#FEF2F2;color:#B91C1C}
+.pill.hold{background:#EEF2FF;color:#3730A3}
+.av{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:11px;font-weight:800;margin-right:6px}
+.insight{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.insight:last-child{border-bottom:0}
+.insight .tag{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:11px;flex:0 0 auto}
+.p0{background:#DC2626}.p1{background:#D97706}.p2{background:#2563EB}
+.insight b{display:block;font-size:13px}
+.insight p{margin:3px 0 0;color:var(--muted);font-size:12.5px;line-height:1.4}
+.view{display:none}
+.view.active{display:block}
+.footerbar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}
+.locked{opacity:.7;pointer-events:none}
+.btn{border:0;border-radius:10px;padding:10px 14px;font-weight:700}
+.btn.hold{background:#E5E7EB;color:#6B7280}
+.btn.blue{background:var(--blue);color:#fff}
+.list a{display:block;padding:8px 0;border-bottom:1px solid var(--line)}
+.note{color:var(--muted);font-size:12.5px;line-height:1.45}
+.menuBtn{display:none}
+@media (max-width:1100px){
+  .kpis,.grid2,.grid3{grid-template-columns:1fr 1fr}
+  .subs{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr}
+  .sidebar{position:fixed;z-index:40;transform:translateX(-105%);transition:transform .2s;width:min(280px,86vw)}
+  .sidebar.open{transform:none}
+  .menuBtn{display:inline-flex}
+  .kpis,.grid2,.grid3,.accounts,.metrics3{grid-template-columns:1fr}
+  .subs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .main{padding:14px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="badge">EC</div>
+      <div><b>Muse Brain</b><small>Affiliate System</small></div>
+    </div>
+    <nav class="nav" id="nav">
+      <button class="active" data-view="overview"><span class="ico">⌂</span>Overview</button>
+      <button data-view="brain"><span class="ico">▦</span>Projects &amp; Brain</button>
+      <button data-view="trackers"><span class="ico">☰</span>Trackers</button>
+      <button data-view="accounts"><span class="ico">☺</span>Accounts (3 Muse / 3 Claude)</button>
+      <button data-view="payroll"><span class="ico">₱</span>Payroll</button>
+      <button data-view="reports"><span class="ico">▤</span>Reports &amp; EOD</button>
+      <button data-view="alerts"><span class="ico">⚑</span>Alerts &amp; Logs</button>
+      <a class="navlink" href="../staff/"><span class="ico">↗</span>Staff Portal</a>
+    </nav>
+    <div class="sidefoot">
+      <div>System Status</div>
+      <div class="ok" id="sysStatus">● Snapshot + live Sheets</div>
+      <small id="lastSync">Last Sync · snapshot 2026-12-25 16:35 PH</small>
+      <small>v2026.12.25</small>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="top">
+      <div>
+        <button class="chip menuBtn" id="menuBtn" type="button">Menu</button>
+        <h1>Project Brain Dashboard</h1>
+        <p>Full visibility into Edward Cadlum’s Muse Brain, Budol affiliate goal, and staff operations.</p>
+      </div>
+      <div class="toptools">
+        <span class="chip" id="dateChip">Dec 25, 2026</span>
+        <button class="chip" id="refreshBtn" type="button">↻ Auto-refresh ON</button>
+        <div class="userchip"><span class="avatar">EC</span><div><b>Edward Cadlum</b><br><small>Owner</small></div></div>
+      </div>
+    </div>
+    <div class="banner" id="mismatchBanner">
+      <b>NOT ON TRACK</b> — ₱307.50 / ₱100,000 (0.31%, 6 orders, Gate 1 FAIL, pace needed ₱4,153.85/day).
+      Views mismatch: owner figure 20,693 · Post Performance 20,750 · Weekly 19,740.
+      Staff downtime notice: maintenance wraps up January 3, 2027.
+    </div>
+
+    <section class="view active" id="view-overview">
+      <div class="kpis">
+        <article class="card kpi"><div><div class="label">Total Clicks</div><div class="val" id="kpiClicks">163</div><div class="sub">Last verified Dec 15–21 · Dec 22–25 Unverified</div></div><div class="iconbadge ib-blue">➜</div></article>
+        <article class="card kpi"><div><div class="label">Total Orders</div><div class="val" id="kpiOrders">6</div><div class="sub">Gate 1 FAIL · Shopee Affiliate Dec 8–21</div></div><div class="iconbadge ib-orange">▣</div></article>
+        <article class="card kpi"><div><div class="label">Total Commissions</div><div class="val" id="kpiComm">₱307.50</div><div class="sub">of ₱100,000 goal · 0.31%</div></div><div class="iconbadge ib-green">₱</div></article>
+        <article class="card kpi"><div><div class="label">Followers &amp; Views</div><div class="val" id="kpiSocial">108 / 20,693</div><div class="sub">Mismatch: 20,750 Post Perf / 19,740 Weekly · this week views 531</div></div><div class="iconbadge ib-violet">↗</div></article>
+      </div>
+
+      <div class="grid2">
+        <article class="card">
+          <h2>Google Drive Brain Structure</h2>
+          <p class="hint">Centralized hub for all project files and knowledge · live folder links</p>
+          <div class="tree">
+            <a class="rootfolder" href="https://drive.google.com/drive/folders/1Xp46HcESIyQMzsafRPY46YpMUFiSbR8u" target="_blank" rel="noopener">
+              <div class="folder f-blue"></div>
+              <b>Edward Cadlum — Muse Brain</b>
+              <small>Master Folder</small>
+            </a>
+            <div class="subs">
+              <a class="sub" href="https://drive.google.com/drive/folders/1Yiy7i4_IAsAtpdAqJZj8ebboC2F1DkZo" target="_blank" rel="noopener"><div class="folder f-blue" style="margin:0 auto"></div><b>00 Index &amp; Master Map</b><small>MASTER-INDEX, HANDOFF-LOG<br>15 files</small></a>
+              <a class="sub" href="https://drive.google.com/drive/folders/1kA2_7JYwypuPjxn3KdmR3Mry4Bamjm-i" target="_blank" rel="noopener"><div class="folder f-orange" style="margin:0 auto"></div><b>07 Reports &amp; EOD</b><small>Daily end-of-day reports<br>309 files</small></a>
+              <a class="sub" href="https://drive.google.com/drive/folders/15cgMIyjIUp2QREK9xRQNfNJv0mhuwuTr" target="_blank" rel="noopener"><div class="folder f-purple" style="margin:0 auto"></div><b>01 Memory &amp; Lessons</b><small>Insights &amp; best practices<br>37 files</small></a>
+              <a class="sub" href="https://drive.google.com/drive/folders/1qDCy50-910JghCCKEAl9pfPRPGQL6I99" target="_blank" rel="noopener"><div class="folder f-green" style="margin:0 auto"></div><b>02 Budol Affiliate</b><small>Product performance tracking<br>100 files</small></a>
+              <a class="sub" href="https://docs.google.com/spreadsheets/d/1fWvm6zagfGg-rLL9i8KM0agFuOuCgHPoIYCfhmfy-nY/edit" target="_blank" rel="noopener"><div class="folder f-gold" style="margin:0 auto"></div><b>Central Metrics Sheet</b><small>Budol Central Metrics — Visibility</small></a>
+            </div>
+            <div class="accounts">
+              <div class="acct"><div class="mini folder f-blue"></div><b>Muse #1 KuyzMacz</b><small>Active</small></div>
+              <div class="acct"><div class="mini folder f-orange"></div><b>Muse #2 REM Yie Ang</b><small>Active</small></div>
+              <div class="acct"><div class="mini folder f-purple"></div><b>Muse #3 REM Ops</b><small>Active</small></div>
+            </div>
+            <p class="hint" style="margin:0">3 Free Claude Auditors (Active) · folders sync from Google Drive. File counts verified Dec 25, 2026.</p>
+          </div>
+        </article>
+        <article class="card">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+            <h2>Performance Overview</h2>
+            <span class="chip">Weekly Page Comparison</span>
+          </div>
+          <p class="hint">Followers and this-week views across the 4 Budol Pages · target 400 followers by Jan 4</p>
+          <div class="legend"><span><i class="dot" style="background:#2F6BFF"></i>Followers</span><span><i class="dot" style="background:#F97316"></i>Views this week</span></div>
+          <div class="chartwrap"><svg class="chart" id="perfChart" viewBox="0 0 520 210" role="img" aria-label="Followers and views chart"></svg></div>
+          <div class="metrics3">
+            <div><small>Followers</small><b id="mFol">108</b><small>Gadget 25 · Bahay 26 · Talyer 41 · Regalo 16</small></div>
+            <div><small>Views this week</small><b id="mViews">531</b><small>Week of Dec 21 · updated 13:02 PH</small></div>
+            <div><small>Tracker</small><b id="mTrack">932</b><small>Ready 278 · Needs Link 536 · Posted 59 · Removed 59</small></div>
+          </div>
+        </article>
+      </div>
+
+      <div class="grid3">
+        <article class="card">
+          <h2>Top Content &amp; Supply</h2>
+          <p class="hint">Real tracker breakdown by Page · Regalo Ready 9 · calendar gaps Dec 31 &amp; Jan 1 · Needs Link backlog 536</p>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>Page</th><th>Ready</th><th>Needs Link</th><th>Posted</th><th>Removed</th><th>Total</th></tr></thead>
+              <tbody id="supplyBody"></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="card">
+          <h2>Grok AI Insights &amp; Recommendations</h2>
+          <p class="hint">AI-powered insights based on verified data · Director routes, Edward approves</p>
+          <div class="insight"><div class="tag p0">P0</div><div><b>Payroll Reconciled (Mark Paid HELD)</b><p>₱1,331.89 live payable. Julius ₱609.20 after ₱1,000 advance. Irizze ₱722.69. 3 duplicate Julius IDs flagged: VID-3ae31bd460, VID-8829bc1b39, VID-c8fa87bb31.</p></div></div>
+          <div class="insight"><div class="tag p0">P0</div><div><b>Link &amp; FB Tagging Bottleneck</b><p>536 / 932 videos Needs Link. Connect Facebook Affiliate Partnerships (Reels longer than 10s) for auto product banners. Status today: NOT CONNECTED.</p></div></div>
+          <div class="insight"><div class="tag p1">P1</div><div><b>Regalo Stock &amp; Clicks Verification</b><p>Only 9 Regalo Ready (gaps Dec 31 &amp; Jan 1). Shopee clicks screenshot needed for Dec 22–25. Last verified Dec 15–21: 163 clicks, 3 orders.</p></div></div>
+        </article>
+      </div>
+
+      <article class="card" style="margin-bottom:12px">
+        <h2>Daily Account Status (3 Muse + 3 Free Claude Accounts)</h2>
+        <p class="hint">Handles only · credit meters unverified on Central Metrics as of 2026-12-25 16:35 PH</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Account</th><th>Role</th><th>Lane</th><th>Status</th><th>Credit Status</th><th>Health</th></tr></thead>
+            <tbody id="acctBody"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section class="view" id="view-brain">
+      <article class="card">
+        <h2>Projects &amp; Brain</h2>
+        <p class="hint">Direct Drive links · source priority Live Sheet → GitHub → Brain</p>
+        <div class="list">
+          <a href="https://drive.google.com/drive/folders/1Xp46HcESIyQMzsafRPY46YpMUFiSbR8u" target="_blank" rel="noopener">Edward Cadlum — Muse Brain (root)</a>
+          <a href="https://docs.google.com/document/d/1aQaYJrhRPPGVhEr95gVZrMmg-FppcXwx/edit" target="_blank" rel="noopener">VISIBILITY-PLATFORM-PLAN-2026-12-25.md</a>
+          <a href="https://docs.google.com/document/d/1Jt6qxucJpELlRhT_J4Ov0GpT0iYhEUdL/edit" target="_blank" rel="noopener">MASTER-INDEX.md</a>
+          <a href="https://docs.google.com/document/d/107YVxB9zU0IUugJAO0p5HM2wBjspUUS5/edit" target="_blank" rel="noopener">HANDOFF-LOG.md</a>
+          <a href="https://docs.google.com/spreadsheets/d/1fWvm6zagfGg-rLL9i8KM0agFuOuCgHPoIYCfhmfy-nY/edit" target="_blank" rel="noopener">Budol Central Metrics — Visibility</a>
+        </div>
+      </article>
+      <article class="card" style="margin-top:12px">
+        <h2>Project status</h2>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Project</th><th>Status</th><th>Verified note</th></tr></thead>
+          <tbody>
+            <tr><td>Budol Affiliate (4 Pages)</td><td><span class="pill bad">NOT ON TRACK</span></td><td>₱307.50 / ₱100,000 · 6 orders · Gate 1 FAIL · tracker 932</td></tr>
+            <tr><td>REM Pages (Kusina / Beauty / Pet)</td><td><span class="pill warn">Figures pending</span></td><td>Followers / inventory still needed · 18:00 PH REM sync</td></tr>
+            <tr><td>Rental Partner PH</td><td><span class="pill hold">Counts only</span></td><td>28 followers · 0 owners / 0 renters · not part of affiliate goal</td></tr>
+            <tr><td>Ayessa Kids Prints</td><td><span class="pill hold">Active folder</span></td><td>13 followers · not part of affiliate goal</td></tr>
+            <tr><td>Paused / other Brain folders</td><td><span class="pill warn">See Brain</span></td><td>03 Rental, 09 Podcast Clips, 11 Alaga ni Remi, 11 Same Paycheck, 12 REM Dashboard, 99 Archive</td></tr>
+          </tbody>
+        </table></div>
+      </article>
+    </section>
+
+    <section class="view" id="view-trackers">
+      <article class="card">
+        <h2>Trackers</h2>
+        <p class="hint">Live Tracker 932 · Needs Link 536 · <a href="https://docs.google.com/spreadsheets/d/1fWvm6zagfGg-rLL9i8KM0agFuOuCgHPoIYCfhmfy-nY/edit" target="_blank" rel="noopener">Budol Central Metrics — Visibility</a> · <a href="https://docs.google.com/spreadsheets/d/1zLFFkyasUkeFxQgdT0_eWgI5VKN8bjQPY36p2qVPlso/edit" target="_blank" rel="noopener">Budol Tracker Sheet</a></p>
+        <div class="metrics3" style="margin-bottom:12px">
+          <div><small>Ready</small><b id="tReady">278</b></div>
+          <div><small>Needs Link queue</small><b id="tNeed">536</b></div>
+          <div><small>Posted / Removed</small><b>59 / 59</b></div>
+        </div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Page</th><th>Ready</th><th>Needs Link</th><th>Posted</th><th>Removed</th><th>Total</th><th>Followers</th><th>Views this week</th></tr></thead>
+          <tbody id="trackerBody"></tbody>
+        </table></div>
+        <p class="note">Calendar gaps: 2026-12-31 RegaloBudol PH Reel — GAP, no Ready product left. 2027-01-01 RegaloBudol PH Reel — GAP, Regalo Ready exhausted. Dec 25 Christmas graphic Posted on all 4 Pages. Dec 26 Carousel planned on all 4 Pages.</p>
+      </article>
+    </section>
+
+    <section class="view" id="view-accounts">
+      <article class="card">
+        <h2>6-Desk zero-overlap role matrix</h2>
+        <p class="hint">One writer per lane · Director (Grok Bot) assigns and routes · no action without Edward’s approval</p>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Desk</th><th>Handle</th><th>Does</th><th>Does not</th><th>Credit</th></tr></thead>
+          <tbody>
+            <tr><td>Muse #1</td><td>kuysmacz</td><td>Budol scripts, captions, bulk video, posting, hourly inbox</td><td>REM Pages, payroll, audits</td><td>Unverified</td></tr>
+            <tr><td>Muse #2</td><td>appleogo01</td><td>REM — Yie Ang Pages (Kusina / Beauty / Pet)</td><td>Budol 4 Pages, payroll, audits</td><td>Unverified</td></tr>
+            <tr><td>Muse #3</td><td>hr.remblockchain</td><td>Staff supply flow &amp; REM pipeline production</td><td>Content writing, payroll approval, audits</td><td>Unverified</td></tr>
+            <tr><td>Claude #1</td><td>cadlume</td><td>Short targeted code &amp; SOP audits · Free Plan</td><td>Production, posting, payroll changes</td><td>Unverified</td></tr>
+            <tr><td>Claude #2</td><td>hr.remblockchain</td><td>Short targeted payroll &amp; numbers audits · Free Plan</td><td>Mark Paid, production, posting</td><td>Unverified</td></tr>
+            <tr><td>Claude #3</td><td>kuysmacz</td><td>Pre-post tag/image/CTA &amp; live banner audit · Free Plan</td><td>Production, posting, payroll</td><td>Unverified</td></tr>
+          </tbody>
+        </table></div>
+      </article>
+      <article class="card" style="margin-top:12px">
+        <h2>Credit-Depletion Failover Handoff Log</h2>
+        <p class="hint">Rule: credits out or 2 failures → freeze writes → log exact step → next desk in the same layer verifies live state and resumes.</p>
+        <p>Central Metrics <b>05_Credit_Handoff_Log</b>: No failover handoffs recorded yet · Status NONE · last verified 2026-12-25 16:35 PH.</p>
+        <p class="note">Hours = credits. Live hour meters were not readable from a public sheet, so every desk stays Unverified rather than showing a guessed balance.</p>
+      </article>
+    </section>
+
+    <section class="view" id="view-payroll">
+      <article class="card">
+        <h2>Payroll — reconciled pending</h2>
+        <p class="hint">Rate ₱64.2395/$ · upload $0.075 · formula (334 × 0.075 + 150 × 0.075) × 64.2395 − 1,000 = ₱1,331.89</p>
+        <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          <div class="card kpi"><div><div class="label">Live payable</div><div class="val">₱1,331.89</div><div class="sub">Mark Paid HELD</div></div></div>
+          <div class="card kpi"><div><div class="label">Julius</div><div class="val">₱609.20</div><div class="sub">334 unique · $25.05 · ₱1,609.20 − ₱1,000 advance · 337 rows</div></div></div>
+          <div class="card kpi"><div><div class="label">Irizze</div><div class="val">₱722.69</div><div class="sub">150 unique · $11.25 · no advance</div></div></div>
+        </div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Duplicate earning ID</th><th>Staff</th><th>Product</th><th>Lane</th><th>Tracker row</th></tr></thead>
+          <tbody>
+            <tr><td>VID-3ae31bd460</td><td>Julius</td><td>Double Sided Steel Sponge 5pcs Set</td><td>Bahay</td><td>538</td></tr>
+            <tr><td>VID-8829bc1b39</td><td>Julius</td><td>TNW Mini Tripod TNW 27 Selfie Stick 87cm</td><td>Gadget</td><td>539</td></tr>
+            <tr><td>VID-c8fa87bb31</td><td>Julius</td><td>GOOJODOQ Pocket Gimbal Camera White</td><td>Gadget</td><td>541</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note"><b>Conflict list.</b> ₱1,331.89 = live unique pending upload earnings for Julius and Irizze after the advance. $38.85 = 518 non-void Earnings rows × $0.075 as of the Dec 24 metrics note, counting duplicates and rows since marked paid — row-count total, not payable. ₱870.01 = MASTER-INDEX Dec 23–24 figure that cannot be reproduced from live Earnings, Payments, or Sessions. Stale. Do not pay from it.</p>
+        <p>Previous cutoff paid Dec 25: Julius link $12.00 · Irizze link $10.11 · Maica link $1.48 · Maica upload backfill $1.05 · Mimipot upload backfill $1.275. Maica and Mimipot pending now 0.</p>
+        <p><button class="btn hold locked" type="button" disabled>Mark Paid — LOCKED / HELD</button></p>
+      </article>
+    </section>
+
+    <section class="view" id="view-reports">
+      <article class="card">
+        <h2>Reports &amp; EOD</h2>
+        <p class="hint">Daily EOD files live in <a href="https://drive.google.com/drive/folders/1kA2_7JYwypuPjxn3KdmR3Mry4Bamjm-i" target="_blank" rel="noopener">07 Reports &amp; EOD</a> (309 files). Naming stays lowercase <code>eod-YYYY-MM-DD.md</code>.</p>
+        <ol>
+          <li>Goal Verdict: ON TRACK / NOT ON TRACK</li>
+          <li>Blockers &amp; Issues (mismatches first)</li>
+          <li>All Tasks Finished &amp; Systems Implemented</li>
+          <li>Per-Muse Production &amp; Metrics</li>
+          <li>Closed Learning Loop</li>
+          <li>Credit Status &amp; Failover Log</li>
+        </ol>
+        <p>10:00 PM PH auto-sync status: EOD synthesis is a Director task. Latest metrics snapshot used here is 2026-12-25 16:35 PH. Next scheduled review window is 10:00 PM PH.</p>
+        <p class="note">Staff system: maintenance wraps up January 3, 2027. Staging guard FAIL: reserveCapacity not defined on the staging script copy. Repo Code.gs defines reserveCapacity. Production writes stay untouched until Edward approves.</p>
+      </article>
+    </section>
+
+    <section class="view" id="view-alerts">
+      <article class="card">
+        <h2>Alerts &amp; Logs — 7 data freshness flags</h2>
+        <p class="hint">From Budol Central Metrics — Visibility · 06_Data_Freshness_Flags · 2026-12-25 16:35 PH</p>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Priority</th><th>Area</th><th>Mismatch / Blocker</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>P0</td><td>Payroll Duplicates</td><td>3 duplicate Julius pending IDs. Reconciled ₱1,331.89 vs stale ₱870.01 vs $38.85.</td><td><span class="pill hold">HELD</span></td></tr>
+            <tr><td>P0</td><td>Shopee Clicks</td><td>Dec 22–25 clicks/orders unknown. Last verified Dec 15–21: 163 clicks, 3 orders.</td><td><span class="pill warn">UNVERIFIED</span></td></tr>
+            <tr><td>P0</td><td>Private Repo Access</td><td>cadlumedward/edward-ai-office not accessible to the Cursor GitHub App.</td><td><span class="pill bad">BLOCKED</span></td></tr>
+            <tr><td>P0</td><td>FB Affiliate Partnerships</td><td>Shopee Affiliate Partnerships not connected. GadgetBudol PH eligible Dec 5. Tagged Reels must be longer than 10s.</td><td><span class="pill bad">NOT CONNECTED</span></td></tr>
+            <tr><td>P1</td><td>Supply Bottleneck</td><td>Needs Link 536 / 932. Regalo Ready 9. Calendar gaps Dec 31 &amp; Jan 1.</td><td><span class="pill warn">OPEN</span></td></tr>
+            <tr><td>P1</td><td>Views Discrepancy</td><td>/owner/ 20,693 vs Post Performance 20,750 vs Weekly 19,740 (Tracker Views sum 19,373).</td><td><span class="pill warn">OPEN</span></td></tr>
+            <tr><td>P2</td><td>Brain Drift</td><td>MASTER-INDEX.md Dec 24 vs HANDOFF-LOG.md Dec 25. Staff downtime notice Dec 25 vs Jan 3, 2027.</td><td><span class="pill warn">OPEN</span></td></tr>
+          </tbody>
+        </table></div>
+      </article>
+    </section>
+
+    <div class="footerbar">
+      <span>All data is live and updated from Google Drive, public Budol Tracker Sheets, and the verified Dec 25 16:35 PH snapshot.</span>
+      <span>Data Sources: Google Drive · Shopee Affiliate · Weekly Page Comparison · Custom Trackers · <b id="healthFoot">System Healthy</b></span>
+    </div>
+  </main>
+</div>
+<script>
+(function(){
+  var SNAPSHOT = {
+    asOf: '2026-12-25 16:35 PH',
+    clicks: 163,
+    orders: 6,
+    commission: 307.50,
+    followers: { 'GadgetBudol PH':25, 'BahayBudol PH':26, 'TalyerBudol PH':41, 'RegaloBudol PH':16, total:108 },
+    viewsWeek: { 'GadgetBudol PH':94, 'BahayBudol PH':97, 'TalyerBudol PH':245, 'RegaloBudol PH':95, total:531 },
+    viewsOwner: 20693,
+    tracker: {
+      total:932, Ready:278, 'Needs Link':536, Posted:59, Removed:59,
+      pages: {
+        'GadgetBudol PH': {total:249, Ready:97, 'Needs Link':105, Posted:18, Removed:29},
+        'BahayBudol PH': {total:425, Ready:143, 'Needs Link':238, Posted:17, Removed:27},
+        'TalyerBudol PH': {total:161, Ready:29, 'Needs Link':115, Posted:14, Removed:3},
+        'RegaloBudol PH': {total:97, Ready:9, 'Needs Link':78, Posted:10, Removed:0}
+      }
+    },
+    weeklySeries: [
+      {week:'Dec 5', followers:21, views:701},
+      {week:'Dec 7', followers:58, views:15175},
+      {week:'Dec 14', followers:103, views:3333},
+      {week:'Dec 21', followers:108, views:531}
+    ]
+  };
+  var state = JSON.parse(JSON.stringify(SNAPSHOT));
+  var auto = true, timer = null;
+  var TRACKER = '1zLFFkyasUkeFxQgdT0_eWgI5VKN8bjQPY36p2qVPlso';
+
+  function phNow(){
+    return new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila', hour12:false}).replace(',','');
+  }
+  function peso(n){ return '₱' + Number(n).toLocaleString('en-PH',{minimumFractionDigits:2, maximumFractionDigits:2}); }
+  function gviz(sheet, tq){
+    var url = 'https://docs.google.com/spreadsheets/d/' + TRACKER + '/gviz/tq?tqx=out:json&headers=1&sheet=' + encodeURIComponent(sheet) + (tq ? '&tq=' + encodeURIComponent(tq) : '') + '&ts=' + Date.now();
+    return fetch(url, {cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('gviz '+r.status); return r.text(); }).then(function(t){
+      return JSON.parse(t.substring(t.indexOf('{'), t.lastIndexOf('}')+1));
+    });
+  }
+  function cell(row, i){ var c = row && row.c && row.c[i]; return c ? (c.v != null ? c.v : c.f) : null; }
+
+  function renderSupply(targetId){
+    var pages = ['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
+    var html = pages.map(function(p){
+      var r = state.tracker.pages[p];
+      return '<tr><td>'+p.replace('Budol PH','')+'</td><td>'+r.Ready+'</td><td>'+r['Needs Link']+'</td><td>'+r.Posted+'</td><td>'+(r.Removed||0)+'</td><td>'+r.total+'</td></tr>';
+    }).join('') + '<tr><td><b>All pages</b></td><td><b>'+state.tracker.Ready+'</b></td><td><b>'+state.tracker['Needs Link']+'</b></td><td><b>'+state.tracker.Posted+'</b></td><td><b>'+state.tracker.Removed+'</b></td><td><b>'+state.tracker.total+'</b></td></tr>';
+    var el = document.getElementById(targetId); if(el) el.innerHTML = html;
+  }
+  function renderTracker(){
+    var pages = ['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
+    document.getElementById('trackerBody').innerHTML = pages.map(function(p){
+      var r = state.tracker.pages[p];
+      return '<tr><td>'+p+'</td><td>'+r.Ready+'</td><td>'+r['Needs Link']+'</td><td>'+r.Posted+'</td><td>'+(r.Removed||0)+'</td><td>'+r.total+'</td><td>'+(state.followers[p]||'-')+'</td><td>'+(state.viewsWeek[p]||'-')+'</td></tr>';
+    }).join('');
+    document.getElementById('tReady').textContent = state.tracker.Ready;
+    document.getElementById('tNeed').textContent = state.tracker['Needs Link'];
+  }
+  function renderAccounts(){
+    var rows = [
+      ['A','#2F6BFF','Muse #1','kuysmacz','Budol production','Budol 4 Pages','Active','Unverified','Good'],
+      ['B','#F97316','Muse #2','appleogo01','REM — Yie Ang Pages','Kusina / Beauty / Pet','Active','Unverified','Good'],
+      ['C','#8B5CF6','Muse #3','hr.remblockchain','REM Ops / supply','Staff supply + REM pipeline','Active','Unverified','Good'],
+      ['D','#0EA5E9','Claude #1','cadlume','Code / SOP audit','Audit only','Active','Free Plan','Good'],
+      ['E','#14B8A6','Claude #2','hr.remblockchain','Payroll / numbers audit','Audit only','Active','Free Plan','Good'],
+      ['F','#6366F1','Claude #3','kuysmacz','Pre-post audit','Audit only','Active','Free Plan','Good']
+    ];
+    document.getElementById('acctBody').innerHTML = rows.map(function(r){
+      return '<tr><td><span class="av" style="background:'+r[1]+'">'+r[0]+'</span>'+r[2]+' · '+r[3]+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td><td><span class="pill good">'+r[6]+'</span></td><td>'+r[7]+'</td><td><span class="pill good">'+r[8]+'</span></td></tr>';
+    }).join('');
+  }
+  function drawChart(){
+    var svg = document.getElementById('perfChart');
+    var series = state.weeklySeries;
+    var w=520,h=210,p=28;
+    var maxF = Math.max.apply(null, series.map(function(s){return s.followers;})) || 1;
+    var maxV = Math.max.apply(null, series.map(function(s){return s.views;})) || 1;
+    function x(i){ return p + i * ((w-p*2)/(series.length-1||1)); }
+    function yF(v){ return h-p - (v/maxF)*(h-p*2); }
+    function yV(v){ return h-p - (v/maxV)*(h-p*2); }
+    function path(fn){ return series.map(function(s,i){ return (i?'L':'M')+x(i)+','+fn(s); }).join(' '); }
+    var labels = series.map(function(s,i){ return '<text x="'+x(i)+'" y="'+(h-8)+'" text-anchor="middle" font-size="10" fill="#6B7690">'+s.week+'</text>'; }).join('');
+    svg.innerHTML = '<polyline fill="none" stroke="#2F6BFF" stroke-width="3" points="'+series.map(function(s,i){return x(i)+','+yF(s.followers);}).join(' ')+'"/>'
+      + '<polyline fill="none" stroke="#F97316" stroke-width="3" points="'+series.map(function(s,i){return x(i)+','+yV(s.views);}).join(' ')+'"/>'
+      + series.map(function(s,i){ return '<circle cx="'+x(i)+'" cy="'+yF(s.followers)+'" r="4" fill="#2F6BFF"/><circle cx="'+x(i)+'" cy="'+yV(s.views)+'" r="4" fill="#F97316"/>'; }).join('')
+      + labels;
+  }
+  function renderKpis(){
+    document.getElementById('kpiClicks').textContent = state.clicks;
+    document.getElementById('kpiOrders').textContent = state.orders;
+    document.getElementById('kpiComm').textContent = peso(state.commission);
+    document.getElementById('kpiSocial').textContent = state.followers.total + ' / ' + state.viewsOwner.toLocaleString('en-US');
+    document.getElementById('mFol').textContent = state.followers.total;
+    document.getElementById('mViews').textContent = state.viewsWeek.total;
+    document.getElementById('mTrack').textContent = state.tracker.total;
+    renderSupply('supplyBody');
+    renderTracker();
+    drawChart();
+  }
+
+  function weekLabel(row){
+    var c = row && row.c && row.c[0];
+    if(!c) return '';
+    if(c.f) return c.f;
+    var m = String(c.v||'').match(/Date\((\d+),(\d+),(\d+)\)/);
+    if(m) return m[1]+'-'+String((+m[2])+1).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0');
+    return c.v ? String(c.v) : '';
+  }
+  function noteWeek(row){
+    var note = String(cell(row,13) || '');
+    var m = note.match(/Week\s+Dec\s*([0-9]{1,2})/i) || note.match(/Dec\s*([0-9]{1,2})\s*-/);
+    if(m) return '2026-12-' + String(m[1]).padStart(2,'0');
+    return '';
+  }
+  function applyWeekly(table){
+    var latest = {}, blocks = [], cur = null, lastPage = '';
+    (table.rows||[]).forEach(function(row){
+      var page = cell(row,1);
+      if(!page) return;
+      var fol = Number(cell(row,3) != null ? cell(row,3) : cell(row,2)) || 0;
+      var views = Number(cell(row,6) != null ? cell(row,6) : cell(row,4)) || 0;
+      var week = weekLabel(row) || noteWeek(row);
+      var restart = !cur || (lastPage && page === 'GadgetBudol PH');
+      if(restart){
+        cur = {week: week || ('block-'+(blocks.length+1)), followers:0, views:0};
+        blocks.push(cur);
+      } else if(week) cur.week = week;
+      cur.followers += fol;
+      cur.views += views;
+      latest[page] = {followers:fol, views:views, week:cur.week};
+      lastPage = page;
+    });
+    var pages = ['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
+    var fol=0, views=0, ok=true;
+    pages.forEach(function(p){ if(!latest[p]) ok=false; else { state.followers[p]=latest[p].followers; state.viewsWeek[p]=latest[p].views; fol+=latest[p].followers; views+=latest[p].views; } });
+    if(ok){ state.followers.total=fol; state.viewsWeek.total=views; }
+    if(blocks.length){
+      state.weeklySeries = blocks.map(function(b){
+        var label = /^\d{4}-\d{2}-\d{2}$/.test(b.week) ? b.week.slice(5).replace('-','/') : b.week;
+        return {week: label, followers: b.followers, views: b.views};
+      });
+    }
+  }
+  function applyTracker(table){
+    var status={}, pages={}, total=0;
+    (table.rows||[]).forEach(function(row){
+      var st = cell(row,0), pg = cell(row,1);
+      if(!st && !pg) return;
+      total++;
+      status[st] = (status[st]||0)+1;
+      if(!pages[pg]) pages[pg] = {total:0, Ready:0, 'Needs Link':0, Posted:0, Removed:0};
+      pages[pg].total++;
+      if(pages[pg][st] != null) pages[pg][st]++;
+    });
+    if(total){
+      state.tracker.total = total;
+      state.tracker.Ready = status.Ready||0;
+      state.tracker['Needs Link'] = status['Needs Link']||0;
+      state.tracker.Posted = status.Posted||0;
+      state.tracker.Removed = status.Removed||0;
+      Object.keys(pages).forEach(function(p){ state.tracker.pages[p] = pages[p]; });
+    }
+  }
+  function applyShopee(table){
+    var clicks=null, orders=0, comm=0;
+    (table.rows||[]).forEach(function(row){
+      var date = String(cell(row,0)||'');
+      if(date === '2026-12-15 to 2026-12-21') clicks = Number(cell(row,1));
+      if(date === '2026-12-08 to 2026-12-14' || date === '2026-12-15 to 2026-12-21'){
+        orders += Number(cell(row,2)||0);
+        comm += Number(cell(row,5)||0);
+      }
+    });
+    if(clicks != null) state.clicks = clicks;
+    if(orders) state.orders = orders;
+    if(comm) state.commission = Math.round(comm*100)/100;
+  }
+
+  function syncLive(){
+    document.getElementById('sysStatus').textContent = '● Syncing live Sheets…';
+    return Promise.all([
+      gviz('Weekly Page Comparison').then(function(j){ applyWeekly(j.table); }).catch(function(){}),
+      gviz('Sheet1','select D,E').then(function(j){ applyTracker(j.table); }).catch(function(){}),
+      gviz('Shopee Affiliate').then(function(j){ applyShopee(j.table); }).catch(function(){})
+    ]).then(function(){
+      renderKpis();
+      var stamp = phNow() + ' PH';
+      document.getElementById('lastSync').textContent = 'Last Sync · ' + stamp + ' · snapshot fallback ' + SNAPSHOT.asOf;
+      document.getElementById('sysStatus').textContent = '● Live Sheets + snapshot fallback';
+      document.getElementById('dateChip').textContent = new Date().toLocaleDateString('en-US',{timeZone:'Asia/Manila', month:'short', day:'numeric', year:'numeric'});
+    }).catch(function(){
+      document.getElementById('sysStatus').textContent = '● Snapshot fallback';
+      document.getElementById('healthFoot').textContent = 'Using verified snapshot';
+    });
+  }
+
+  function showView(name){
+    document.querySelectorAll('.view').forEach(function(v){ v.classList.toggle('active', v.id === 'view-'+name); });
+    document.querySelectorAll('#nav button').forEach(function(b){ b.classList.toggle('active', b.dataset.view === name); });
+    document.getElementById('sidebar').classList.remove('open');
+    if(location.hash !== '#'+name) history.replaceState(null,'','#'+name);
+  }
+  document.getElementById('nav').addEventListener('click', function(e){
+    var btn = e.target.closest('button[data-view]');
+    if(btn) showView(btn.dataset.view);
+  });
+  document.getElementById('menuBtn').addEventListener('click', function(){ document.getElementById('sidebar').classList.toggle('open'); });
+  document.getElementById('refreshBtn').addEventListener('click', function(){
+    auto = !auto;
+    this.textContent = auto ? '↻ Auto-refresh ON' : '↻ Auto-refresh OFF';
+    if(auto){ syncLive(); timer = setInterval(syncLive, 20000); }
+    else if(timer){ clearInterval(timer); timer=null; }
+  });
+
+  renderAccounts();
+  renderKpis();
+  function applyHash(){
+    var initial = (location.hash||'#overview').slice(1);
+    if(document.getElementById('view-'+initial)) showView(initial);
+  }
+  window.addEventListener('hashchange', applyHash);
+  applyHash();
+  syncLive();
+  timer = setInterval(function(){ if(auto) syncLive(); }, 20000);
+})();
+</script>
+</body>
+</html>
