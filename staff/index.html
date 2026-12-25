@@ -84,6 +84,13 @@ button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
 .ownernav button{background:#EEF2F8;color:var(--muted);flex:1 1 auto;min-height:38px}
 .ownernav button.active{background:var(--blue);color:#fff}
 .menuBtn{display:none}
+.cutoffbadge{display:inline-block;background:#E8F0FF;color:var(--navy);border:1px solid #C9D8FF;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:800;margin:6px 0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.cutoffrow{margin:6px 0 10px}
+.pastcutoff{margin-top:12px;border:1px dashed var(--line);border-radius:12px;padding:8px 12px;background:#F8FAFD}
+.pastcutoff summary{cursor:pointer;color:var(--muted);font-weight:700}
+.earnbeside{font-size:13px;color:var(--muted);font-weight:600;margin-left:6px;overflow-wrap:anywhere}
+#earningsBar,.simple{max-width:100%;overflow-wrap:anywhere}
+header,.maincol,.shell{max-width:100%;min-width:0}
 .sopstrip{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
 .sopchip{background:#F8FAFD;border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:140px;flex:1 1 140px}
 .sopchip b{display:block;font-size:13px;color:var(--navy)}
@@ -97,12 +104,13 @@ button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
 .sopblock{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
 .sopblock h3{margin:0 0 8px;font-size:15px}
 @media (max-width:860px){.sopcompare,.sopgrid{grid-template-columns:1fr}}
-@media (max-width:980px){header{grid-template-columns:auto minmax(0,1fr)}header p{display:none}.headtools{grid-column:1/-1;justify-content:flex-start}#earningsBar{grid-column:1/-1;width:100%;max-width:none}}
+@media (max-width:980px){header{grid-template-columns:auto minmax(0,1fr)}header p{display:none}.headtools{grid-column:1/-1;justify-content:flex-start}#who,#earningsBar{grid-column:1/-1;width:100%;max-width:none;min-width:0}}
 @media (max-width:860px){
   .shell{grid-template-columns:1fr}
   .sidebar{position:fixed;z-index:40;transform:translateX(-105%);transition:transform .2s;width:min(280px,86vw)}
   .sidebar.open{transform:none}
-  .menuBtn{display:inline-flex}
+  .menuBtn{display:inline-flex;width:auto;max-width:max-content;justify-self:start}
+  header h1{min-width:0}
   .deskgrid,.bigstats{grid-template-columns:1fr 1fr}
 }
 
@@ -162,12 +170,12 @@ button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
 <button class="gold" id="capUploadBtn" onclick="uploadVideoUI()">Upload videos</button>
 <button class="ghost hidden" id="capRetryBtn" onclick="retryFailedUploads()">Retry failed</button>
 <div id="capResult"></div></section>
-<section class="card"><h2>My uploads</h2><div id="uploadEarningBox"></div><div id="myVideos"><p><small>Loading…</small></p></div>
+<section class="card"><h2>My uploads</h2><p class="cutoffrow" id="uploadCutoffBadge"></p><div id="uploadEarningBox"></div><div id="myVideos"><p><small>Loading…</small></p></div>
 <button class="ghost" onclick="loadMyVideos()">Refresh</button></section>
 </div>
 
 <div id="panel-shift" class="tabpanel hidden">
-<section class="card"><h2>My Shift &amp; Earnings</h2><p><small id="shiftWorkflow">✅ Workflow: Clock In → Reserve → Save link → Clock Out</small></p><div id="noRoleMsg"></div><div id="mystats"></div>
+<section class="card"><h2>My Shift &amp; Earnings</h2><p class="cutoffrow" id="shiftCutoffBadge"></p><p><small id="shiftWorkflow">✅ Workflow: Clock In → Reserve → Save link → Clock Out</small></p><div id="noRoleMsg"></div><div id="mystats"></div>
 <button class="ghost" onclick="logout()">Log out (does not clock out)</button></section>
 </div>
 
@@ -596,8 +604,45 @@ function api(action, extra, tries){
     throw e;
   });
 }
-function saveSession(){ localStorage.setItem(wsKey('tok'),token); localStorage.setItem(wsKey('role'),role); localStorage.setItem(wsKey('email'),myEmail); }
-function clearSession(){ localStorage.removeItem(wsKey('tok')); localStorage.removeItem(wsKey('role')); localStorage.removeItem(wsKey('email')); localStorage.removeItem(wsKey('mustChange')); sessionStorage.removeItem('tok'); token=''; role=''; myEmail=''; }
+var STAFF_SESSION_MS=172800000;
+function staffSessionKey(){ return wsKey('session'); }
+function readStaffSession(){
+  try{
+    var raw=localStorage.getItem(staffSessionKey());
+    if(!raw) return null;
+    var parsed=JSON.parse(raw);
+    if(parsed && typeof parsed.exp==='number' && Date.now()<parsed.exp) return parsed;
+    return null;
+  }catch(e){ return null; }
+}
+function saveSession(refreshExp){
+  localStorage.setItem(wsKey('tok'),token);
+  localStorage.setItem(wsKey('role'),role);
+  localStorage.setItem(wsKey('email'),myEmail);
+  var existing=readStaffSession();
+  var exp=(refreshExp || !existing) ? (Date.now()+STAFF_SESSION_MS) : existing.exp;
+  var hash=(existing && existing.hash) || '';
+  var write=function(nextHash){
+    try{ localStorage.setItem(staffSessionKey(), JSON.stringify({hash:nextHash||'', exp:exp})); }catch(e){}
+  };
+  write(hash);
+  if(myEmail && typeof sha256HexLocal==='function'){
+    sha256HexLocal(String(myEmail).trim().toLowerCase()).then(function(hex){ if(token) write(hex); }).catch(function(){});
+  }
+}
+function clearSession(){
+  localStorage.removeItem(wsKey('tok'));
+  localStorage.removeItem(wsKey('role'));
+  localStorage.removeItem(wsKey('email'));
+  localStorage.removeItem(wsKey('mustChange'));
+  localStorage.removeItem(wsKey('exp'));
+  localStorage.removeItem(staffSessionKey());
+  sessionStorage.removeItem('tok');
+  sessionStorage.removeItem('role');
+  sessionStorage.removeItem('email');
+  sessionStorage.removeItem(staffSessionKey());
+  token=''; role=''; myEmail='';
+}
 function enterApp(mustChange){
   lastActivity=Date.now();
   renderClockBar();
@@ -609,8 +654,28 @@ function enterApp(mustChange){
   loadAll();
 }
 function restoreSession(){
-  if (!token) return;
+  var session=null, raw=null;
+  try{
+    raw=localStorage.getItem(staffSessionKey());
+    session=raw?JSON.parse(raw):null;
+  }catch(e){
+    clearSession();
+    return;
+  }
+  if (!token){
+    if(raw) clearSession();
+    return;
+  }
   if (role==='owner'){ clearSession(); msg('Staff login only.', false); return; }
+  if(raw){
+    if(!(session && typeof session.exp==='number' && Date.now()<session.exp)){
+      clearSession();
+      return;
+    }
+  } else {
+    // Legacy localStorage login without exp: keep the session and stamp a 48-hour expiry.
+    saveSession();
+  }
   // Show the app immediately from saved session; validate in background.
   // Only an explicit auth error ends the session — transient/network/backend
   // errors must never log the user out.
@@ -631,7 +696,7 @@ function login(){
     if(lb){lb.disabled=false;lb.textContent='Log in';}
     if(!r.ok) return msg(r.error);
     if(r.role==='owner'){ token=r.token; api('logout').catch(function(){}); clearSession(); return msg('Staff login only.'); }
-    token = r.token; role = r.role; myEmail = r.email; saveSession();
+    token = r.token; role = r.role; myEmail = r.email; saveSession(true);
     if (r.mustChange) localStorage.setItem(wsKey('mustChange'),'1'); else localStorage.removeItem(wsKey('mustChange'));
     if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
     applyCap(r.cap,r.capReached,r.message); applyClock(r);
@@ -665,6 +730,7 @@ function showTab(name){
   if (name==='owner') loadOwner();
   if (name==='shift') loadStats();
   if (name==='capturer') loadMyVideos();
+  renderCutoffBadges();
   trackTabVisit(name);
 }
 
@@ -720,11 +786,9 @@ function changePw(){
 }
 async function logout(){
   if(role!=='owner'&&clockRequired()&&clockState.clockedIn&&!await uiConfirm('You are still CLOCKED IN. Logging out of the site does NOT clock you out — earnings timer keeps running. Log out anyway?')) return;
-  api('logout').catch(function(){ return {}; }).then(function(r){
-    clearSession();
-    msg(r.message||'Logged out.', true);
-    setTimeout(function(){ location.reload(); }, 1500);
-  });
+  if(token) api('logout').catch(function(){ return {}; });
+  clearSession();
+  location.reload();
 }
 function loadAll(){ document.querySelectorAll('.payoutDate').forEach(function(el){ el.textContent=nextPayoutLabel(); }); if(role==='owner'||myPerms.link_lane) loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); } // queue first: reserve must not wait behind stats/status
 function fmtDurH(h){ var m=Math.round((Number(h)||0)*60); return Math.floor(m/60)+':'+('0'+(m%60)).slice(-2); }
@@ -760,8 +824,11 @@ function insertionsTable(ins, editable){
     ins.map(function(x){ return '<tr data-logrow="Insertions-'+x.sheetRow+'"><td>'+esc(fmtDT(x.datetime))+'</td><td>'+esc(x.product)+'</td><td>'+(x.link?'<a href="'+esc(safeUrl(x.link))+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td>'+(editable?(x.sheetRow?'<td><button class="ghost" onclick="deleteLogRow(\'Insertions\','+x.sheetRow+')">Delete</button></td>':'<td></td>'):'')+'</tr>'; }).join('')+'</table></div>';
 }
 function currentLogsHtml(stats, editable){
-  return '<p><small><b>Current period logs</b> (since last payment'+(stats.currentPeriodSince&&stats.currentPeriodSince!=='start'?' · '+stats.currentPeriodSince:'')+') — paid logs are archived under payment history below.</small></p>'+
-    sessionsTable(stats.sessions, editable)+adjustmentsHtml(stats)+insertionsTable(stats.insertions, editable);
+  var win=activeCutoffWindow();
+  var sessions=(stats.sessions||[]).filter(function(x){ return sessionInActiveCutoff(x, win); });
+  var insertions=(stats.insertions||[]).filter(function(x){ return stampInActiveCutoff(x.datetime, win); });
+  return '<p><small><b>Active cutoff logs</b> · '+esc(win.label)+' (PH) — prior cutoff rows stay in history and are never deleted.</small></p>'+
+    sessionsTable(sessions, editable)+adjustmentsHtml(stats)+insertionsTable(insertions, editable);
 }
 function paymentHistoryHtml(payroll){
   if(!payroll||!payroll.history||!payroll.history.length) return '<p><small>No payment history yet.</small></p>';
@@ -785,16 +852,17 @@ function loadArchive(paymentId){
   }).catch(function(e){ el.innerHTML='<p><small>Connection error: '+esc(e)+'</small></p>'; });
 }
 function loadStats(){
-  api('myStats').then(function(r){ if(!r.ok) return; myEarningsCache={payroll:r.payroll,rate:r.rate}; applyClock(r); renderEarningsBar();
+  api('myStats').then(function(r){ if(!r.ok) return; lastMyStats=r; rememberCutoffPayload(r); myEarningsCache={payroll:r.payroll,rate:r.rate}; applyClock(r); renderEarningsBar();
     if(r.cap) applyCap(r.cap,r.cap.capReached,'');
     var s=r.stats;
     var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0)); myPendingFirst=pendFirst; if(document.getElementById('reserveBar')) renderReserveBar();
     var otherB=Math.max(0,(s.submittedUnique||0)-(s.netOutput||0)-pendFirst-(s.correctionsResubmitted||0)-(s.correctionsReturned||0));
     var capOnly=!myPerms.link_lane&&myPerms.upload_lane, bothLanes=myPerms.link_lane&&myPerms.upload_lane;
     var wf=document.getElementById('shiftWorkflow'); if(wf) wf.textContent='✅ Workflow: '+(capOnly?'Upload anytime → AI audit → Approved = $0.075':bothLanes?'Clock In → Reserve → Save link → Clock Out · Upload anytime = $0.075/approved':'Clock In → Reserve → Save link → Clock Out');
+    renderCutoffBadges();
     document.getElementById('mystats').innerHTML =
       '<div class="correction">'+(capOnly?'🎬 <b>Capturer</b> · $0.075/approved · no clock':clockState.clockedIn?'🟢 <b>Clocked in</b>'+(clockState.sessionType==='correction-only'?' · <b>fix '+clockState.incorrectOpen+' incorrect first</b>':''):'⚪ <b>Clocked out</b> — Clock In beside your email')+(myPerms.link_lane?' · Pending <b>'+(clockState.pendingFirst===null?'—':clockState.pendingFirst)+'/10</b>':'')+'</div>'
-      + pendingPaymentHtml(r.payroll,r.rate)
+      + latestCutoffEarningsHtml(r.payroll,r.rate)
       + (capOnly?'':
         stat(s.correctionsReturned+' / 5','↩ incorrect open — fix first')+stat(pendFirst+(s.correctionsResubmitted||0),'⏳ waiting check')+stat(s.linksToday,'✅ verified today')+stat(s.hoursToday+'h'+(r.cap&&r.cap.isWeekend?'':' / '+capTodayHours(r.cap,r.hrsDay)+'h'),'earnings today'))
       + '<details class="more"><summary>More details</summary>'
@@ -804,7 +872,13 @@ function loadStats(){
       + paymentHistoryHtml(r.payroll)
       + '</details>';
     if(myPerms.link_lane)loadOvertimeMine();
-  });
+    if(myPerms.upload_lane) ensureMyVideos().then(function(){ renderEarningsBar(); renderCutoffBadges();
+      var host=document.getElementById('mystats'); if(host&&lastMyStats) {
+        var earn=host.querySelector('[data-latest-cutoff-earn]');
+        if(earn) earn.outerHTML=latestCutoffEarningsHtml(lastMyStats.payroll,lastMyStats.rate);
+      }
+    });
+  }).catch(function(){});
 }
 function stat(v,l){ return '<span class="stat"><b>'+esc(v)+'</b>'+esc(l)+'</span>'; }
 function fmtDT(v){ if(!v) return ''; var t=dtLocal(v); return t?t.replace('T',' '):String(v); } /* naive = Manila wall, no browser-tz shift */
@@ -1166,6 +1240,168 @@ function nextPayoutLabel(){ /* current Mon-Sun cutoff salary: Tuesday after Sund
   d.setUTCDate(d.getUTCDate()+((7-d.getUTCDay())%7)+2);
   return d.toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'short',day:'numeric'}); }
 function money3(n){ var v=Math.round((Number(n)||0)*1000)/1000; return '$'+v.toFixed(3).replace(/0$/,''); }
+var UPLOAD_UNIT_PAY=0.075;
+var lastCutoffPayload=null, lastMyVideos=[], lastMyVideosReady=false, lastMyStats=null, myVideosInflight=null;
+function manilaWallStamp(d){
+  return (d||new Date()).toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(', ',' ').replace(',',' ');
+}
+function wallFromStamp(v){
+  var t=dtLocal(v); if(t) return new Date(t+':00Z');
+  var s=String(v||'').trim(); if(!s) return null;
+  var d=new Date(s); if(isNaN(d.getTime())) return null;
+  var local=d.toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(', ',' ').replace(',',' ');
+  var m=local.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})/);
+  return m?new Date(m[1]+'T'+m[2]+':'+m[3]+':00Z'):null;
+}
+function pad2(n){ return (n<10?'0':'')+n; }
+function formatCutoffPoint(wall){
+  if(!wall) return '';
+  var months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var h=wall.getUTCHours(), m=wall.getUTCMinutes(), ap=h>=12?'PM':'AM', h12=h%12||12;
+  return months[wall.getUTCMonth()]+' '+wall.getUTCDate()+', '+wall.getUTCFullYear()+' '+h12+':'+pad2(m)+' '+ap;
+}
+function cutoffWindowFromWalls(startWall,endWall,source){
+  if(!startWall||!endWall) return null;
+  return {start:startWall,end:endWall,source:source||'derived',
+    startLabel:formatCutoffPoint(startWall), endLabel:formatCutoffPoint(endWall),
+    label:formatCutoffPoint(startWall)+' – '+formatCutoffPoint(endWall)};
+}
+function derivedPhCutoffWindow(){
+  /* Staff/Sheet cutoff: Monday 12:01 AM through Sunday 11:59 PM PH (UTC+8). */
+  var stamp=manilaWallStamp();
+  var m=stamp.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  if(!m) return cutoffWindowFromWalls(new Date(Date.UTC(2026,11,21,0,1)), new Date(Date.UTC(2026,11,27,23,59)), 'derived');
+  var y=+m[1], mo=+m[2]-1, d=+m[3], hh=+m[4], mm=+m[5];
+  var wall=new Date(Date.UTC(y,mo,d,hh,mm));
+  var daysSinceMon=(wall.getUTCDay()+6)%7;
+  var start=new Date(Date.UTC(y,mo,d-daysSinceMon,0,1));
+  if(wall<start) start=new Date(start.getTime()-7*86400000);
+  var end=new Date(start.getTime()+7*86400000-2*60000);
+  return cutoffWindowFromWalls(start,end,'derived');
+}
+function boundsFromCutoffObject(obj){
+  if(!obj||typeof obj!=='object') return null;
+  var nested=obj.activeCutoff||obj.cutoff||obj.currentCutoff||obj.latestCutoff||null;
+  var start=obj.periodStart||obj.cutoffStart||obj.activeCutoffStart||obj.start||obj.from||obj.since
+    ||(nested&&(nested.periodStart||nested.cutoffStart||nested.start||nested.from));
+  var end=obj.periodEnd||obj.cutoffEnd||obj.activeCutoffEnd||obj.end||obj.to||obj.until
+    ||(nested&&(nested.periodEnd||nested.cutoffEnd||nested.end||nested.to));
+  var sw=wallFromStamp(start), ew=wallFromStamp(end);
+  if(!sw||!ew||ew<sw) return null;
+  if(ew.getUTCHours()===0 && ew.getUTCMinutes()<=1) ew=new Date(ew.getTime()-2*60000);
+  return cutoffWindowFromWalls(sw,ew,'payload');
+}
+function payloadCutoffWindow(payload){
+  if(!payload||typeof payload!=='object') return null;
+  var cands=[payload, payload.activeCutoff, payload.cutoff, payload.currentCutoff, payload.latestCutoff,
+    payload.payroll, payload.pendingPayment,
+    payload.payroll&&payload.payroll.pendingPayment,
+    payload.pendingPayment&&payload.pendingPayment.current,
+    payload.payroll&&payload.payroll.pendingPayment&&payload.payroll.pendingPayment.current,
+    payload.payroll&&payload.payroll.current];
+  var now=wallFromStamp(manilaWallStamp());
+  for(var i=0;i<cands.length;i++){
+    var win=boundsFromCutoffObject(cands[i]);
+    if(win && now && now>=win.start && now<=new Date(win.end.getTime()+60000)) return win;
+  }
+  return null;
+}
+function rememberCutoffPayload(payload){
+  if(!payload||typeof payload!=='object') return;
+  lastCutoffPayload=Object.assign({}, lastCutoffPayload||{}, payload);
+  if(payload.payroll) lastCutoffPayload.payroll=payload.payroll;
+  if(payload.pendingPayment) lastCutoffPayload.pendingPayment=payload.pendingPayment;
+}
+function activeCutoffWindow(payload){
+  var fromPayload=payloadCutoffWindow(payload||lastCutoffPayload);
+  return fromPayload||derivedPhCutoffWindow();
+}
+function stampInActiveCutoff(stamp, win){
+  win=win||activeCutoffWindow();
+  var t=wallFromStamp(stamp);
+  if(!t) return true;
+  return t>=win.start && t<=win.end;
+}
+function videoStamp(v){ return v&&(v.datetime||v.uploadedAt||v.time||v.createdAt||v.timestamp)||''; }
+function videoInActiveCutoff(v, win){ return stampInActiveCutoff(videoStamp(v), win); }
+function sessionInActiveCutoff(s, win){
+  win=win||activeCutoffWindow();
+  if(!s) return false;
+  if(s.open) return stampInActiveCutoff(s.login||s.start, win) || stampInActiveCutoff(manilaWallStamp(), win);
+  return stampInActiveCutoff(s.logout||s.login||s.end||s.start, win);
+}
+function splitVideosByCutoff(videos, win){
+  win=win||activeCutoffWindow();
+  var active=[], past=[];
+  (videos||[]).forEach(function(v){ (videoInActiveCutoff(v,win)?active:past).push(v); });
+  return {active:active, past:past, win:win};
+}
+function countsFromVideos(list){
+  var c={total:0,pending:0,approved:0,rejected:0,duplicates:0,disputed:0};
+  (list||[]).forEach(function(v){
+    c.total++;
+    var st=String(v.status||'').toLowerCase();
+    if(st==='approved') c.approved++;
+    else if(st==='rejected') c.rejected++;
+    else if(st==='duplicate') c.duplicates++;
+    else if(st==='disputed') c.disputed++;
+    else c.pending++;
+  });
+  return c;
+}
+function latestCutoffEarnings(){
+  var win=activeCutoffWindow();
+  var split=splitVideosByCutoff(lastMyVideos, win);
+  var approved=countsFromVideos(split.active).approved;
+  var uploadAmount=Math.round(approved*UPLOAD_UNIT_PAY*1000)/1000;
+  var stats=lastMyStats&&lastMyStats.stats||{};
+  var sessions=(stats.sessions||[]).filter(function(s){ return sessionInActiveCutoff(s, win) && !s.open; });
+  var hours=0, linkAmount=0;
+  sessions.forEach(function(s){
+    hours+=Number(s.paidHours!==undefined?s.paidHours:s.hours)||0;
+    linkAmount+=Number(s.pay)||0;
+  });
+  hours=Math.round(hours*100)/100;
+  linkAmount=Math.round(linkAmount*1000)/1000;
+  if(!linkAmount && hours && lastMyStats) linkAmount=Math.round(hours*(Number(lastMyStats.rate)||0)*1000)/1000;
+  return {win:win, approved:approved, uploadAmount:uploadAmount, hours:hours, linkAmount:linkAmount,
+    amount:Math.round((uploadAmount+linkAmount)*1000)/1000, activeUploads:split.active.length, pastUploads:split.past.length};
+}
+function activeCutoffBadgeHtml(){
+  var win=activeCutoffWindow();
+  return '<span class="cutoffbadge">Active Cutoff: '+esc(win.label)+' (PH)</span>';
+}
+function renderCutoffBadges(){
+  var html=activeCutoffBadgeHtml();
+  var u=document.getElementById('uploadCutoffBadge'); if(u) u.innerHTML=html;
+  var s=document.getElementById('shiftCutoffBadge'); if(s) s.innerHTML=html;
+}
+function latestCutoffEarningsHtml(payroll, rate){
+  var e=latestCutoffEarnings();
+  var pp=pendingPaymentOf(payroll, rate);
+  var prev=Number((pp.previous||{}).amount)||0;
+  return '<div class="simple" data-latest-cutoff-earn="1" style="border:2px solid #d9a441">'
+    +activeCutoffBadgeHtml()
+    +'<h3>Latest Cutoff Earnings: '+money3(e.amount)+' <span class="earnbeside">'+esc(e.win.label)+' (PH)</span></h3>'
+    +'<p>🎬 <b>Upload earning: '+money3(e.uploadAmount)+'</b> <small>('+e.approved+' approved × $0.075 · no daily cap)</small></p>'
+    +'<p>🔗 <b>Shopee link earning: '+money3(e.linkAmount)+'</b> <small>('+e.hours+'h from active cutoff shift logs)</small></p>'
+    +(prev?'<p><small>Previous cutoff unpaid '+money3(prev)+' stays listed until Edward marks Paid and is excluded from this active total.</small></p>':'')
+    +'<p><small>Cutoff: Monday 12:01 AM to Sunday 11:59 PM · Salary: Tuesday<br>'
+    +'Shopee link lane: 10 hours maximum a week, overtime optional on weekends.<br>'
+    +'Uploads: no limit, can upload anytime, no need to clock in. Prior cutoff rows are never deleted.</small></p></div>';
+}
+function ensureMyVideos(){
+  if(lastMyVideosReady) return Promise.resolve(lastMyVideos);
+  if(myVideosInflight) return myVideosInflight;
+  myVideosInflight=api('myVideos').then(function(r){
+    myVideosInflight=null;
+    if(r&&r.ok){ rememberCutoffPayload(r); lastMyVideos=r.videos||[]; lastMyVideosReady=true; }
+    return lastMyVideos;
+  }).catch(function(){ myVideosInflight=null; return lastMyVideos; });
+  return myVideosInflight;
+}
+window.activeCutoffWindow=activeCutoffWindow;
+window.latestCutoffEarnings=latestCutoffEarnings;
 function pendingPaymentOf(payroll,rate){
   if(payroll&&payroll.pendingPayment) return payroll.pendingPayment;
   return {amount:payroll?Number(payroll.amountDue)||0:0,
@@ -1194,14 +1430,15 @@ function earningsSplit(pp,perms,rate){
 }
 var myEarningsCache=null;
 function laneEarningBoxHtml(kind){
+  var e=latestCutoffEarnings();
   var pp=myEarningsCache?pendingPaymentOf(myEarningsCache.payroll,myEarningsCache.rate):null;
   var rate=myEarningsCache?myEarningsCache.rate:(pp?pp.rate:0);
   if(kind==='upload'){
-    if(!pp) return '<div class="simple" style="border:2px solid #d9a441"><p>🎬 <b>Upload earnings: loading…</b></p><p><small>Each approved upload = +$0.075</small></p></div>';
-    return '<div class="simple" style="border:2px solid #d9a441"><h3>🎬 Upload earnings: '+money3(pp.uploadAmount||0)+'</h3><p><small>'+(pp.uploadCount||0)+' approved × $0.075 · each new approve +$0.075 · synced to My Shift &amp; Earnings</small></p></div>';
+    if(!lastMyVideosReady&&!pp) return '<div class="simple" style="border:2px solid #d9a441"><p>🎬 <b>Upload earnings: loading…</b></p><p><small>Each approved upload = +$0.075</small></p></div>';
+    return '<div class="simple" style="border:2px solid #d9a441">'+activeCutoffBadgeHtml()+'<h3>🎬 Upload earnings: '+money3(e.uploadAmount)+' <span class="earnbeside">'+esc(e.win.label)+' (PH)</span></h3><p><small>'+e.approved+' approved × $0.075 · active cutoff only · each new approve +$0.075 · synced to My Shift &amp; Earnings</small></p></div>';
   }
-  if(!pp) return '<div class="simple" style="border:2px solid #d9a441"><p>🔗 <b>Shopee link earnings: loading…</b></p><p><small>Clocked hours × $1.20/hr</small></p></div>';
-  return '<div class="simple" style="border:2px solid #d9a441"><h3>🔗 Shopee link earnings: '+money3((Number(pp.linkAmount)||0)+(Number(pp.openAmount)||0))+'</h3><p><small>'+(pp.hours||0)+'h × $'+(Number(rate)||Number(pp.rate)||1.2).toFixed(2)+'/hr · synced to My Shift &amp; Earnings</small></p></div>';
+  if(!pp&&!lastMyStats) return '<div class="simple" style="border:2px solid #d9a441"><p>🔗 <b>Shopee link earnings: loading…</b></p><p><small>Clocked hours × $1.20/hr</small></p></div>';
+  return '<div class="simple" style="border:2px solid #d9a441">'+activeCutoffBadgeHtml()+'<h3>🔗 Shopee link earnings: '+money3(e.linkAmount)+'</h3><p><small>'+e.hours+'h × $'+(Number(rate)||Number(pp&&pp.rate)||1.2).toFixed(2)+'/hr · active cutoff only · synced to My Shift &amp; Earnings</small></p></div>';
 }
 function renderLaneEarningBoxes(){
   if(role==='owner'){var ou=document.getElementById('uploadEarningBox');if(ou)ou.innerHTML='';var ol=document.getElementById('linkEarningBox');if(ol)ol.innerHTML='';return;}
@@ -1214,21 +1451,13 @@ function renderEarningsBar(){
   if(!myEmail||role==='owner'){ el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
   if(typeof profileLoaded!=='undefined'&&!profileLoaded){ el.innerHTML='<b>💰 Earnings</b> <small>loading role + rate…</small>'; return; }
+  var e=latestCutoffEarnings();
   var pp=myEarningsCache?pendingPaymentOf(myEarningsCache.payroll,myEarningsCache.rate):pendingPaymentOf(null,0);
   var rate=myEarningsCache?myEarningsCache.rate:pp.rate;
-  el.innerHTML='🎬 <b>Upload earning: '+money3(pp.uploadAmount||0)+'</b> <small>('+(pp.uploadCount||0)+' approved × $0.075)</small><br>🔗 <b>Shopee link earning: '+money3((Number(pp.linkAmount)||0)+(Number(pp.openAmount)||0))+'</b> <small>('+(pp.hours||0)+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr)</small><br>💰 <b>Total earning: '+money3(pp.amount)+'</b> <small>· Previous unpaid '+money3((pp.previous||{}).amount||0)+' · Current '+money3((pp.current||{}).amount||0)+'</small>';
+  el.innerHTML=activeCutoffBadgeHtml()+'<br>🎬 <b>Upload earning: '+money3(e.uploadAmount)+'</b> <small>('+e.approved+' approved × $0.075)</small><br>🔗 <b>Shopee link earning: '+money3(e.linkAmount)+'</b> <small>('+e.hours+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr)</small><br>💰 <b>Latest Cutoff Earnings: '+money3(e.amount)+'</b> <small class="earnbeside">'+esc(e.win.label)+' (PH)</small>';
 }
 function pendingPaymentHtml(payroll,rate,perms){
-  perms=perms||myPerms;
-  var pp=pendingPaymentOf(payroll,rate);
-  return '<div class="simple" style="border:2px solid #d9a441">'
-    +'<p>🎬 <b>Upload earning: '+money3(pp.uploadAmount||0)+'</b> <small>('+(pp.uploadCount||0)+' approved × $0.075)</small></p>'
-    +'<p>🔗 <b>Shopee link earning: '+money3((Number(pp.linkAmount)||0)+(Number(pp.openAmount)||0))+'</b> <small>('+(pp.hours||0)+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr)</small></p>'
-    +'<h3>💰 Total earning: '+money3(pp.amount)+'</h3>'
-    +'<p><small><b>Previous unpaid: '+money3((pp.previous||{}).amount||0)+'</b> · <b>Current: '+money3((pp.current||{}).amount||0)+'</b></small></p>'
-    +'<p><small>Cutoff: Monday 12:01 AM to Sunday 11:59 PM · Salary: Tuesday<br>'
-    +'Shopee link lane: 10 hours maximum a week, overtime optional on weekends.<br>'
-    +'Uploads: no limit, can upload anytime, no need to clock in.</small></p></div>';
+  return latestCutoffEarningsHtml(payroll, rate);
 }
 function manilaToday(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'}); }
 function plainStatus(st){return {returned:'↩ Fixing',returned_disputed:'⚖ Contest',resubmitted_pending_verification:'👀 Check fix',verified_ready:'✅ Fixed'}[st]||String(st||'').replace(/_/g,' ');}
@@ -1750,26 +1979,47 @@ function resolveDisputeUI(id,decision){
     msg('✅ '+(r.message||'Done'),true); loadOwnerVideos();
   }).catch(function(e){ msg('Connection error: '+e); });
 }
+function videoCardHtml(v){
+  return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
+    '<p><small>Category: <b>'+esc(v.lane||v.category||'pending AI audit')+'</b> · '+esc(String(v.datetime||'').slice(0,16))+' · '+v.sizeMb+'MB'+
+    (v.fileName?' · '+esc(v.fileName):'')+
+    (v.trackerRow?' · 🔗 queued for Shopee link (tracker row '+v.trackerRow+')':'')+'</small></p>'+
+    (v.driveUrl?videoHtml(v.driveUrl,'my-'+(v.id||v.fileName))+
+      (v.productFolderUrl?'<p><a href="'+esc(safeUrl(v.productFolderUrl))+'" target="_blank" rel="noopener">📁 Product folder</a></p>':''):'')+
+    (v.status==='rejected'&&!v.disputeFinal?'<div><label>Dispute this rejection — why?</label><textarea id="dispute-'+esc(v.id)+'" rows="2" maxlength="500" placeholder="e.g. No face visible, product is clear at 0:05"></textarea><button onclick="disputeVideoUI(\''+esc(v.id)+'\')">⚖️ Dispute</button></div>':'')+
+    '</div>';
+}
+function renderMyVideosHost(host){
+  if(!host) return;
+  var split=splitVideosByCutoff(lastMyVideos);
+  var c=countsFromVideos(split.active);
+  var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
+  host.innerHTML=activeCutoffBadgeHtml()+
+    '<div class="bigstats">'+big(c.total,'Uploaded')+big(c.pending,'🤖 AI audit queue')+
+    big(c.approved,'Approved output','good')+big(c.rejected,'Rejected',c.rejected?'bad':'')+
+    big(c.duplicates||0,'♻️ Duplicates')+big(c.disputed||0,'⚖️ Disputed')+'</div>'+
+    (split.active.length?split.active.map(videoCardHtml).join(''):'<p>None yet in this active cutoff. Upload your first product video above.</p>')+
+    (split.past.length?'<details class="pastcutoff"><summary>Past Cutoff History ('+split.past.length+')</summary>'+
+      '<p><small>Prior cutoff uploads stay on record and are excluded from the active count and earnings.</small></p>'+
+      split.past.map(videoCardHtml).join('')+'</details>':'');
+}
 function loadMyVideos(){
+  renderCutoffBadges();
   renderLaneEarningBoxes(); if(role!=='owner') loadStats();
   var host=document.getElementById('myVideos'); if(!host) return;
   api('myVideos').then(function(r){
     if(!r.ok){ host.innerHTML='<p><small>'+esc(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet.':r.error)+'</small></p>'; return; }
-    var c=r.counts||{total:0,pending:0,approved:0,rejected:0,duplicates:0};
-    var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
-    host.innerHTML='<div class="bigstats">'+big(c.total,'Uploaded')+big(c.pending,'🤖 AI audit queue')+
-      big(c.approved,'Approved output','good')+big(c.rejected,'Rejected',c.rejected?'bad':'')+
-      big(c.duplicates||0,'♻️ Duplicates')+big(c.disputed||0,'⚖️ Disputed')+'</div>'+
-      ((r.videos&&r.videos.length)?r.videos.map(function(v){
-        return '<div class="simple"><h4>'+esc(v.productName||v.fileName)+'</h4>'+videoStatusChip(v)+
-          '<p><small>Category: <b>'+esc(v.lane||v.category||'pending AI audit')+'</b> · '+esc(String(v.datetime).slice(0,16))+' · '+v.sizeMb+'MB'+
-          (v.fileName?' · '+esc(v.fileName):'')+
-          (v.trackerRow?' · 🔗 queued for Shopee link (tracker row '+v.trackerRow+')':'')+'</small></p>'+
-          (v.driveUrl?videoHtml(v.driveUrl,'my-'+(v.id||v.fileName))+
-            (v.productFolderUrl?'<p><a href="'+esc(safeUrl(v.productFolderUrl))+'" target="_blank" rel="noopener">📁 Product folder</a></p>':''):'')+
-          (v.status==='rejected'&&!v.disputeFinal?'<div><label>Dispute this rejection — why?</label><textarea id="dispute-'+esc(v.id)+'" rows="2" maxlength="500" placeholder="e.g. No face visible, product is clear at 0:05"></textarea><button onclick="disputeVideoUI(\''+esc(v.id)+'\')">⚖️ Dispute</button></div>':'')+
-          '</div>';
-      }).join(''):'<p>None yet. Upload your first product video above.</p>');
+    rememberCutoffPayload(r);
+    lastMyVideos=r.videos||[]; lastMyVideosReady=true;
+    renderCutoffBadges();
+    renderLaneEarningBoxes();
+    renderMyVideosHost(host);
+    renderEarningsBar();
+    if(lastMyStats){
+      var statsHost=document.getElementById('mystats');
+      var earn=statsHost&&statsHost.querySelector('[data-latest-cutoff-earn]');
+      if(earn) earn.outerHTML=latestCutoffEarningsHtml(lastMyStats.payroll,lastMyStats.rate);
+    }
   }).catch(function(){ host.innerHTML='<p><small>Could not load uploads — tap Refresh.</small></p>'; });
 }
 function rcChunkPlan(size,chunk){
