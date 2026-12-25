@@ -575,7 +575,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           </tbody>
         </table></div>
         <p class="note"><b>Conflict list.</b> ₱1,331.89 = live unique pending upload earnings for Julius and Irizze after the advance. $38.85 = 518 non-void Earnings rows × $0.075 as of the Dec 24 metrics note, counting duplicates and rows since marked paid — row-count total, not payable. ₱870.01 = MASTER-INDEX Dec 23–24 figure that cannot be reproduced from live Earnings, Payments, or Sessions. Stale. Do not pay from it.</p>
-        <p>Previous cutoff paid Dec 25: Julius link $12.00 · Irizze link $10.11 · Maica link $1.48 · Maica upload backfill $1.05 · Mimipot upload backfill $1.275. Maica and Mimipot pending now 0.</p>
+        <p>Previous cutoff paid Dec 25: Julius link $12.00 · Irizze link $10.11 · Maica link $1.48 · Maica upload backfill $1.05 · Mimipot upload backfill $1.275. REM maicapot $2.25 and mimipotpot $8.70 pending in REM workspace (separate from Edward payments).</p>
       </article>
       <article class="card" style="margin-top:12px">
         <h2>Paid History</h2>
@@ -848,7 +848,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var TRACKER = '1zLFFkyasUkeFxQgdT0_eWgI5VKN8bjQPY36p2qVPlso';
   var TRENDS_API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
   var REM_TRENDS_API = 'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec';
-  window.OWNER_WORKSPACE = window.OWNER_WORKSPACE || 'all';
+  window.OWNER_WORKSPACE = window.OWNER_WORKSPACE || (new URLSearchParams(location.search).get('ws')==='rem'?'rem':new URLSearchParams(location.search).get('ws')==='edward'?'edward':'all');
   window.OWNER_API_STATUS = window.OWNER_API_STATUS || {edward:'idle', rem:'idle'};
   var WEEKLY_PAGE_TRENDS_BASELINE = {
     weeks: ['W-3', 'W-2', 'W-1', 'Dec 18–24'],
@@ -1647,10 +1647,10 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var REM_API = 'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec';
   var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1, ownerPayroll:1, getQueue:1};
   var SNAPSHOT_STAFF = [
-    {name:'Julius', approved:334},
-    {name:'Irizze', approved:150},
-    {name:'Maica', approved:0},
-    {name:'Mimipot', approved:0}
+    {name:'Julius', approved:334, workspace:'edward'},
+    {name:'Irizze', approved:150, workspace:'edward'},
+    {name:'maicapot', approved:30, workspace:'rem'},
+    {name:'mimipotpot', approved:116, workspace:'rem'}
   ];
   var token = localStorage.getItem('ownerDashTok') || '';
   var remToken = localStorage.getItem('ownerDashRemTok') || '';
@@ -1706,18 +1706,13 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function syncAddStaffWorkspace(){
     var sel = document.getElementById('addStaffWorkspace');
     if(!sel) return;
-    var lockRem = remOwnerActive() && !token;
-    if(lockRem){
-      sel.value = 'rem';
-      sel.disabled = true;
-    } else {
-      sel.disabled = false;
-      if(!sel.value) sel.value = 'rem';
-    }
+    var own = ownerSessionHash === REM_OWNER_EMAIL_HASH ? 'rem' : (ownerSessionHash ? 'edward' : (ownerWorkspace()==='rem'?'rem':'edward'));
+    sel.value = own;
+    sel.disabled = !!ownerSessionHash;
   }
   function applyOwnerSessionChrome(){
     updateOwnerChip();
-    if(remOwnerActive() && typeof window.applyOwnerWorkspace === 'function') window.applyOwnerWorkspace('rem');
+    if(typeof window.applyOwnerWorkspace === 'function' && ownerSessionHash) window.applyOwnerWorkspace(ownerSessionHash === REM_OWNER_EMAIL_HASH ? 'rem' : 'edward');
     syncAddStaffWorkspace();
   }
   function resetOwnerSessionChrome(){
@@ -2003,9 +1998,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     return apiAt(API, token, action, extra, tries);
   }
   function remAuthToken(){
-    if(remToken) return remToken;
-    if(remOwnerActive()) return '';
-    return token || '';
+    return remToken || '';
   }
   function apiRem(action, extra, tries){
     return apiAt(REM_API, remAuthToken(), action, extra, tries);
@@ -2061,12 +2054,12 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
 
   function snapshotRows(){
-    var ws = (remOwnerActive() && !token) ? 'rem' : 'edward';
-    return SNAPSHOT_STAFF.map(function(s){
+    var own = ownerSessionHash === REM_OWNER_EMAIL_HASH ? 'rem' : (ownerSessionHash ? 'edward' : '');
+    return SNAPSHOT_STAFF.filter(function(s){ return !own || s.workspace === own; }).map(function(s){
       return {
-        name:s.name, email:'', jobRole:'', presence:'—', session:'—',
+        name:s.name, email:'', jobRole:'capturer', presence:'—', session:'—',
         hoursToday:null, hoursWeek:null, hoursTotal:null,
-        finished:null, audited:null, approved:s.approved, snapshot:true, workspace:ws
+        finished:null, audited:null, approved:s.approved, snapshot:true, workspace:s.workspace
       };
     });
   }
@@ -2993,10 +2986,10 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var PAYROLL_STORE = 'ownerPayrollPaid.v1';
   var TESTER_EMAIL_HASHES = {'6e6d98c08d3e2e0696aee78dc64b1490250074fbe373abebd10a1e46c11aec29':1,'d44b82a5be90962a32940888860747f25c0503c5121e160e52457d0e90ec0ce6':1};
   var SNAPSHOT_PENDING = [
-    {handle:'julius', name:'Julius', amountPhp:609.20, note:'334 unique · after advance'},
-    {handle:'irizze', name:'Irizze', amountPhp:722.69, note:'150 unique · no advance'},
-    {handle:'maica', name:'Maica', amountPhp:0, note:'pending now 0'},
-    {handle:'mimipot', name:'Mimipot', amountPhp:0, note:'pending now 0'}
+    {handle:'julius', name:'Julius', amountPhp:609.20, note:'334 unique · after advance', workspace:'edward'},
+    {handle:'irizze', name:'Irizze', amountPhp:722.69, note:'150 unique · no advance', workspace:'edward'},
+    {handle:'maicapot', name:'maicapot', amountPhp:144.54, note:'30 approved · $2.25 pending', workspace:'rem'},
+    {handle:'mimipotpot', name:'mimipotpot', amountPhp:558.88, note:'116 approved · $8.70 pending', workspace:'rem'}
   ];
   var payrollPending = [];
   var payrollPaid = [];
@@ -3072,7 +3065,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
   function isPaidRecord(row, paidList){
     return paidList.some(function(p){
-      return (p.staffId && row.staffId && p.staffId === row.staffId) || (p.handle && row.handle && p.handle === row.handle);
+      var sameWs = !p.workspace || !row.workspace || p.workspace === row.workspace;
+      return sameWs && ((p.staffId && row.staffId && p.staffId === row.staffId) || (p.handle && row.handle && p.handle === row.handle));
     });
   }
   function persistPaidLocal(record){
@@ -3126,15 +3120,16 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     return false;
   }
   function snapshotPendingRows(){
-    return SNAPSHOT_PENDING.filter(function(s){ return Number(s.amountPhp) > 0; }).map(function(s){
+    var own = ownerSessionHash === REM_OWNER_EMAIL_HASH ? 'rem' : (ownerSessionHash ? 'edward' : '');
+    return SNAPSHOT_PENDING.filter(function(s){ return Number(s.amountPhp) > 0 && (!own || s.workspace === own); }).map(function(s){
       return {
-        staffId: s.handle,
+        staffId: s.workspace + ':' + s.handle,
         handle: s.handle,
         name: s.name,
         amountPhp: Number(s.amountPhp)||0,
         note: s.note || '',
         email: '',
-        workspace: 'edward'
+        workspace: s.workspace
       };
     });
   }
@@ -3147,25 +3142,26 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     return Math.round(usd * PHP_PER_USD * 100)/100;
   }
   function mergePayrollRows(liveStaff){
-    var byHandle = {};
-    snapshotPendingRows().forEach(function(row){ byHandle[row.handle] = row; });
+    var byKey = {};
+    snapshotPendingRows().forEach(function(row){ byKey[row.workspace + ':' + row.handle] = row; });
     (liveStaff||[]).forEach(function(s){
       var name = s.name || s.holder || 'Staff';
       var handle = staffHandle(name);
+      var ws = s.workspace || 'edward';
+      var key = ws + ':' + handle;
       var amount = liveAmountPhp(s);
-      var existing = byHandle[handle];
+      var existing = byKey[key];
       if(existing){
-        if(amount != null && amount > 0 && existing.amountPhp <= 0) existing.amountPhp = amount;
+        if(amount != null) existing.amountPhp = amount;
         existing.email = s.email || existing.email || '';
         existing.name = name || existing.name;
-        existing.workspace = s.workspace || existing.workspace || 'edward';
+        existing.workspace = ws;
+        if(amount != null) existing.note = 'Live payroll';
       } else if(amount != null && amount > 0){
-        byHandle[handle] = {staffId:handle, handle:handle, name:name, amountPhp:amount, note:'Live payroll', email:s.email||'', workspace:s.workspace||'edward'};
-      } else if(SNAPSHOT_PENDING.some(function(x){ return x.handle===handle; })){
-        byHandle[handle] = {staffId:handle, handle:handle, name:name, amountPhp:0, note:'pending now 0', email:s.email||'', workspace:s.workspace||'edward'};
+        byKey[key] = {staffId:key, handle:handle, name:name, amountPhp:amount, note:'Live payroll', email:s.email||'', workspace:ws};
       }
     });
-    return Object.keys(byHandle).map(function(k){ return byHandle[k]; });
+    return Object.keys(byKey).map(function(k){ return byKey[k]; });
   }
   function applyPaidFilter(rows, cutoff){
     var paid = paidRecordsForCutoff(cutoff.key);
@@ -3321,7 +3317,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       }
       var live = mergeLive(groups[0][0], groups[1][0], 'edward').concat(mergeLive(groups[0][1], groups[1][1], 'rem'));
       if(!live.length){
-        applyPaidFilter(ownerWorkspace()==='rem' ? [] : snapshotPendingRows(), cutoff);
+        applyPaidFilter(snapshotPendingRows(), cutoff);
         payrollLoaded = true;
         renderPayroll();
         return;
@@ -3345,13 +3341,13 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         return Promise.all(rows.map(function(row){
           var email = row.email || payrollLiveEmails[row.handle] || '';
           return hashEmail(email).then(function(hex){
-            row.staffId = hex || row.handle;
+            row.staffId = (row.workspace||'edward') + ':' + (hex || row.handle);
             row.email = email;
             return row;
           });
         })).then(function(hashed){
           var visible = hashed.filter(function(row){
-            return !excludedFromHumanPayroll(row, row.staffId !== row.handle ? row.staffId : '');
+            return !excludedFromHumanPayroll(row, row.staffId && row.staffId.indexOf(':') > 0 && row.staffId.split(':')[1] !== row.handle ? row.staffId.split(':')[1] : '');
           });
           if(seq !== payrollSeq) return;
           applyPaidFilter(visible, cutoff);
@@ -3408,7 +3404,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(!signedIn()){ toast('Sign in as Owner to add staff'); return; }
     syncAddStaffWorkspace();
     var wsSel = document.getElementById('addStaffWorkspace');
-    var ws = (remOwnerActive() && !token) ? 'rem' : ((wsSel && wsSel.value) || 'rem');
+    var ws = ownerSessionHash === REM_OWNER_EMAIL_HASH ? 'rem' : (ownerSessionHash ? 'edward' : ((wsSel && wsSel.value) || 'edward'));
     var staffName = ((document.getElementById('addStaffName') || {}).value || '').trim();
     var staffEmail = ((document.getElementById('addStaffEmail') || {}).value || '').trim().toLowerCase();
     var jobRole = ((document.getElementById('addStaffRole') || {}).value || 'qa_labeler');
@@ -3456,7 +3452,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
             if(codeRes && codeRes.ok) status.textContent = codeRes.message || 'Login code sent to staff email.';
             else status.textContent = (codeRes && codeRes.error) || 'Staff added, but the login code email did not send.';
           }
-          return refreshOwnerStaffSurfaces();
+          if(typeof window.applyOwnerWorkspace === 'function') window.applyOwnerWorkspace(ws); return refreshOwnerStaffSurfaces().then(function(){ return loadStaffRoles(true); });
         });
       }).then(function(){
         if(btn) btn.disabled = false;
@@ -3556,46 +3552,15 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         if(!r || !r.email) return Promise.resolve(true);
         return emailAllowed(r.email);
       }
-      if(matchedHash === REM_OWNER_EMAIL_HASH){
-        return Promise.allSettled([
-          apiOnceAt(API, '', 'login', {email:email, password:password}),
-          apiOnceAt(REM_API, '', 'login', {email:email, password:password})
-        ]).then(function(all){
-          var edward = all[0].status === 'fulfilled' ? all[0].value : null;
-          var rem = all[1].status === 'fulfilled' ? all[1].value : null;
-          var edwardOk = ownerLoginOk(edward);
-          var remOk = ownerLoginOk(rem);
-          if(!remOk && !edwardOk){ denyAccess(); return null; }
-          return Promise.all([
-            edwardOk ? returnedEmailOk(edward) : Promise.resolve(true),
-            remOk ? returnedEmailOk(rem) : Promise.resolve(true)
-          ]).then(function(checks){
-            if(edwardOk && !checks[0]) edwardOk = false;
-            if(remOk && !checks[1]) remOk = false;
-            if(!remOk && !edwardOk){ denyAccess(); return; }
-            token = edwardOk ? edward.token : '';
-            remToken = remOk ? rem.token : '';
-            ownerSessionHash = matchedHash;
-            if(!edwardOk) markApiStatus('edward', false);
-            if(!remOk) markApiStatus('rem', false);
-            unlockOwner();
-          });
-        });
-      }
-      return apiOnceAt(API, '', 'login', {email:email, password:password}).then(function(r){
-        if(!ownerLoginOk(r)){ if(r && r.token){ token = r.token; } denyAccess(); return null; }
+      var isRem = matchedHash === REM_OWNER_EMAIL_HASH;
+      return apiOnceAt(isRem ? REM_API : API, '', 'login', {email:email, password:password}).then(function(r){
+        if(!ownerLoginOk(r)){ denyAccess(); return null; }
         return returnedEmailOk(r).then(function(emailOk){
-          if(!emailOk){ token = r.token; denyAccess(); return; }
-          token = r.token;
+          if(!emailOk){ denyAccess(); return; }
+          if(isRem){ remToken = r.token; token = ''; }
+          else { token = r.token; remToken = ''; }
           ownerSessionHash = matchedHash;
-          return apiOnceAt(REM_API, '', 'login', {email:email, password:password}).then(function(rem){
-            if(rem && rem.ok && rem.token) remToken = rem.token;
-            else markApiStatus('rem', false);
-            unlockOwner();
-          }).catch(function(){
-            markApiStatus('rem', false);
-            unlockOwner();
-          });
+          unlockOwner();
         });
       });
     }).catch(function(){ denyAccess(); });
