@@ -108,6 +108,38 @@ header,.maincol,.shell{max-width:100%;min-width:0}
 .sopgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .sopblock{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
 .sopblock h3{margin:0 0 8px;font-size:15px}
+.cutofflogs,.payhistory{margin:10px 0 0}
+.cutofflogs h3,.payhistory h3{margin:0 0 4px;font-size:16px;line-height:1.3}
+.cutofflogsnote,.payhistorynote{margin:0 0 8px}
+.cutofflogs .tablewrap,.payhistbody .tablewrap{margin:6px 0}
+.payhist{margin:8px 0 0;border:1px solid var(--line);border-radius:14px;background:#F8FAFD;overflow:hidden}
+.payhist:hover{border-color:#C9D8FF;background:#F4F7FC}
+.payhist[open]{background:#fff;border-color:#C9D8FF}
+.payhist summary{list-style:none;cursor:pointer}
+.payhist summary::-webkit-details-marker{display:none}
+.payhisthead{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 10px;align-items:center;padding:10px 12px}
+.payhistmain{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
+.payhist .pill{margin:0}
+.payhistamt{font-size:16px;font-variant-numeric:tabular-nums;color:var(--navy)}
+.payhisthours{background:#EEF2F8;color:var(--muted);font-weight:700}
+.payhistrange{font-size:13px;font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.payhistwhen{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.payhistchev{width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:0 4px 3px 0;transition:transform .15s}
+.payhist[open] .payhistchev{transform:rotate(225deg);margin:3px 4px 0 0}
+.payhistbody{padding:0 12px 12px}
+.payhiststatic{margin:8px 0 0;border:1px solid var(--line);border-radius:14px;background:#F8FAFD;padding:10px 12px}
+.payhiststatic .payhisthead{padding:0;grid-template-columns:minmax(0,1fr) auto}
+.payhiststatic .payhistchev{display:none}
+.archmeta{margin:8px 0 4px}
+.minitable table{min-width:520px}
+.cutofflogs .tablewrap,.payhistbody .tablewrap,.minitable{overflow-x:auto;-webkit-overflow-scrolling:touch}
+#panel-shift .shiftsignout{margin-top:10px}
+#mystats details.more{margin-top:8px}
+@media (max-width:720px){
+  .payhisthead{grid-template-columns:minmax(0,1fr) auto;align-items:start}
+  .payhistwhen{grid-column:1;white-space:normal}
+  .payhistchev{grid-column:2;grid-row:1 / span 2;align-self:center}
+}
 @media (max-width:860px){.sopcompare,.sopgrid{grid-template-columns:1fr}}
 @media (max-width:980px){header{grid-template-columns:auto minmax(0,1fr)}header p{display:none}.headtools{grid-column:1/-1;justify-content:flex-start}#who,#earningsBar{grid-column:1/-1;width:100%;max-width:none;min-width:0}}
 @media (max-width:860px){
@@ -182,8 +214,8 @@ header,.maincol,.shell{max-width:100%;min-width:0}
 </div>
 
 <div id="panel-shift" class="tabpanel hidden">
-<section class="card"><h2>My Shift &amp; Earnings</h2><p class="cutoffrow" id="shiftCutoffBadge"></p><p><small id="shiftWorkflow">✅ Workflow: Upload videos → native Shopee Product Tag Match → AI audit</small></p><div id="noRoleMsg"></div><div id="mystats"></div>
-<button class="ghost" onclick="logout()">Sign Out (does not clock out)</button></section>
+<section class="card"><h2>My Shift &amp; Earnings</h2><p class="cutoffrow" id="shiftCutoffBadge"></p><p><small id="shiftWorkflow">✅ Workflow: Upload videos → native Shopee Product Tag Match → AI audit</small></p><div id="noRoleMsg"></div><div id="mystats"></div><div id="shiftLogsHost"></div>
+<button class="ghost shiftsignout" onclick="logout()">Sign Out (does not clock out)</button></section>
 </div>
 
 <div id="panel-sop" class="tabpanel hidden">
@@ -791,8 +823,81 @@ async function logout(){
 }
 function loadAll(){ document.querySelectorAll('.payoutDate').forEach(function(el){ el.textContent=nextPayoutLabel(); }); loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); }
 function fmtDurH(h){ var m=Math.round((Number(h)||0)*60); return Math.floor(m/60)+':'+('0'+(m%60)).slice(-2); }
-function dtLocal(v){ if(!v) return ''; var t=String(v).trim(), m;
-  if(t.indexOf('T')>=0 && /Z$|[+-]\d{2}:?\d{2}$/.test(t)){ var d=new Date(t); if(!isNaN(d)) return d.toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(',','').slice(0,16).replace(' ','T'); }
+function pad2(n){ return (n<10?'0':'')+n; }
+var PH_MONTHS={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+var PH_MONTH_LABELS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function parsePhDate(v){
+  if(v==null||v==='') return null;
+  if(v instanceof Date) return isNaN(v.getTime())?null:v;
+  if(typeof v==='number'&&isFinite(v)){ var dn=new Date(v); return isNaN(dn.getTime())?null:dn; }
+  var t=String(v).trim(); if(!t) return null;
+  var m=t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  if(m) return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+(m[4]||0)-8,+(m[5]||0),+(m[6]||0)));
+  m=t.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/);
+  if(m) return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4]-8,+m[5],+(m[6]||0)));
+  if(/^\d{4}-\d{2}-\d{2}T/.test(t) && /Z$|[+-]\d{2}:?\d{2}$/.test(t)){
+    var iso=new Date(t); if(!isNaN(iso.getTime())) return iso;
+  }
+  m=t.match(/^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+)(?:,(\d+))?)?\)$/);
+  if(m) return new Date(Date.UTC(+m[1],+m[2],+m[3],+(m[4]||0)-8,+(m[5]||0),+(m[6]||0)));
+  var stripped=t.replace(/\s*\([^)]*\)\s*$/,'').trim();
+  m=stripped.match(/^[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?\s+GMT([+-])(\d{2}):?(\d{2})$/);
+  if(m && PH_MONTHS[m[1]]!=null){
+    var sign=m[7]==='-'?-1:1, offMin=sign*(+m[8]*60 + +m[9]);
+    return new Date(Date.UTC(+m[3],PH_MONTHS[m[1]],+m[2],+m[4],+m[5],+(m[6]||0))-offMin*60000);
+  }
+  m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if(m) return new Date(Date.UTC(+m[3],+m[1]-1,+m[2],+(m[4]||0)-8,+(m[5]||0),+(m[6]||0)));
+  var parsed=new Date(stripped); if(!isNaN(parsed.getTime())) return parsed;
+  parsed=new Date(t); return isNaN(parsed.getTime())?null:parsed;
+}
+function phDateParts(v){
+  var d=parsePhDate(v); if(!d) return null;
+  var wall=new Date(d.getTime()+8*3600000);
+  return {y:wall.getUTCFullYear(),m:wall.getUTCMonth(),day:wall.getUTCDate(),h:wall.getUTCHours(),min:wall.getUTCMinutes()};
+}
+function formatShortPhDate(v){
+  var p=phDateParts(v); if(!p) return '';
+  return PH_MONTH_LABELS[p.m]+' '+p.day+', '+p.y;
+}
+function formatPhDateTime(v){
+  var p=phDateParts(v); if(!p) return '';
+  var ap=p.h>=12?'PM':'AM', h12=p.h%12||12;
+  return PH_MONTH_LABELS[p.m]+' '+p.day+', '+h12+':'+pad2(p.min)+' '+ap+' PH';
+}
+function formatPhStamp(v){
+  var p=phDateParts(v); if(!p) return '';
+  return p.y+'-'+pad2(p.m+1)+'-'+pad2(p.day)+' '+pad2(p.h)+':'+pad2(p.min);
+}
+function formatPhCutoffRange(start, end){
+  var a=phDateParts(start), b=phDateParts(end);
+  if(!a&&!b) return '';
+  if(!a) return formatShortPhDate(end);
+  if(!b) return formatShortPhDate(start);
+  if(a.y===b.y && a.m===b.m && a.day===b.day) return formatShortPhDate(start);
+  if(a.y===b.y) return PH_MONTH_LABELS[a.m]+' '+a.day+' – '+PH_MONTH_LABELS[b.m]+' '+b.day+', '+a.y;
+  return formatShortPhDate(start)+' – '+formatShortPhDate(end);
+}
+function formatPhCutoffRangeFromWin(win){
+  if(!win) return '';
+  if(win.start && win.end && win.start.getUTCMonth){
+    var a={y:win.start.getUTCFullYear(),m:win.start.getUTCMonth(),day:win.start.getUTCDate()};
+    var b={y:win.end.getUTCFullYear(),m:win.end.getUTCMonth(),day:win.end.getUTCDate()};
+    if(a.y===b.y && a.m===b.m && a.day===b.day) return PH_MONTH_LABELS[a.m]+' '+a.day+', '+a.y;
+    if(a.y===b.y) return PH_MONTH_LABELS[a.m]+' '+a.day+' – '+PH_MONTH_LABELS[b.m]+' '+b.day+', '+a.y;
+    return PH_MONTH_LABELS[a.m]+' '+a.day+', '+a.y+' – '+PH_MONTH_LABELS[b.m]+' '+b.day+', '+b.y;
+  }
+  return formatPhCutoffRange(win.startLabel||win.periodStart, win.endLabel||win.periodEnd);
+}
+function money2(n){ return '$'+(Math.round((Number(n)||0)*100)/100).toFixed(2); }
+function moneyDisplay(n){
+  var v=Number(n)||0, cents=Math.round(v*100)/100;
+  if(Math.abs(v-cents)>0.0001) return money3(v);
+  return money2(v);
+}
+function hoursLabel(n){ return (Math.round((Number(n)||0)*100)/100).toFixed(2)+'h'; }
+function dtLocal(v){ if(!v) return ''; var p=phDateParts(v); if(p) return p.y+'-'+pad2(p.m+1)+'-'+pad2(p.day)+'T'+pad2(p.h)+':'+pad2(p.min);
+  var t=String(v).trim(), m;
   m=t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); if(m) return m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5];
   m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/); if(m) return m[3]+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2)+'T'+('0'+m[4]).slice(-2)+':'+m[5];
   return ''; }
@@ -802,53 +907,103 @@ function sessionMins(sheetRow){ var a=document.getElementById('start-'+sheetRow)
 function syncSessionDur(sheetRow){ var mins=sessionMins(sheetRow), dur=document.getElementById('dur-'+sheetRow), act=document.getElementById('actual-'+sheetRow);
   if(mins===null) return; if(act) act.textContent=(mins<0?'⚠ end before start':(Math.round(mins/60*100)/100)+'h');
   if(dur&&mins>=0) dur.value=fmtDurH(mins/60); }
-function sessionsTable(sessions, editable){
+function sessionsTable(sessions, editable, compact){
   if(!sessions||!sessions.length) return '<p><small>No sessions in this period yet.</small></p>';
-  return '<div class="tablewrap"><table><tr><th>Start / Login</th><th>End / Logout</th><th>Logged in (actual)</th><th>Paid timer (capped)</th><th>Pay</th>'+(editable?'<th>Edit start/end + PAID duration H:MM · reason · Save / Delete</th>':'')+'</tr>'+
+  return '<div class="tablewrap'+(compact?' minitable':'')+'"><table><tr><th>Start / Login</th><th>End / Logout</th><th>Logged in (actual)</th><th>Paid timer (capped)</th><th>Pay</th>'+(editable?'<th>Edit start/end + PAID duration H:MM · reason · Save / Delete</th>':'')+'</tr>'+
     sessions.map(function(x){ var canEdit=editable&&x.sheetRow&&!x.open;
       var startCell=canEdit?'<div class="logedit"><label>Start<input class="dt" type="datetime-local" id="start-'+x.sheetRow+'" value="'+dtLocal(x.login)+'" aria-label="Start date and time" oninput="syncSessionDur('+x.sheetRow+')"></label></div>':esc(fmtDT(x.login));
       var endCell=canEdit?'<div class="logedit"><label>End<input class="dt" type="datetime-local" id="end-'+x.sheetRow+'" value="'+dtLocal(x.logout)+'" aria-label="End date and time" oninput="syncSessionDur('+x.sheetRow+')"></label></div>':esc(fmtDT(x.logout))+(x.timerStopped?' <small>(timer stopped at cap)</small>':'');
-      return '<tr data-logrow="Sessions-'+x.sheetRow+'"><td>'+startCell+'</td><td>'+endCell+'</td><td id="actual-'+x.sheetRow+'">'+esc(x.actualHours!==undefined?x.actualHours:x.hours)+'h</td><td>'+esc(x.paidHours!==undefined?x.paidHours:x.hours)+'h</td><td>$'+esc(x.pay)+'</td>'+
+      return '<tr data-logrow="Sessions-'+x.sheetRow+'"><td>'+startCell+'</td><td>'+endCell+'</td><td id="actual-'+x.sheetRow+'">'+esc(hoursLabel(x.actualHours!==undefined?x.actualHours:x.hours))+'</td><td>'+esc(hoursLabel(x.paidHours!==undefined?x.paidHours:x.hours))+'</td><td>'+esc(money2(x.pay))+'</td>'+
       (canEdit?'<td><div class="logedit"><label>Paid H:MM<input class="dur" id="dur-'+x.sheetRow+'" value="'+fmtDurH(x.paidHours!==undefined?x.paidHours:x.hours)+'" placeholder="1:30" pattern="[0-9]+:[0-5][0-9]" aria-label="Paid duration H:MM" title="Paid duration H:MM — auto-syncs to End minus Start; lower it only to deduct idle inside the session"></label><input class="rsn" id="rsn-'+x.sheetRow+'" placeholder="Reason (required)" aria-label="Reason"><button class="gold" onclick="saveSessionInline('+x.sheetRow+')">Save</button><button class="ghost" onclick="deleteLogRow(\'Sessions\','+x.sheetRow+')">Delete</button></div><small>Changing start/end auto-fills Paid = actual; daily cap may lower paid/pay after Save.</small></td>':editable?'<td><small>open session</small></td>':'')+'</tr>'; }).join('')+'</table></div>';
 }
 function adjustmentsHtml(stats){
   if(!stats.adjustments||!stats.adjustments.length) return '';
   return '<p><small><b>Log adjustments by Edward:</b><br>'+stats.adjustments.map(function(a){
-    return (a.minutes<0?'−':'+')+Math.abs(a.minutes)+' min · '+esc(a.date)+' · '+esc(a.reason)+' ('+esc(a.datetime)+')';
+    return (a.minutes<0?'−':'+')+Math.abs(a.minutes)+' min · '+esc(formatShortPhDate(a.date)||a.date)+' · '+esc(a.reason)+' ('+esc(formatPhDateTime(a.datetime)||fmtDT(a.datetime))+')';
   }).join('<br>')+'</small></p>';
 }
 function insertionsTable(ins, editable){
-  if(!ins||!ins.length) return '<p><small>No links inserted in this period yet.</small></p>';
-  return '<div class="tablewrap"><table><tr><th>When</th><th>Product</th><th>Link</th>'+(editable?'<th>Delete</th>':'')+'</tr>'+
+  if(!ins||!ins.length) return '';
+  return '<div class="tablewrap minitable"><table><tr><th>When</th><th>Product</th><th>Link</th>'+(editable?'<th>Delete</th>':'')+'</tr>'+
     ins.map(function(x){ return '<tr data-logrow="Insertions-'+x.sheetRow+'"><td>'+esc(fmtDT(x.datetime))+'</td><td>'+esc(x.product)+'</td><td>'+(x.link?'<a href="'+esc(safeUrl(x.link))+'" target="_blank" rel="noopener">Shopee</a>':'')+'</td>'+(editable?(x.sheetRow?'<td><button class="ghost" onclick="deleteLogRow(\'Insertions\','+x.sheetRow+')">Delete</button></td>':'<td></td>'):'')+'</tr>'; }).join('')+'</table></div>';
+}
+function uploadsMiniTable(uploads){
+  if(!uploads||!uploads.length) return '';
+  return '<p><small><b>Uploads</b></small></p><div class="tablewrap minitable"><table><tr><th>When</th><th>Product</th><th>Status</th><th>Pay</th></tr>'+
+    uploads.map(function(x){
+      var st=String(x.status||'').toLowerCase();
+      var pay=st==='approved'?moneyDisplay(x.pay!=null?x.pay:UPLOAD_UNIT_PAY):money2(0);
+      return '<tr><td>'+esc(fmtDT(x.datetime||x.uploadedAt||x.time||x.createdAt||''))+'</td><td>'+esc(x.product||x.name||x.title||'Upload')+'</td><td>'+esc(x.status||'')+'</td><td>'+esc(pay)+'</td></tr>';
+    }).join('')+'</table></div>';
 }
 function currentLogsHtml(stats, editable){
   var win=activeCutoffWindow();
   var sessions=(stats.sessions||[]).filter(function(x){ return sessionInActiveCutoff(x, win); });
   var insertions=(stats.insertions||[]).filter(function(x){ return stampInActiveCutoff(x.datetime, win); });
-  return '<p><small><b>Active cutoff logs</b> · '+esc(win.label)+' (PH) — prior cutoff rows stay in history and are never deleted.</small></p>'+
-    sessionsTable(sessions, editable)+adjustmentsHtml(stats)+insertionsTable(insertions, editable);
+  var uploads=(stats.uploads||stats.videos||lastMyVideos||[]).filter(function(x){ return videoInActiveCutoff(x, win); });
+  var showSessions=sessions.length || (typeof myPerms!=='undefined' && myPerms.link_lane) || editable;
+  return '<div class="cutofflogs"><h3>Active Cutoff Logs</h3>'+
+    '<p class="cutofflogsnote"><small>'+esc(formatPhCutoffRangeFromWin(win))+' (PH) — prior cutoff rows stay in history and are never deleted.</small></p>'+
+    (showSessions?sessionsTable(sessions, editable):'')+adjustmentsHtml(stats)+uploadsMiniTable(uploads)+insertionsTable(insertions, editable)+
+    '</div>';
 }
 function paymentHistoryHtml(payroll){
-  if(!payroll||!payroll.history||!payroll.history.length) return '<p><small>No payment history yet.</small></p>';
-  return '<p><small><b>Payment history</b> — expand a payment to see its archived logs.</small></p>'+
+  if(!payroll||!payroll.history||!payroll.history.length) return '<div class="payhistory"><h3>Payment History</h3><p><small>No payment history yet.</small></p></div>';
+  return '<div class="payhistory"><h3>Payment History</h3><p class="payhistorynote"><small>Expand a payment to see archived shift and upload logs.</small></p>'+
     payroll.history.map(function(p){
-      var head='Paid $'+esc(p.amount)+' · '+esc(p.hours)+'h · '+esc(p.datetime)+' · period '+esc(p.periodStart)+' → '+esc(p.periodEnd);
-      if(!p.paymentId) return '<p><small>'+head+'<br>(archived logs unavailable — payment before archive feature)</small></p>';
-      return '<details><summary>'+head+'</summary>'+
-        '<p><button class="ghost" onclick="loadArchive(\''+p.paymentId+'\')">View archived logs</button></p>'+
-        '<div id="arch-'+esc(p.paymentId)+'"></div></details>';
-    }).join('');
+      var range=formatPhCutoffRange(p.periodStart, p.periodEnd);
+      var paidAt=formatPhDateTime(p.datetime);
+      var head='<div class="payhisthead"><span class="payhistmain"><span class="pill green">Paid</span><b class="payhistamt">'+esc(money2(p.amount))+'</b><span class="pill payhisthours">'+esc(hoursLabel(p.hours))+'</span><span class="payhistrange">'+esc(range)+'</span></span><span class="payhistwhen">Paid '+esc(paidAt)+'</span><span class="payhistchev" aria-hidden="true"></span></div>';
+      if(!p.paymentId) return '<div class="payhiststatic">'+head+'<p><small>Archived logs unavailable for this earlier payment.</small></p></div>';
+      return '<details class="payhist" data-payment-id="'+esc(p.paymentId)+'"><summary>'+head+'</summary>'+
+        '<div class="payhistbody" id="arch-'+esc(p.paymentId)+'"><p><small>Open to load archived shift logs.</small></p></div></details>';
+    }).join('')+'</div>';
+}
+function openPaymentHistoryIds(){
+  return Array.prototype.map.call(document.querySelectorAll('details.payhist[open]'), function(d){
+    return d.getAttribute('data-payment-id')||'';
+  }).filter(Boolean);
+}
+function restoreOpenPaymentHistory(ids){
+  (ids||[]).forEach(function(id){
+    var d=document.querySelector('details.payhist[data-payment-id="'+String(id).replace(/"/g,'')+'"]');
+    if(!d) return;
+    d.open=true;
+    loadArchive(id);
+  });
+}
+function bindPaymentHistory(){
+  document.querySelectorAll('details.payhist').forEach(function(d){
+    if(d.dataset.bound==='1') return;
+    d.dataset.bound='1';
+    d.addEventListener('toggle', function(){
+      if(!d.open) return;
+      var id=d.getAttribute('data-payment-id');
+      if(id) loadArchive(id);
+    });
+  });
+}
+function archiveLogsHtml(r){
+  var sessions=r.sessions||[];
+  var uploads=r.uploads||r.videos||[];
+  var html='<p class="archmeta"><small>Archived logs · Paid '+esc(formatPhDateTime(r.paidAt)||'')+' · '+esc(hoursLabel(r.hours))+' · '+esc(money2(r.amount))+'</small></p>';
+  if(sessions.length) html+='<p><small><b>Shift sessions</b></small></p>'+sessionsTable(sessions, false, true);
+  html+=uploadsMiniTable(uploads);
+  if(!sessions.length && !uploads.length) html+='<p><small>No archived shift logs for this payment.</small></p>';
+  if(r.insertions&&r.insertions.length) html+='<p><small><b>Archived product links</b></small></p>'+insertionsTable(r.insertions);
+  return html;
 }
 function loadArchive(paymentId){
   var el=document.getElementById('arch-'+paymentId); if(!el) return;
+  if(el.dataset.loaded==='1' || el.dataset.loading==='1') return;
+  el.dataset.loading='1';
   el.innerHTML='<p><small>Loading archived logs…</small></p>';
   api('getPaymentArchive', {paymentId:paymentId}).then(function(r){
+    el.dataset.loading='';
     if(!r.ok){ el.innerHTML='<p><small>'+esc(r.error||'Could not load archive.')+'</small></p>'; return; }
-    el.innerHTML='<p><small>Archived logs for payment on '+esc(r.paidAt)+' — '+esc(r.hours)+'h, $'+esc(r.amount)+'</small></p>'+
-      '<p><small><b>Sessions</b></small></p>'+sessionsTable(r.sessions)+
-      '<p><small><b>Links inserted</b></small></p>'+insertionsTable(r.insertions);
-  }).catch(function(e){ el.innerHTML='<p><small>Connection error: '+esc(e)+'</small></p>'; });
+    el.dataset.loaded='1';
+    el.innerHTML=archiveLogsHtml(r);
+  }).catch(function(e){ el.dataset.loading=''; el.innerHTML='<p><small>Connection error: '+esc(e)+'</small></p>'; });
 }
 function loadStats(){
   api('myStats').then(function(r){ if(!r.ok) return; lastMyStats=r; rememberCutoffPayload(r); myEarningsCache={payroll:r.payroll,rate:r.rate}; applyClock(r); renderEarningsBar();
@@ -866,21 +1021,29 @@ function loadStats(){
         stat(s.correctionsReturned+' / 5','↩ incorrect open — fix first')+stat(pendFirst+(s.correctionsResubmitted||0),'⏳ waiting check')+stat(s.linksToday,'✅ verified today')+stat(s.hoursToday+'h'+(r.cap&&r.cap.isWeekend?'':' / '+capTodayHours(r.cap,r.hrsDay)+'h'),'earnings today'))
       + '<details class="more"><summary>More details</summary>'
       + (capOnly?'':'<p>'+stat(s.submittedUnique,'total tasks (all-time)')+stat(s.netOutput,'verified Ready (all-time)')+stat(s.correctionsResubmitted,'fixed, waiting check')+stat(s.skips,'skips')+(r.cap?stat(fmtHM(r.cap.baseWeekMinutes!==undefined?r.cap.baseWeekMinutes:0)+' / '+fmtHM(r.cap.weeklyCapMinutes||600),'weekly base · excess pending '+fmtHM(r.cap.pendingExcessWeekMinutes||0)):'')+stat(s.hoursWeek+'h','paid this week')+'</p>')
-      + '<p><small>Rate: '+esc(rateLabel(myPerms,r.rate,pendingPaymentOf(r.payroll,r.rate)))+' · Cutoff Monday 12:01 AM–Sunday 11:59 PM PH · Salary Tuesday · '+nextPayoutLabel()+(r.payroll&&r.payroll.lastPaid?' · Last paid $'+r.payroll.lastPaid.amount+' '+r.payroll.lastPaid.datetime:'')+'. Previous unpaid stays until Edward marks paid.'+(myPerms.upload_lane?' Only approved uploads earn $0.075.':'')+'</small></p>'
-      + (myPerms.link_lane?'<div id="myOvertime"></div>'+currentLogsHtml(s):'')
-      + paymentHistoryHtml(r.payroll)
+      + '<p><small>Rate: '+esc(rateLabel(myPerms,r.rate,pendingPaymentOf(r.payroll,r.rate)))+' · Cutoff Monday 12:01 AM–Sunday 11:59 PM PH · Salary Tuesday · '+nextPayoutLabel()+(r.payroll&&r.payroll.lastPaid?' · Last paid '+money2(r.payroll.lastPaid.amount)+' '+esc(formatPhDateTime(r.payroll.lastPaid.datetime)||''):'')+'. Previous unpaid stays until Edward marks paid.'+(myPerms.upload_lane?' Only approved uploads earn $0.075.':'')+'</small></p>'
       + '</details>';
+    var logsHost=document.getElementById('shiftLogsHost');
+    if(logsHost){
+      var openPays=openPaymentHistoryIds();
+      logsHost.innerHTML=(myPerms.link_lane?'<div id="myOvertime"></div>':'')+currentLogsHtml(s)+paymentHistoryHtml(r.payroll);
+      bindPaymentHistory();
+      restoreOpenPaymentHistory(openPays);
+    }
     if(myPerms.link_lane)loadOvertimeMine();
     if(myPerms.upload_lane) ensureMyVideos().then(function(){ renderEarningsBar(); renderCutoffBadges();
       var host=document.getElementById('mystats'); if(host&&lastMyStats) {
         var earn=host.querySelector('[data-latest-cutoff-earn]');
         if(earn) earn.outerHTML=latestCutoffEarningsHtml(lastMyStats.payroll,lastMyStats.rate);
       }
+      var logsHost=document.getElementById('shiftLogsHost');
+      var oldLogs=logsHost&&logsHost.querySelector('.cutofflogs');
+      if(oldLogs&&lastMyStats) oldLogs.outerHTML=currentLogsHtml(lastMyStats.stats);
     });
   }).catch(function(){});
 }
 function stat(v,l){ return '<span class="stat"><b>'+esc(v)+'</b>'+esc(l)+'</span>'; }
-function fmtDT(v){ if(!v) return ''; var t=dtLocal(v); return t?t.replace('T',' '):String(v); } /* naive = Manila wall, no browser-tz shift */
+function fmtDT(v){ if(!v) return ''; var t=formatPhStamp(v); if(t) return t; var s=String(v); return /GMT[+-]\d{2}:?\d{2}|Standard na Oras|Coordinated Universal Time/i.test(s)?'':s; } /* PH wall stamp; never dump raw JS Date / timezone text */
 var statusTimer=null;
 function startStatusRefresh(){
   if(statusTimer) clearInterval(statusTimer);
@@ -1222,14 +1385,11 @@ function manilaWallStamp(d){
   return (d||new Date()).toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(', ',' ').replace(',',' ');
 }
 function wallFromStamp(v){
+  var p=phDateParts(v);
+  if(p) return new Date(Date.UTC(p.y,p.m,p.day,p.h,p.min,0));
   var t=dtLocal(v); if(t) return new Date(t+':00Z');
-  var s=String(v||'').trim(); if(!s) return null;
-  var d=new Date(s); if(isNaN(d.getTime())) return null;
-  var local=d.toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(', ',' ').replace(',',' ');
-  var m=local.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})/);
-  return m?new Date(m[1]+'T'+m[2]+':'+m[3]+':00Z'):null;
+  return null;
 }
-function pad2(n){ return (n<10?'0':'')+n; }
 function formatCutoffPoint(wall){
   if(!wall) return '';
   var months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -1694,8 +1854,11 @@ function loadOwner(){
       '<input id="corrDetail" placeholder="Why incorrect?">'+
       '<input id="corrAdvice" placeholder="Find same product">'+
       '<p><button class="gold" onclick="rejectLink()">↩ Return</button></p></details>';
+    var openPays=openPaymentHistoryIds();
     document.getElementById('owner').innerHTML =
        '<div class="staffgrid">'+cards+'</div>'+skipHtml+returnHtml;
+    bindPaymentHistory();
+    restoreOpenPaymentHistory(openPays);
     renderOwnerStaffRoles(); Object.keys(ownerLaneData).forEach(function(e){renderOwnerLane(e);}); loadOvertime(); renderStaffSummary(); renderStaffRoleAssign(); renderLaneAccess(); updateRoleCounts(); if(ownerSection==='logs'){ renderOwnerTotals(); if(window.renderOwnerLogs) renderOwnerLogs(); } renderOwnerOverview(); renderOwnerPayroll(); if(Date.now()-lastPresenceAt>60000){lastPresenceAt=Date.now();refreshPresenceDetails();} markUpdated('ownerAsOf');
   }).catch(function(e){ markStale('ownerAsOf'); renderOwnerStaffRoles(); msg('⚠️ Staff loading error — staff list shown above, tap Refresh.',false); });
 }
