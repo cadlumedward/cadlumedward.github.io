@@ -557,8 +557,45 @@ function api(action, extra, tries){
     throw e;
   });
 }
-function saveSession(){ localStorage.setItem(wsKey('tok'),token); localStorage.setItem(wsKey('role'),role); localStorage.setItem(wsKey('email'),myEmail); }
-function clearSession(){ localStorage.removeItem(wsKey('tok')); localStorage.removeItem(wsKey('role')); localStorage.removeItem(wsKey('email')); localStorage.removeItem(wsKey('mustChange')); sessionStorage.removeItem('tok'); token=''; role=''; myEmail=''; }
+var STAFF_SESSION_MS=172800000;
+function staffSessionKey(){ return wsKey('session'); }
+function readStaffSession(){
+  try{
+    var raw=localStorage.getItem(staffSessionKey());
+    if(!raw) return null;
+    var parsed=JSON.parse(raw);
+    if(parsed && typeof parsed.exp==='number' && Date.now()<parsed.exp) return parsed;
+    return null;
+  }catch(e){ return null; }
+}
+function saveSession(refreshExp){
+  localStorage.setItem(wsKey('tok'),token);
+  localStorage.setItem(wsKey('role'),role);
+  localStorage.setItem(wsKey('email'),myEmail);
+  var existing=readStaffSession();
+  var exp=(refreshExp || !existing) ? (Date.now()+STAFF_SESSION_MS) : existing.exp;
+  var hash=(existing && existing.hash) || '';
+  var write=function(nextHash){
+    try{ localStorage.setItem(staffSessionKey(), JSON.stringify({hash:nextHash||'', exp:exp})); }catch(e){}
+  };
+  write(hash);
+  if(myEmail && typeof sha256HexLocal==='function'){
+    sha256HexLocal(String(myEmail).trim().toLowerCase()).then(function(hex){ if(token) write(hex); }).catch(function(){});
+  }
+}
+function clearSession(){
+  localStorage.removeItem(wsKey('tok'));
+  localStorage.removeItem(wsKey('role'));
+  localStorage.removeItem(wsKey('email'));
+  localStorage.removeItem(wsKey('mustChange'));
+  localStorage.removeItem(wsKey('exp'));
+  localStorage.removeItem(staffSessionKey());
+  sessionStorage.removeItem('tok');
+  sessionStorage.removeItem('role');
+  sessionStorage.removeItem('email');
+  sessionStorage.removeItem(staffSessionKey());
+  token=''; role=''; myEmail='';
+}
 function enterApp(mustChange){
   lastActivity=Date.now();
   renderClockBar();
@@ -570,8 +607,28 @@ function enterApp(mustChange){
   loadAll();
 }
 function restoreSession(){
-  if (!token) return;
+  var session=null, raw=null;
+  try{
+    raw=localStorage.getItem(staffSessionKey());
+    session=raw?JSON.parse(raw):null;
+  }catch(e){
+    clearSession();
+    return;
+  }
+  if (!token){
+    if(raw) clearSession();
+    return;
+  }
   if (role==='owner'){ clearSession(); msg('Staff login only.', false); return; }
+  if(raw){
+    if(!(session && typeof session.exp==='number' && Date.now()<session.exp)){
+      clearSession();
+      return;
+    }
+  } else {
+    // Legacy localStorage login without exp: keep the session and stamp a 48-hour expiry.
+    saveSession();
+  }
   // Show the app immediately from saved session; validate in background.
   // Only an explicit auth error ends the session — transient/network/backend
   // errors must never log the user out.
@@ -592,7 +649,7 @@ function login(){
     if(lb){lb.disabled=false;lb.textContent='Log in';}
     if(!r.ok) return msg(r.error);
     if(r.role==='owner'){ token=r.token; api('logout').catch(function(){}); clearSession(); return msg('Staff login only.'); }
-    token = r.token; role = r.role; myEmail = r.email; saveSession();
+    token = r.token; role = r.role; myEmail = r.email; saveSession(true);
     if (r.mustChange) localStorage.setItem(wsKey('mustChange'),'1'); else localStorage.removeItem(wsKey('mustChange'));
     if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
     applyCap(r.cap,r.capReached,r.message); applyClock(r);
@@ -681,11 +738,9 @@ function changePw(){
 }
 async function logout(){
   if(role!=='owner'&&clockRequired()&&clockState.clockedIn&&!await uiConfirm('You are still CLOCKED IN. Logging out of the site does NOT clock you out — earnings timer keeps running. Log out anyway?')) return;
-  api('logout').catch(function(){ return {}; }).then(function(r){
-    clearSession();
-    msg(r.message||'Logged out.', true);
-    setTimeout(function(){ location.reload(); }, 1500);
-  });
+  if(token) api('logout').catch(function(){ return {}; });
+  clearSession();
+  location.reload();
 }
 function loadAll(){ document.querySelectorAll('.payoutDate').forEach(function(el){ el.textContent=nextPayoutLabel(); }); if(role==='owner'||myPerms.link_lane) loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); } // queue first: reserve must not wait behind stats/status
 function fmtDurH(h){ var m=Math.round((Number(h)||0)*60); return Math.floor(m/60)+':'+('0'+(m%60)).slice(-2); }
