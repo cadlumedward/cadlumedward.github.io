@@ -1692,7 +1692,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
 
   function liveRow(s){
-    var email = String(s.email||'').toLowerCase();
+    var email = String(s.email || s.staffEmail || '').toLowerCase();
     var t = s.stats || {};
     var tot = totalsByEmail[email] || null;
     var vid = videosByEmail[email] || {};
@@ -1713,7 +1713,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var session = presence.elapsedHours != null ? fmtHMM(presence.elapsedHours) : (presence.sessionStart ? String(presence.sessionStart).slice(11,16) : '—');
     return {
       name: s.name || 'Staff',
-      email: s.email || '',
+      email: s.email || s.staffEmail || '',
       jobRole: s.jobRole || 'qa_labeler',
       presence: kind,
       session: session,
@@ -1740,14 +1740,21 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var body = document.getElementById('staffHoursBody');
     if(!rows.length){ body.innerHTML = '<tr><td colspan="10">No staff match this filter.</td></tr>'; return; }
     body.innerHTML = rows.map(function(s){
-      var roleCell = signedIn() && s.email
-        ? '<select class="roledrop" data-email="'+esc(s.email)+'">'+
+      var roleCell;
+      if(signedIn() && s.email){
+        roleCell = '<select class="roledrop" data-email="'+esc(s.email)+'" data-workspace="'+esc(s.workspace||'edward')+'">'+
             '<option value="qa_labeler"'+(roleDropdownValue(s.jobRole)==='qa_labeler'?' selected':'')+'>QA Labeler</option>'+
             '<option value="capturer"'+(roleDropdownValue(s.jobRole)==='capturer'?' selected':'')+'>Capturer</option>'+
             '<option value="qa_labeler,capturer"'+(roleDropdownValue(s.jobRole)==='qa_labeler,capturer'?' selected':'')+'>Both</option>'+
             '<option value="none"'+(roleDropdownValue(s.jobRole)==='none'?' selected':'')+'>No Role</option>'+
-          '</select>'
-        : '<span class="note">Sign in to change</span>';
+          '</select>';
+      } else if(signedIn()){
+        if(window.OWNER_LIVE_LOADING) roleCell = '<span class="note">Loading live roles…</span>';
+        else if(!hasLiveToken() || liveAuthRejected) roleCell = '<button class="btn ghost role-reconnect" type="button">Refresh live session</button>';
+        else roleCell = '<button class="btn ghost role-retry" type="button">Retry live load</button>';
+      } else {
+        roleCell = '<span class="note">Sign in to change</span>';
+      }
       var pcls = s.presence==='Online'?'on':s.presence==='Idle'?'idle':'off';
       return '<tr>'+
         '<td><b>'+esc(s.name)+'</b></td>'+
@@ -1764,6 +1771,12 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     }).join('');
     body.querySelectorAll('.roledrop').forEach(function(sel){
       sel.onchange = function(){ saveRole(sel.getAttribute('data-email'), sel); };
+    });
+    body.querySelectorAll('.role-reconnect').forEach(function(btn){
+      btn.onclick = function(){ openOwnerLoginModal(); };
+    });
+    body.querySelectorAll('.role-retry').forEach(function(btn){
+      btn.onclick = function(){ loadLive(); };
     });
   }
 
@@ -2283,8 +2296,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 
   function saveRole(email, sel){
     var jr = sel.value;
+    var workspace = sel.getAttribute('data-workspace') || 'edward';
     sel.disabled = true;
-    api('setJobRole', {staffEmail:email, jobRole:jr, roleIds:parseRoleIds(jr)}).then(function(r){
+    (workspace === 'rem' ? apiRem : api)('setJobRole', {staffEmail:email, jobRole:jr, roleIds:parseRoleIds(jr)}).then(function(r){
       sel.disabled = false;
       if(!r || !r.ok){ toast((r && r.error) || 'Role not saved'); loadLive(); return; }
       staffRows.forEach(function(s){ if(s.email===email) s.jobRole = jr; });
@@ -2307,7 +2321,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(mins == null) return toast('Paid duration must be H:MM, e.g. 1:30');
     if(mins > span + 0.5) return toast('Paid duration cannot be longer than End minus Start.');
     if(!reason) return toast('Reason is required.');
-    api('updateLog', {tab:'Sessions', sheetRow:row.sheetRow, fingerprint:row.fingerprint, fields:{login:dtSheet(start), logout:dtSheet(end)}, duration:duration, reason:reason}).then(function(r){
+    (row.workspace === 'rem' ? apiRem : api)('updateLog', {tab:'Sessions', sheetRow:row.sheetRow, fingerprint:row.fingerprint, fields:{login:dtSheet(start), logout:dtSheet(end)}, duration:duration, reason:reason}).then(function(r){
       if(!r || !r.ok){ toast((r && r.error) || 'Save failed'); return; }
       setEditingRow(-1);
       toast('Log saved', true);
@@ -2319,7 +2333,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var row = logRows[idx]; if(!row) return;
     confirmBox('Delete this '+logTab+' log row? This cannot be undone from the dashboard.').then(function(ok){
       if(!ok) return;
-      api('deleteLog', {tab:logTab, sheetRow:row.sheetRow, fingerprint:row.fingerprint, reason:'owner delete from dashboard'}).then(function(r){
+      (row.workspace === 'rem' ? apiRem : api)('deleteLog', {tab:logTab, sheetRow:row.sheetRow, fingerprint:row.fingerprint, reason:'owner delete from dashboard'}).then(function(r){
         if(!r || !r.ok){ toast((r && r.error) || 'Delete failed'); return; }
         toast('Log deleted', true);
         loadLive();
