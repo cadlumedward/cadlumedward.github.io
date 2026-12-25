@@ -13,7 +13,7 @@
   --green:#16A34A; --red:#DC2626; --amber:#D97706; --shadow:0 8px 24px rgba(15,29,58,.06);
 }
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;background:var(--canvas);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+html,body{margin:0;padding:0;background:var(--canvas);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden}
 a{color:var(--blue);text-decoration:none}
 a:hover{text-decoration:underline}
 button{font:inherit;cursor:pointer}
@@ -149,6 +149,34 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 .usebadge.lane{background:#E9F9EF;color:#15803D}
 .stampList{margin:6px 0 0;padding-left:18px}
 .stampList li{margin:0 0 4px;font-size:12.5px}
+.pill.slate{background:#F1F5F9;color:#475569}
+.trendjump{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.trendjump .sumgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;width:100%;margin-top:10px}
+.trendjump .sumcell{background:#F8FAFD;border:1px solid var(--line);border-radius:12px;padding:8px;min-width:0}
+.trendjump .sumcell small{display:block;color:var(--muted);font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trendjump .sumcell b{display:block;font-size:18px;letter-spacing:-.03em;margin-top:2px}
+.trendbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.trendbar .lbl{color:var(--muted);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-right:2px}
+.trendpills{display:flex;flex-wrap:wrap;gap:8px}
+.trendpills button{background:#EEF2F8;color:var(--muted);border:0;border-radius:999px;padding:8px 12px;font-weight:700}
+.trendpills button.active{background:var(--blue);color:#fff}
+.trendgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.trendcard{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:16px;min-width:0}
+.trendhead{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.trendhead h3{margin:0;font-size:16px}
+.trendmeta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.trendhero{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin:10px 0 8px}
+.trendhero .hero{font-size:34px;font-weight:800;letter-spacing:-.04em;line-height:1}
+.trendhero .hero.unv{font-size:13px}
+.pill.d28{background:#EEF2FF;color:#3730A3}
+.sparkwrap{background:#F8FAFD;border:1px solid var(--line);border-radius:12px;padding:8px 8px 4px;margin:4px 0 10px}
+.sparkwrap svg{display:block;width:100%;height:92px}
+.mstrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.mstrip .mcell{background:#F8FAFD;border:1px solid var(--line);border-radius:12px;padding:8px;min-width:0}
+.mstrip .mcell small{display:block;color:var(--muted);font-size:10.5px;font-weight:700}
+.mstrip .mcell b{display:block;font-size:20px;letter-spacing:-.03em;margin:3px 0 6px}
+.mstrip .mcell .pill{max-width:100%}
+.trendnote{color:var(--muted);font-size:11.5px;margin:0 0 8px}
 @media (max-width:860px){
   .aitable{display:none}
   .aicards{display:grid}
@@ -156,6 +184,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 @media (max-width:1100px){
   .kpis,.kpis.kpis3,.grid2,.grid3{grid-template-columns:1fr 1fr}
   .subs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .trendjump .sumgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .trendgrid{grid-template-columns:1fr}
 }
 @media (max-width:860px){
   .app{grid-template-columns:1fr}
@@ -165,6 +195,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   .kpis,.kpis.kpis3,.grid2,.grid3,.accounts,.metrics3{grid-template-columns:1fr}
   .subs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .main{padding:14px}
+  .trendjump .sumgrid,.mstrip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .trendhero .hero{font-size:30px}
 }
 </style>
 </head>
@@ -234,6 +266,15 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         <article class="card kpi"><div><div class="label">Total Commissions</div><div class="val" id="kpiComm">₱307.50</div><div class="sub">of ₱100,000 goal · 0.31%</div></div><div class="iconbadge ib-green">₱</div></article>
         <article class="card kpi"><div><div class="label">Followers &amp; Views</div><div class="val" id="kpiSocial">108 / 20,693</div><div class="sub">Mismatch: 20,750 Post Perf / 19,740 Weekly · this week views 531</div></div><div class="iconbadge ib-violet">↗</div></article>
       </div>
+
+      <article class="card trendjump" id="overviewTrendJump" style="margin-bottom:12px">
+        <div>
+          <h2>Page Trends · Dec 18–24</h2>
+          <p class="hint" id="overviewTrendHint" style="margin:3px 0 0">7 Facebook Pages · current-week views · Baseline until prior weeks verify</p>
+        </div>
+        <button class="btn blue" type="button" id="overviewTrendBtn">Open graphs</button>
+        <div class="sumgrid" id="overviewTrendSummary"></div>
+      </article>
 
       <div class="grid2">
         <article class="card">
@@ -332,6 +373,28 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
             <tr><td>Paused / other Brain folders</td><td><span class="pill warn">See Brain</span></td><td>03 Rental, 09 Podcast Clips, 11 Alaga ni Remi, 11 Same Paycheck, 12 REM Dashboard, 99 Archive</td></tr>
           </tbody>
         </table></div>
+      </article>
+      <article class="card" id="pageTrends" style="margin-top:12px">
+        <h2>Per-Facebook-Page Weekly Trend Graphs</h2>
+        <p class="hint" id="pageTrendsHint">Dec 25 baseline · null weeks stay dashed · 3s watch time unverified</p>
+        <div class="trendbar">
+          <span class="lbl">Desk</span>
+          <div class="trendpills" id="trendDeskFilters">
+            <button type="button" class="active" data-desk="all">All 7 Pages</button>
+            <button type="button" data-desk="muse1">Muse #1 (Edward)</button>
+            <button type="button" data-desk="muse2">Muse #2 (REM)</button>
+          </div>
+        </div>
+        <div class="trendbar">
+          <span class="lbl">Metric</span>
+          <div class="trendpills" id="trendMetricFilters">
+            <button type="button" class="active" data-metric="views">Views</button>
+            <button type="button" data-metric="engagement">Engagement</button>
+            <button type="button" data-metric="clicks">Clicks</button>
+            <button type="button" data-metric="watch3s">3s Watch Time</button>
+          </div>
+        </div>
+        <div class="trendgrid" id="pageTrendGrid"></div>
       </article>
     </section>
 
@@ -546,6 +609,31 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var state = JSON.parse(JSON.stringify(SNAPSHOT));
   var auto = true, timer = null;
   var TRACKER = '1zLFFkyasUkeFxQgdT0_eWgI5VKN8bjQPY36p2qVPlso';
+  var TRENDS_API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
+  var WEEKLY_PAGE_TRENDS_BASELINE = {
+    weeks: ['W-3', 'W-2', 'W-1', 'Dec 18–24'],
+    updatedPH: '2026-12-25 18:37 PH',
+    liveJsonUrl: '',
+    appsScriptAction: 'weeklyPageTrends',
+    pages: [
+      {id:'talyer', name:'TalyerBudol PH', desk:'muse1', deskLabel:'Muse #1', views:[null,null,null,726], engagement:[null,null,null,33], clicks:[null,null,null,null], watch3s:[null,null,null,null], views28d:15468},
+      {id:'bahay', name:'BahayBudol PH', desk:'muse1', deskLabel:'Muse #1', views:[null,null,null,720], engagement:[null,null,null,21], clicks:[null,null,null,null], watch3s:[null,null,null,null], views28d:2574},
+      {id:'gadget', name:'GadgetBudol PH', desk:'muse1', deskLabel:'Muse #1', views:[null,null,null,968], engagement:[null,null,null,21], clicks:[null,null,null,1], watch3s:[null,null,null,null], views28d:3281, clicksNote:'Dec 24 post; acct-level UNVERIFIED'},
+      {id:'regalo', name:'RegaloBudol PH', desk:'muse1', deskLabel:'Muse #1', views:[null,null,null,416], engagement:[null,null,null,21], clicks:[null,null,null,null], watch3s:[null,null,null,null], views28d:1023},
+      {id:'kusina', name:'KusinaBudol PH', desk:'muse2', deskLabel:'Muse #2', views:[null,null,null,2], engagement:[null,null,null,0], clicks:[null,null,null,0], watch3s:[null,null,null,null]},
+      {id:'beauty', name:'BeautyBudol PH', desk:'muse2', deskLabel:'Muse #2', views:[null,null,null,0], engagement:[null,null,null,0], clicks:[null,null,null,0], watch3s:[null,null,null,null]},
+      {id:'pet', name:'PetBudol PH', desk:'muse2', deskLabel:'Muse #2', views:[null,null,null,0], engagement:[null,null,null,0], clicks:[null,null,null,0], watch3s:[null,null,null,null]}
+    ]
+  };
+  var WEEKLY_PAGE_TRENDS = JSON.parse(JSON.stringify(WEEKLY_PAGE_TRENDS_BASELINE));
+  var trendDesk = 'all';
+  var trendMetric = 'views';
+  var TREND_METRICS = [
+    {key:'views', label:'Views'},
+    {key:'engagement', label:'Engagement'},
+    {key:'clicks', label:'Clicks'},
+    {key:'watch3s', label:'3s Watch Time'}
+  ];
 
   function phNow(){
     return new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila', hour12:false}).replace(',','');
@@ -714,6 +802,188 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     });
   }
 
+  function trendEsc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function isTrendNum(v){ return typeof v === 'number' && isFinite(v); }
+  function trendSeries(page, metric){
+    var arr = page && page[metric];
+    return Array.isArray(arr) ? arr : [null,null,null,null];
+  }
+  function wowStatus(series){
+    var w0 = series[series.length-1];
+    var w1 = series[series.length-2];
+    if(!isTrendNum(w0)) return {key:'unverified', label:'Unverified', short:'Unverified', cls:'warn', delta:null};
+    if(!isTrendNum(w1)) return {key:'baseline', label:'Baseline', short:'Baseline', cls:'warn', delta:null};
+    if(w1 === 0 && w0 === 0) return {key:'stable', label:'Stable →', short:'Stable →', cls:'slate', delta:0};
+    if(w1 === 0 && w0 > 0) return {key:'improving', label:'Improving ↑', short:'Improving ↑', cls:'good', delta:null};
+    var pct = ((w0 - w1) / Math.abs(w1)) * 100;
+    if(pct > 5) return {key:'improving', label:'Improving ↑', short:'Improving ↑', cls:'good', delta:pct};
+    if(pct < -5) return {key:'decreasing', label:'Decreasing ↓', short:'Decreasing ↓', cls:'bad', delta:pct};
+    return {key:'stable', label:'Stable →', short:'Stable →', cls:'slate', delta:pct};
+  }
+  function trendBadge(st){
+    return '<span class="pill '+st.cls+'" data-wow="'+st.key+'">'+trendEsc(st.label)+'</span>';
+  }
+  function fmtTrendNum(v){
+    return isTrendNum(v) ? Number(v).toLocaleString('en-US') : '—';
+  }
+  function cloneMetricArr(arr){
+    var out = [null,null,null,null];
+    if(!Array.isArray(arr)) return out;
+    for(var i=0;i<4;i++){
+      var v = arr[i];
+      if(v == null || v === ''){ out[i] = null; continue; }
+      var n = Number(v);
+      out[i] = isFinite(n) ? n : null;
+    }
+    return out;
+  }
+  function validLiveTrends(obj){
+    if(!obj || !Array.isArray(obj.weeks) || obj.weeks.length !== 4 || !Array.isArray(obj.pages) || !obj.pages.length) return false;
+    return obj.pages.every(function(p){
+      return p && p.name && ['views','engagement','clicks','watch3s'].every(function(k){ return Array.isArray(p[k]) && p[k].length === 4; });
+    });
+  }
+  function applyLiveTrends(obj){
+    if(!validLiveTrends(obj)) return false;
+    var next = JSON.parse(JSON.stringify(WEEKLY_PAGE_TRENDS_BASELINE));
+    next.weeks = obj.weeks.map(function(w){ return String(w); });
+    if(obj.updatedPH) next.updatedPH = String(obj.updatedPH);
+    next.pages = WEEKLY_PAGE_TRENDS_BASELINE.pages.map(function(base){
+      var live = obj.pages.filter(function(p){ return p.name === base.name || p.id === base.id; })[0];
+      if(!live) return JSON.parse(JSON.stringify(base));
+      var merged = JSON.parse(JSON.stringify(base));
+      ['views','engagement','clicks','watch3s'].forEach(function(k){ merged[k] = cloneMetricArr(live[k]); });
+      if(live.views28d == null || live.views28d === '') merged.views28d = base.views28d;
+      else if(isTrendNum(Number(live.views28d))) merged.views28d = Number(live.views28d);
+      if(live.clicksNote) merged.clicksNote = String(live.clicksNote);
+      return merged;
+    });
+    WEEKLY_PAGE_TRENDS = next;
+    return true;
+  }
+  function drawTrendSvg(page, metric){
+    var series = trendSeries(page, metric);
+    var weeks = WEEKLY_PAGE_TRENDS.weeks || WEEKLY_PAGE_TRENDS_BASELINE.weeks;
+    var w=320, h=92, padL=10, padR=10, padT=10, padB=22;
+    var verified = series.filter(isTrendNum);
+    var maxV = verified.length ? Math.max.apply(null, verified.concat([0])) : 1;
+    if(maxV <= 0) maxV = 1;
+    var slot = (w - padL - padR) / 4;
+    var bars = '', pts = [];
+    series.forEach(function(v, i){
+      var x = padL + slot*i + slot*0.22;
+      var bw = slot*0.56;
+      var baseY = h - padB;
+      if(!isTrendNum(v)){
+        var ph = 28;
+        bars += '<rect x="'+x+'" y="'+(baseY-ph)+'" width="'+bw+'" height="'+ph+'" rx="4" fill="none" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="4 3"/>';
+        bars += '<text x="'+(x+bw/2)+'" y="'+(baseY-ph-3)+'" text-anchor="middle" font-size="9" fill="#94A3B8">—</text>';
+      } else {
+        var bh = Math.max(v === 0 ? 3 : 6, (v / maxV) * (h - padT - padB - 8));
+        var y = baseY - bh;
+        bars += '<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="4" fill="#2F6BFF"/>';
+        bars += '<text x="'+(x+bw/2)+'" y="'+(y-3)+'" text-anchor="middle" font-size="9" fill="#1D4ED8">'+trendEsc(fmtTrendNum(v))+'</text>';
+        pts.push((x+bw/2)+','+y);
+      }
+      bars += '<text x="'+(padL + slot*i + slot/2)+'" y="'+(h-6)+'" text-anchor="middle" font-size="9" fill="#6B7690">'+trendEsc(weeks[i]||'')+'</text>';
+    });
+    var line = pts.length > 1 ? '<polyline fill="none" stroke="#F97316" stroke-width="2" points="'+pts.join(' ')+'"/>' : '';
+    return '<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+trendEsc(page.name+' '+metric+' 4-week trend')+'">'+bars+line+'</svg>';
+  }
+  function visibleTrendPages(){
+    return (WEEKLY_PAGE_TRENDS.pages || []).filter(function(p){ return trendDesk === 'all' || p.desk === trendDesk; });
+  }
+  function renderOverviewTrendSummary(){
+    var host = document.getElementById('overviewTrendSummary');
+    var hint = document.getElementById('overviewTrendHint');
+    if(!host) return;
+    var pages = WEEKLY_PAGE_TRENDS.pages || [];
+    host.innerHTML = pages.map(function(p){
+      var cur = trendSeries(p, 'views')[3];
+      var st = wowStatus(trendSeries(p, 'views'));
+      return '<div class="sumcell"><small>'+trendEsc(p.name.replace(' PH',''))+'</small><b>'+(isTrendNum(cur)?fmtTrendNum(cur):'UNVERIFIED')+'</b>'+trendBadge(st)+'</div>';
+    }).join('');
+    if(hint) hint.textContent = pages.length + ' Facebook Pages · current-week views · ' + (WEEKLY_PAGE_TRENDS.updatedPH || '') + ' · Baseline until prior weeks verify';
+  }
+  function renderPageTrends(){
+    var grid = document.getElementById('pageTrendGrid');
+    var hint = document.getElementById('pageTrendsHint');
+    if(!grid) return;
+    if(hint) hint.textContent = (WEEKLY_PAGE_TRENDS.updatedPH || '') + ' · weeks ' + (WEEKLY_PAGE_TRENDS.weeks||[]).join(' · ') + ' · dashed bars = unverified, not zero';
+    document.querySelectorAll('#trendDeskFilters button').forEach(function(btn){
+      btn.classList.toggle('active', btn.getAttribute('data-desk') === trendDesk);
+    });
+    document.querySelectorAll('#trendMetricFilters button').forEach(function(btn){
+      btn.classList.toggle('active', btn.getAttribute('data-metric') === trendMetric);
+    });
+    grid.innerHTML = visibleTrendPages().map(function(p){
+      var series = trendSeries(p, trendMetric);
+      var cur = series[3];
+      var overall = wowStatus(series);
+      var metricLabel = (TREND_METRICS.filter(function(m){ return m.key === trendMetric; })[0] || {}).label || trendMetric;
+      var hero = isTrendNum(cur)
+        ? '<div class="hero">'+fmtTrendNum(cur)+'</div>'
+        : '<span class="pill warn hero unv">UNVERIFIED</span>';
+      var d28 = isTrendNum(p.views28d) ? '<span class="pill d28">28d '+fmtTrendNum(p.views28d)+'</span>' : '';
+      var note = (trendMetric === 'clicks' && p.clicksNote) ? '<p class="trendnote">'+trendEsc(p.clicksNote)+'</p>' : '';
+      var strip = TREND_METRICS.map(function(m){
+        var s = trendSeries(p, m.key);
+        var st = wowStatus(s);
+        var val = isTrendNum(s[3]) ? fmtTrendNum(s[3]) : '—';
+        return '<div class="mcell"><small>'+trendEsc(m.label)+'</small><b>'+val+'</b>'+trendBadge(st)+'</div>';
+      }).join('');
+      return '<article class="trendcard" data-page="'+trendEsc(p.id)+'" data-desk="'+trendEsc(p.desk)+'">'
+        + '<div class="trendhead"><div><h3>'+trendEsc(p.name)+'</h3><div class="trendmeta"><span class="pill hold">'+trendEsc(p.deskLabel)+'</span>'+trendBadge(overall)+'</div></div></div>'
+        + '<div class="trendhero">'+hero+d28+'<small style="color:var(--muted);font-weight:700">'+trendEsc(metricLabel)+' · '+(WEEKLY_PAGE_TRENDS.weeks[3]||'W0')+'</small></div>'
+        + note
+        + '<div class="sparkwrap">'+drawTrendSvg(p, trendMetric)+'</div>'
+        + '<div class="mstrip">'+strip+'</div>'
+        + '</article>';
+    }).join('');
+    renderOverviewTrendSummary();
+  }
+  function clearPageTrends(){
+    WEEKLY_PAGE_TRENDS = JSON.parse(JSON.stringify(WEEKLY_PAGE_TRENDS_BASELINE));
+    trendDesk = 'all';
+    trendMetric = 'views';
+    var grid = document.getElementById('pageTrendGrid');
+    var sum = document.getElementById('overviewTrendSummary');
+    if(grid) grid.innerHTML = '';
+    if(sum) sum.innerHTML = '';
+  }
+  function tryLiveWeeklyPageTrends(){
+    var override = window.WEEKLY_PAGE_TRENDS_OVERRIDE;
+    if(override && applyLiveTrends(override)){ renderPageTrends(); return Promise.resolve(true); }
+    var jsonUrl = WEEKLY_PAGE_TRENDS.liveJsonUrl || window.WEEKLY_PAGE_TRENDS_LIVE_URL || '';
+    var jsonTry = jsonUrl
+      ? fetch(jsonUrl, {cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('json'); return r.json(); }).then(function(j){ return applyLiveTrends(j); }).catch(function(){ return false; })
+      : Promise.resolve(false);
+    return jsonTry.then(function(ok){
+      if(ok){ renderPageTrends(); return true; }
+      var action = WEEKLY_PAGE_TRENDS.appsScriptAction;
+      if(!action) return false;
+      return fetch(TRENDS_API + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify({action:action, _ts:Date.now()})})
+        .then(function(r){ return r.text(); })
+        .then(function(t){ try { return JSON.parse(t); } catch(e){ return null; } })
+        .then(function(j){
+          var payload = j && (j.WEEKLY_PAGE_TRENDS || j.weeklyPageTrends || j.data || j);
+          if(j && j.ok === false) return false;
+          return applyLiveTrends(payload);
+        })
+        .catch(function(){ return false; })
+        .then(function(applied){
+          if(!applied) WEEKLY_PAGE_TRENDS = JSON.parse(JSON.stringify(WEEKLY_PAGE_TRENDS_BASELINE));
+          renderPageTrends();
+          return applied;
+        });
+    });
+  }
+  function jumpToPageTrends(){
+    showView('brain');
+    var el = document.getElementById('pageTrends');
+    if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+  }
+
   function showView(name){
     document.querySelectorAll('.view').forEach(function(v){ v.classList.toggle('active', v.id === 'view-'+name); });
     document.querySelectorAll('#nav button').forEach(function(b){ b.classList.toggle('active', b.dataset.view === name); });
@@ -803,8 +1073,10 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     renderAccounts();
     renderKpis();
     renderAiOffice();
+    renderPageTrends();
     applyHash();
     syncLive();
+    tryLiveWeeklyPageTrends();
     timer = setInterval(function(){ if(auto) syncLive(); }, 20000);
   };
   window.stopOwnerDashboard = function(){
@@ -813,9 +1085,26 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(timer){ clearInterval(timer); timer = null; }
     state = JSON.parse(JSON.stringify(SNAPSHOT));
     clearAiOffice();
+    clearPageTrends();
     document.getElementById('sysStatus').textContent = '● Snapshot + live Sheets';
     document.getElementById('lastSync').textContent = 'Last Sync · snapshot 2026-12-25 16:35 PH';
   };
+  var trendDeskHost = document.getElementById('trendDeskFilters');
+  var trendMetricHost = document.getElementById('trendMetricFilters');
+  var overviewTrendBtn = document.getElementById('overviewTrendBtn');
+  if(trendDeskHost) trendDeskHost.addEventListener('click', function(e){
+    var btn = e.target.closest('button[data-desk]');
+    if(!btn) return;
+    trendDesk = btn.getAttribute('data-desk');
+    renderPageTrends();
+  });
+  if(trendMetricHost) trendMetricHost.addEventListener('click', function(e){
+    var btn = e.target.closest('button[data-metric]');
+    if(!btn) return;
+    trendMetric = btn.getAttribute('data-metric');
+    renderPageTrends();
+  });
+  if(overviewTrendBtn) overviewTrendBtn.addEventListener('click', jumpToPageTrends);
 })();
 </script>
 <script>
