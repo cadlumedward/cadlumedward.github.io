@@ -102,6 +102,15 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 .note{color:var(--muted);font-size:12.5px;line-height:1.45}
 .menuBtn{display:none}
 .hidden{display:none!important}
+.gate{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,#0B1936,#0F1D3A)}
+.gatecard{width:min(420px,100%);background:#fff;border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+.gatecard h1{margin:0 0 6px;font-size:22px}
+.gatecard p{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.45}
+.gatecard label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin:10px 0 4px}
+.gatecard input{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+.gatecard .btn{width:100%;margin-top:14px}
+.gateerr{display:none;margin-top:12px;background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700}
+.gateerr.show{display:block}
 .kpis.kpis3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .authbar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px;box-shadow:var(--shadow)}
 .authbar b{display:block;font-size:13.5px}
@@ -122,6 +131,17 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 .modalbox h3{margin:0 0 8px}.modalbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 .btn.ghost{background:#EEF2F8;color:var(--text)}
 .btn.danger{background:#FEE2E2;color:#B91C1C}
+.aifilters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.aifilters button{background:#EEF2F8;color:var(--muted);border:0;border-radius:999px;padding:8px 12px;font-weight:700}
+.aifilters button.active{background:var(--blue);color:#fff}
+.aicards{display:none;gap:10px}
+.aicard{background:#F8FAFD;border:1px solid var(--line);border-radius:14px;padding:12px}
+.aicard b{display:block;margin-bottom:4px}
+.aicard small{display:block;color:var(--muted);margin-top:4px;line-height:1.4}
+@media (max-width:860px){
+  .aitable{display:none}
+  .aicards{display:grid}
+}
 @media (max-width:1100px){
   .kpis,.kpis.kpis3,.grid2,.grid3{grid-template-columns:1fr 1fr}
   .subs{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -138,7 +158,19 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 </style>
 </head>
 <body>
-<div class="app">
+<div class="gate" id="ownerGate">
+  <form class="gatecard" id="ownerLoginForm">
+    <h1>Owner Login</h1>
+    <p>Sign in with the owner account to open the Project Brain Dashboard.</p>
+    <label for="ownerEmail">Email</label>
+    <input id="ownerEmail" type="email" placeholder="Email" autocomplete="username" required>
+    <label for="ownerPassword">Password</label>
+    <input id="ownerPassword" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button class="btn blue" type="submit">Sign in</button>
+    <div class="gateerr" id="ownerGateErr" role="alert">Access denied — Owner account only</div>
+  </form>
+</div>
+<div class="app hidden" id="ownerApp">
   <aside class="sidebar" id="sidebar">
     <div class="brand">
       <div class="badge">EC</div>
@@ -151,9 +183,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       <button data-view="accounts"><span class="ico">☺</span>Accounts (3 Muse / 3 Claude)</button>
       <button data-view="payroll"><span class="ico">₱</span>Payroll</button>
       <button data-view="stafflogs"><span class="ico">☷</span>Staff &amp; Work Logs</button>
+      <button data-view="aioffice"><span class="ico">⌘</span>AI Office &amp; Triggers</button>
       <button data-view="reports"><span class="ico">▤</span>Reports &amp; EOD</button>
       <button data-view="alerts"><span class="ico">⚑</span>Alerts &amp; Logs</button>
       <a class="navlink" href="../staff/"><span class="ico">↗</span>Staff Portal</a>
+      <button type="button" id="ownerSidebarSignOut"><span class="ico">⎋</span>Sign Out</button>
     </nav>
     <div class="sidefoot">
       <div>System Status</div>
@@ -173,27 +207,13 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         <span class="chip" id="dateChip">Dec 25, 2026</span>
         <button class="chip" id="refreshBtn" type="button">↻ Auto-refresh ON</button>
         <div class="userchip"><span class="avatar">EC</span><div><b>Edward Cadlum</b><br><small>Owner</small></div></div>
+        <button class="chip" type="button" id="ownerLogoutBtn">Sign Out</button>
       </div>
     </div>
     <div class="banner" id="mismatchBanner">
       <b>NOT ON TRACK</b> — ₱307.50 / ₱100,000 (0.31%, 6 orders, Gate 1 FAIL, pace needed ₱4,153.85/day).
       Views mismatch: owner figure 20,693 · Post Performance 20,750 · Weekly 19,740.
       Staff downtime notice: maintenance wraps up January 3, 2027.
-    </div>
-    <div class="authbar" id="ownerAuthBar">
-      <div id="ownerAuthCopy">
-        <b>Sign in as Owner to manage staff &amp; edit logs</b>
-        <small>Verified Dec 25 snapshot stays visible while signed out. Session stays on this device.</small>
-      </div>
-      <form class="authform" id="ownerLoginForm">
-        <input id="ownerEmail" type="email" placeholder="Owner email" autocomplete="username" required>
-        <input id="ownerPassword" type="password" placeholder="Password" autocomplete="current-password" required>
-        <button class="btn blue" type="submit">Sign in</button>
-      </form>
-      <div class="authform hidden" id="ownerSignedInBar" hidden>
-        <span class="chip" id="ownerWho">Owner signed in</span>
-        <button class="btn ghost" type="button" id="ownerLogoutBtn">Sign out</button>
-      </div>
     </div>
 
     <section class="view active" id="view-overview">
@@ -427,6 +447,32 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         </ol>
         <p>10:00 PM PH auto-sync status: EOD synthesis is a Director task. Latest metrics snapshot used here is 2026-12-25 16:35 PH. Next scheduled review window is 10:00 PM PH.</p>
         <p class="note">Staff system: maintenance wraps up January 3, 2027. Staging guard FAIL: reserveCapacity not defined on the staging script copy. Repo Code.gs defines reserveCapacity. Production writes stay untouched until Edward approves.</p>
+      </article>
+    </section>
+
+    <section class="view" id="view-aioffice">
+      <article class="card">
+        <h2>AI Office &amp; Triggers</h2>
+        <p class="hint" id="aiOfficeSync">Last synced 2026-12-25 18:40 PH · handles and labels only</p>
+        <div class="kpis" id="aiOfficeKpis">
+          <article class="card kpi"><div><div class="label">Total AIs</div><div class="val" id="aiKpiTotal">11</div><div class="sub">Internal, Muse, and Claude desks</div></div></article>
+          <article class="card kpi"><div><div class="label">Done</div><div class="val" id="aiKpiDone">5</div><div class="sub">Latest verified task complete</div></div></article>
+          <article class="card kpi"><div><div class="label">Scheduled / Idle</div><div class="val" id="aiKpiIdle">6</div><div class="sub">Waiting on trigger or next run</div></div></article>
+          <article class="card kpi"><div><div class="label">Blocked</div><div class="val" id="aiKpiBlocked">0</div><div class="sub">No blocked desks in this sync</div></div></article>
+        </div>
+        <div class="aifilters" id="aiOfficeFilters">
+          <button type="button" class="active" data-aifilter="all">All</button>
+          <button type="button" data-aifilter="internal">Internal Bots</button>
+          <button type="button" data-aifilter="muse">Muse Desks</button>
+          <button type="button" data-aifilter="claude">Claude Desks</button>
+        </div>
+        <div class="tablewrap aitable">
+          <table>
+            <thead><tr><th>Account</th><th>Lane</th><th>Latest task</th><th>Trigger</th><th>Last done</th><th>Status</th><th>Output</th></tr></thead>
+            <tbody id="aiOfficeBody"></tbody>
+          </table>
+        </div>
+        <div class="aicards" id="aiOfficeCards"></div>
       </article>
     </section>
 
@@ -671,16 +717,89 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     else if(timer){ clearInterval(timer); timer=null; }
   });
 
-  renderAccounts();
-  renderKpis();
   function applyHash(){
     var initial = (location.hash||'#overview').slice(1);
     if(document.getElementById('view-'+initial)) showView(initial);
   }
   window.addEventListener('hashchange', applyHash);
-  applyHash();
-  syncLive();
-  timer = setInterval(function(){ if(auto) syncLive(); }, 20000);
+  var dashboardStarted = false;
+  var AI_OFFICE_STATUS = {
+    lastSyncedPH: '2026-12-25 18:40 PH',
+    items: [
+      {id:'grok-bot', category:'internal', name:'Grok Bot (Director)', lane:'GitHub, Muse Brain Drive governance, Central Metrics master sync, final QA/routing & Edward escalations', latestTask:'Merged PR #1, built AI Office, dispatched Muse #1 & #2', trigger:'Hourly 07:00–23:00 PH inbox sweep + Daily ~10:00 PM PH sync + On-demand', lastDone:'2026-12-25 18:38 PH', status:'Done', output:'Edward Cadlum — Muse Brain'},
+      {id:'prompt-engineer', category:'internal', name:'Prompt Engineer', lane:'Execution-ready prompts, specs & Muse AI templates', latestTask:'Refined AI Office, Owner Login Gate & Triggers specs', trigger:'On-demand Director dispatch', lastDone:'2026-12-25 18:40 PH', status:'Done', output:'Edward Cadlum — Muse Brain / 00 Index & Master Map'},
+      {id:'metrics-analyst', category:'internal', name:'Metrics & Conversion Analyst', lane:'24h/72h/7d conversion ranking & ₱100K/mo pacing (budol-metrics-sync)', latestTask:'Compiled Dec 25 verified sync delta from Muse #1 & #2', trigger:'Daily ~10:00 PM PH sync + On-demand', lastDone:'2026-12-25 18:37 PH', status:'Done', output:'Edward Cadlum — Muse Brain / 07 Reports & EOD'},
+      {id:'content-qa', category:'internal', name:'Content & QA Auditor', lane:'2s audience+pain hook, Tagalog/Taglish, verified link/FB tag & safety QA (budol-content-qa)', latestTask:'Ready for first pre-publish QA batch', trigger:'Pre-publish batch / On-demand Director dispatch', lastDone:'Not yet run (created 2026-12-25 18:34 PH)', status:'Idle', output:'Edward Cadlum — Muse Brain / 02 Budol Affiliate'},
+      {id:'staff-payroll', category:'internal', name:'Staff & Payroll Ops', lane:'Upload audit, duplicate check & held payout packets (budol-payroll-reconcile; Mark Paid held)', latestTask:'Ready for next payroll cutoff', trigger:'Payroll cutoff / On-demand Director dispatch', lastDone:'Not yet run (created 2026-12-25 18:34 PH)', status:'Idle', output:'Edward Cadlum — Muse Brain / 07 Reports & EOD'},
+      {id:'muse-1', category:'muse', name:'Muse #1 (KuyzMacz)', lane:"Edward's 4 Budol Pages + personal FB/IG/Threads", latestTask:'Saved metrics-muse1-2026-12-25.md', trigger:'Daily metrics pull + scheduled content runs / On-demand', lastDone:'2026-12-25 18:08 PH', status:'Done', output:'07 Reports & EOD / metrics-muse1-2026-12-25.md'},
+      {id:'muse-2', category:'muse', name:'Muse #2 (REM / Yie Ang)', lane:'Yie Ang FB + Beauty/Kusina/Pet Budol PH + REM IG/Threads', latestTask:'Saved metrics-muse2-2026-12-25.md', trigger:'Daily metrics pull + scheduled content runs / On-demand', lastDone:'2026-12-25 18:04 PH', status:'Done', output:'07 Reports & EOD / metrics-muse2-2026-12-25.md'},
+      {id:'muse-3', category:'muse', name:'Muse #3 (REM Ops)', lane:'Staff supply & REM video pipeline (no social pulls)', latestTask:'Live session verified', trigger:'Ops schedule / On-demand', lastDone:'2026-12-25 16:35 PH', status:'Idle', output:'12 REM Dashboard'},
+      {id:'claude-1', category:'claude', name:'Free Claude #1 (Edward)', lane:'Heavy drafting, PR/SOP audits & failover (free tier, zero PII)', latestTask:'Live session verified', trigger:'On-demand / Failover', lastDone:'2026-12-25 16:35 PH', status:'Idle', output:'Edward Cadlum — Muse Brain'},
+      {id:'claude-2', category:'claude', name:'Free Claude #2 (Rem)', lane:'Payroll duplicate audit & Ops structuring (free tier, zero PII)', latestTask:'Live session verified', trigger:'On-demand / Failover', lastDone:'2026-12-25 16:35 PH', status:'Idle', output:'Edward Cadlum — Muse Brain'},
+      {id:'claude-3', category:'claude', name:'Free Claude #3 (KuyzMacz)', lane:'Affiliate script/QA overflow & failover (free tier, zero PII)', latestTask:'Live session verified', trigger:'On-demand / Failover', lastDone:'2026-12-25 16:35 PH', status:'Idle', output:'Edward Cadlum — Muse Brain'}
+    ]
+  };
+  var aiOfficeFilter = 'all';
+  function aiStatusPill(status){
+    var cls = status === 'Done' ? 'good' : status === 'Blocked' ? 'bad' : 'warn';
+    return '<span class="pill '+cls+'">'+status+'</span>';
+  }
+  function aiEsc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function renderAiOffice(){
+    var items = AI_OFFICE_STATUS.items || [];
+    var done = items.filter(function(x){ return x.status === 'Done'; }).length;
+    var blocked = items.filter(function(x){ return x.status === 'Blocked'; }).length;
+    var idle = items.filter(function(x){ return x.status === 'Idle' || x.status === 'Scheduled'; }).length;
+    document.getElementById('aiKpiTotal').textContent = String(items.length);
+    document.getElementById('aiKpiDone').textContent = String(done);
+    document.getElementById('aiKpiIdle').textContent = String(idle);
+    document.getElementById('aiKpiBlocked').textContent = String(blocked);
+    document.getElementById('aiOfficeSync').textContent = 'Last synced ' + AI_OFFICE_STATUS.lastSyncedPH + ' · handles and labels only';
+    var shown = items.filter(function(x){ return aiOfficeFilter === 'all' || x.category === aiOfficeFilter; });
+    document.getElementById('aiOfficeBody').innerHTML = shown.map(function(x){
+      return '<tr><td><b>'+aiEsc(x.name)+'</b></td><td>'+aiEsc(x.lane)+'</td><td>'+aiEsc(x.latestTask)+'</td><td>'+aiEsc(x.trigger)+'</td><td>'+aiEsc(x.lastDone)+'</td><td>'+aiStatusPill(aiEsc(x.status))+'</td><td>'+aiEsc(x.output)+'</td></tr>';
+    }).join('');
+    document.getElementById('aiOfficeCards').innerHTML = shown.map(function(x){
+      return '<article class="aicard"><b>'+aiEsc(x.name)+'</b>'+aiStatusPill(aiEsc(x.status))+'<small>'+aiEsc(x.lane)+'</small><small>Latest: '+aiEsc(x.latestTask)+'</small><small>Trigger: '+aiEsc(x.trigger)+'</small><small>Last done: '+aiEsc(x.lastDone)+'</small><small>Output: '+aiEsc(x.output)+'</small></article>';
+    }).join('');
+    document.querySelectorAll('#aiOfficeFilters button').forEach(function(btn){
+      btn.classList.toggle('active', btn.getAttribute('data-aifilter') === aiOfficeFilter);
+    });
+  }
+  function clearAiOffice(){
+    aiOfficeFilter = 'all';
+    var body = document.getElementById('aiOfficeBody');
+    var cards = document.getElementById('aiOfficeCards');
+    if(body) body.innerHTML = '';
+    if(cards) cards.innerHTML = '';
+  }
+  document.getElementById('aiOfficeFilters').addEventListener('click', function(e){
+    var btn = e.target.closest('button[data-aifilter]');
+    if(!btn) return;
+    aiOfficeFilter = btn.getAttribute('data-aifilter');
+    renderAiOffice();
+  });
+
+  window.startOwnerDashboard = function(){
+    if(dashboardStarted) return;
+    dashboardStarted = true;
+    auto = true;
+    renderAccounts();
+    renderKpis();
+    renderAiOffice();
+    applyHash();
+    syncLive();
+    timer = setInterval(function(){ if(auto) syncLive(); }, 20000);
+  };
+  window.stopOwnerDashboard = function(){
+    dashboardStarted = false;
+    auto = false;
+    if(timer){ clearInterval(timer); timer = null; }
+    state = JSON.parse(JSON.stringify(SNAPSHOT));
+    clearAiOffice();
+    document.getElementById('sysStatus').textContent = '● Snapshot + live Sheets';
+    document.getElementById('lastSync').textContent = 'Last Sync · snapshot 2026-12-25 16:35 PH';
+  };
 })();
 </script>
 <script>
@@ -707,7 +826,39 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var toastTimer = null;
 
   function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  var OWNER_EMAIL_HASH = 'c580cc9eea8a8ba2236df7be09691d95a70d62893729b9aa7246f04009ae3741';
   function signedIn(){ return !!(token && role === 'owner'); }
+  function sha256Hex(text){
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text||''))).then(function(buf){
+      return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+    });
+  }
+  function emailAllowed(email){
+    return sha256Hex(String(email||'').trim().toLowerCase()).then(function(hex){ return hex === OWNER_EMAIL_HASH; });
+  }
+  function showGate(denied){
+    var gate = document.getElementById('ownerGate');
+    var app = document.getElementById('ownerApp');
+    var err = document.getElementById('ownerGateErr');
+    if(app){ app.classList.add('hidden'); }
+    if(gate){ gate.classList.remove('hidden'); gate.style.display = 'grid'; }
+    if(err){ err.classList.toggle('show', !!denied); }
+  }
+  function showDashboard(){
+    var gate = document.getElementById('ownerGate');
+    var app = document.getElementById('ownerApp');
+    var err = document.getElementById('ownerGateErr');
+    if(gate){ gate.classList.add('hidden'); gate.style.display = 'none'; }
+    if(app){ app.classList.remove('hidden'); }
+    if(err){ err.classList.remove('show'); }
+    if(typeof window.startOwnerDashboard === 'function') window.startOwnerDashboard();
+  }
+  function denyAccess(){
+    if(token){ api('logout').catch(function(){}); }
+    clearSession();
+    if(typeof window.stopOwnerDashboard === 'function') window.stopOwnerDashboard();
+    showGate(true);
+  }
   function toast(msg, ok){
     var el = document.getElementById('ownerToast');
     if(!el){ el = document.createElement('div'); el.id = 'ownerToast'; document.body.appendChild(el); }
@@ -788,18 +939,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function clearSession(){ localStorage.removeItem('ownerDashTok'); localStorage.removeItem('ownerDashRole'); token=''; role=''; staffRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; }
 
   function setAuthUi(){
-    var form = document.getElementById('ownerLoginForm');
-    var bar = document.getElementById('ownerSignedInBar');
-    var copy = document.getElementById('ownerAuthCopy');
-    if(signedIn()){
-      form.classList.add('hidden'); form.hidden = true;
-      bar.classList.remove('hidden'); bar.hidden = false;
-      copy.innerHTML = '<b>Owner session active</b><small>Staff roles and work logs stay available while you switch views.</small>';
-    } else {
-      form.classList.remove('hidden'); form.hidden = false;
-      bar.classList.add('hidden'); bar.hidden = true;
-      copy.innerHTML = '<b>Sign in as Owner to manage staff &amp; edit logs</b><small>Verified Dec 25 snapshot stays visible while signed out. Session stays on this device.</small>';
-    }
+    if(signedIn()) showDashboard();
+    else showGate(false);
   }
 
   function snapshotRows(){
@@ -954,7 +1095,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 
   function renderLogs(){
     var host = document.getElementById('ownerLogsHost');
-    if(!signedIn()){ host.innerHTML = '<p class="note">Sign in as Owner to check and edit work logs.</p>'; return; }
+    if(!signedIn()){ host.innerHTML = '<p class="note">Owner login required.</p>'; return; }
     var filter = document.getElementById('logStaffFilter').value;
     var rows = logRows.filter(function(r){
       if(!filter) return true;
@@ -1076,34 +1217,60 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     });
   }
 
+  function unlockOwner(){
+    role = 'owner';
+    saveSession();
+    showDashboard();
+    renderAll();
+    if(currentView === 'stafflogs') loadLive();
+  }
   function restoreSession(){
-    if(!token){ setAuthUi(); renderAll(); return; }
-    api('ownerView').then(function(r){
-      if(!r || !r.ok){ clearSession(); setAuthUi(); renderAll(); return; }
-      role = 'owner'; saveSession(); setAuthUi();
-      if(currentView === 'stafflogs') loadLive();
-      else renderAll();
-    }).catch(function(){ setAuthUi(); renderAll(); });
+    showGate(false);
+    if(!token){ return; }
+    api('myStats').then(function(stats){
+      if(!stats || !stats.ok || !stats.email){ denyAccess(); return null; }
+      return emailAllowed(stats.email).then(function(ok){
+        if(!ok){ denyAccess(); return null; }
+        return api('ownerView');
+      });
+    }).then(function(view){
+      if(!view) return;
+      if(!view.ok){ denyAccess(); return; }
+      unlockOwner();
+    }).catch(function(){ denyAccess(); });
+  }
+  function signOut(){
+    api('logout').catch(function(){ return {}; }).then(function(){
+      clearSession();
+      if(typeof window.stopOwnerDashboard === 'function') window.stopOwnerDashboard();
+      var email = document.getElementById('ownerEmail');
+      var password = document.getElementById('ownerPassword');
+      if(email) email.value = '';
+      if(password) password.value = '';
+      showGate(false);
+    });
   }
 
   document.getElementById('ownerLoginForm').addEventListener('submit', function(e){
     e.preventDefault();
-    var email = document.getElementById('ownerEmail').value.trim();
+    var email = document.getElementById('ownerEmail').value.trim().toLowerCase();
     var password = document.getElementById('ownerPassword').value;
-    api('login', {email:email, password:password}).then(function(r){
-      document.getElementById('ownerPassword').value = '';
-      if(!r || !r.ok){ toast((r && r.error) || 'Sign-in failed'); return; }
-      if(r.role !== 'owner'){ toast('Owner account required.'); api('logout').catch(function(){}); return; }
-      token = r.token; role = 'owner'; saveSession(); setAuthUi();
-      toast('Signed in', true);
-      loadLive();
-    }).catch(function(){ toast('Sign-in connection error'); });
+    document.getElementById('ownerPassword').value = '';
+    emailAllowed(email).then(function(ok){
+      if(!ok){ denyAccess(); return null; }
+      return api('login', {email:email, password:password});
+    }).then(function(r){
+      if(!r) return;
+      if(!r.ok || r.role !== 'owner'){ if(r && r.token){ token = r.token; } denyAccess(); return null; }
+      return emailAllowed(r.email).then(function(emailOk){
+        if(!emailOk){ token = r.token; denyAccess(); return; }
+        token = r.token;
+        unlockOwner();
+      });
+    }).catch(function(){ denyAccess(); });
   });
-  document.getElementById('ownerLogoutBtn').addEventListener('click', function(){
-    api('logout').catch(function(){ return {}; }).then(function(){
-      clearSession(); setAuthUi(); renderAll(); toast('Signed out', true);
-    });
-  });
+  document.getElementById('ownerLogoutBtn').addEventListener('click', signOut);
+  document.getElementById('ownerSidebarSignOut').addEventListener('click', signOut);
   document.getElementById('staffSearch').addEventListener('input', renderStaffTable);
   document.getElementById('staffRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLive(); else renderAll(); });
   document.getElementById('logRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLogs(); });
@@ -1118,8 +1285,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   });
 
   currentView = (location.hash||'#overview').slice(1) || 'overview';
-  setAuthUi();
-  renderAll();
+  showGate(false);
   restoreSession();
   liveTimer = setInterval(function(){
     if(signedIn() && currentView === 'stafflogs' && editingRow < 0) loadLive();

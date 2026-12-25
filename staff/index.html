@@ -138,53 +138,6 @@ button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
 <div id="app" class="hidden">
 <div class="tabs" id="tabbar"></div>
 
-<div id="panel-owner" class="tabpanel hidden">
-<nav class="ownernav" id="ownerNav">
-<button id="ownernav-overview" class="active" onclick="showOwnerSection('overview')">Overview</button>
-<button id="ownernav-staff" onclick="showOwnerSection('staff')">Staff / Roles</button>
-<button id="ownernav-videos" onclick="showOwnerSection('videos')">Videos 🤖</button>
-<button id="ownernav-overtime" onclick="showOwnerSection('overtime')">Overtime</button>
-<button id="ownernav-roles" onclick="showOwnerSection('roles')">Roles / Lanes</button>
-<button id="ownernav-payroll" onclick="showOwnerSection('payroll')">Payroll</button>
-<button id="ownernav-logs" onclick="showOwnerSection('logs')">Logs</button>
-</nav>
-<section id="ownerCard" class="card">
-<div id="ownersec-overview" class="ownersection"><h2>Overview</h2>
-<div id="ownerKpis"><p><small>Loading…</small></p></div>
-<div id="ownerSummary"></div></div>
-<div id="ownersec-staff" class="ownersection hidden"><h2>Staff / Roles</h2><p><small>👥 Change role in each staff card dropdown — saves &amp; reflects <b>immediately</b>, no Save button, no lock.</small></p><div id="ownerStaffRoles"></div>
-<details class="ops" id="addStaffBox"><summary>➕ Add staff</summary>
-<div class="row"><input id="newStaffName" placeholder="Staff name (e.g. Maria Santos)">
-<input id="newStaffEmail" type="email" placeholder="Staff email (login)"></div>
-<div id="newStaffRoles"><small>Roles (tick all that apply)</small></div>
-<div class="settingsrow"><label>Rate $/hr<input id="newStaffRate" type="number" step="0.01" min="0" value="1.20"></label>
-<label>Hours/day<input id="newStaffHd" type="number" step="0.5" min="0.5" max="24" value="2"></label>
-<label>Hours/week<input id="newStaffHw" type="number" step="0.5" min="0.5" max="168" value="10"></label>
-<button class="gold" onclick="addStaff()">Add staff</button></div>
-<p><small>Creates a staff login and emails them the login + temporary password. Staff log in with it, then change password. Defaults match current staff: $1.20/hr, 2h/day, 10h/week.</small></p>
-<div id="addStaffResult"></div></details>
-<div id="owner"></div></div>
-<div id="ownersec-videos" class="ownersection hidden"><h2>Videos 🤖</h2>
-<div id="ownerVideos"></div></div>
-<div id="ownersec-overtime" class="ownersection hidden"><h2>Overtime</h2>
-<p><small>Approve extra paid hours per staff. Only actual elapsed time is paid.</small></p>
-<div id="ownerOvertimeList"><p><small>Loading overtime…</small></p></div></div>
-<div id="ownersec-roles" class="ownersection hidden"><h2>Roles / Lanes</h2><p><b>Change each staff role here:</b> dropdown saves immediately. QA Labeler = Shopee-link, Capturer = Upload, Both = both lanes, No Role = none.</p>
-<div id="staffRoleAssign"><p><small>Loading staff roles…</small></p></div>
-<div id="laneAccess"></div>
-<details class="ops" id="rolesBox"><summary>👥 Roles &amp; permissions</summary><div id="ownerRoles"><p><small>Loading roles…</small></p></div></details></div>
-<div id="ownersec-payroll" class="ownersection hidden"><h2>💰 Payroll — pending payment</h2>
-<div id="ownerPayrollList"><p><small>Loading payroll…</small></p></div>
-<p><small>Payment history, log edits and settings stay in each staff card (Staff section → View tasks → More).</small></p></div>
-<div id="ownersec-logs" class="ownersection hidden"><h2>Logs</h2>
-<div id="ownerTotals"></div><div id="ownerLogs"></div>
-<p><button class="ghost" onclick="setupBackups()">Enable daily backups (~2 AM)</button>
-<button class="ghost" onclick="runBackup()">Run backup now</button></p></div>
-<p><small id="ownerAsOf"></small></p><button class="ghost" onclick="loadOwner()">Refresh</button>
-</section>
-</div>
-
-
 <div id="panel-capturer" class="tabpanel hidden">
 <section class="card"><h2>🎬 Upload Product Videos</h2>
 <p><small><b>No faces, no watermark, not famous creators.</b> Approved = $0.075.</small></p>
@@ -564,11 +517,12 @@ function enterApp(mustChange){
   document.getElementById('forgotCard').classList.add('hidden');
   if (mustChange) document.getElementById('changeCard').classList.remove('hidden');
   document.getElementById('app').classList.remove('hidden');
-  buildTabs(); loadProfile(); loadRoles(); startPresence(); startLiveSync(); if (role==='owner') loadOwner();
+  buildTabs(); loadProfile(); loadRoles(); startPresence(); startLiveSync();
   loadAll();
 }
 function restoreSession(){
   if (!token) return;
+  if (role==='owner'){ clearSession(); msg('Staff login only.', false); return; }
   // Show the app immediately from saved session; validate in background.
   // Only an explicit auth error ends the session — transient/network/backend
   // errors must never log the user out.
@@ -577,6 +531,7 @@ function restoreSession(){
     if (isAuthError(r)){ clearSession(); msg('Session expired — please log in again.', false);
       setTimeout(function(){ location.reload(); }, 1500); return; }
     if (!r.ok){ msg('Connection hiccup — you are still logged in. Data will refresh shortly.', false); return; }
+    if (r.role==='owner'){ clearSession(); msg('Staff login only.', false); setTimeout(function(){ location.reload(); }, 800); return; }
     myEmail = r.email || myEmail; saveSession();
     if (!role){ role='staff'; saveSession(); enterApp(localStorage.getItem(wsKey('mustChange'))==='1'); }
   }).catch(function(){ msg('Connection hiccup — you are still logged in. Please wait a moment and refresh data.', false); });
@@ -587,6 +542,7 @@ function login(){
     password:document.getElementById('password').value}).then(function(r){
     if(lb){lb.disabled=false;lb.textContent='Log in';}
     if(!r.ok) return msg(r.error);
+    if(r.role==='owner'){ token=r.token; api('logout').catch(function(){}); clearSession(); return msg('Staff login only.'); }
     token = r.token; role = r.role; myEmail = r.email; saveSession();
     if (r.mustChange) localStorage.setItem(wsKey('mustChange'),'1'); else localStorage.removeItem(wsKey('mustChange'));
     if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
@@ -1336,6 +1292,7 @@ function renderOwnerPayroll(){
 }
 var lastOwnerVideosAt=0,lastPresenceAt=0;
 function loadOwner(){
+  if(!document.getElementById('owner') || !document.getElementById('panel-owner')) return Promise.resolve();
   if(ownerSection==='videos'||Date.now()-lastOwnerVideosAt>15000){ lastOwnerVideosAt=Date.now(); loadOwnerVideos(); }
   /* owner auto-refresh via v20 liveSync 20s (edit-guarded) */
   renderOwnerStaffRoles(); return Promise.all([api('ownerView'),api('ownerTotals',{range:'all'}).catch(function(){return null;})]).then(function(res){ var r=res[0]; if(!r.ok){ markStale('ownerAsOf'); renderOwnerStaffRoles(); msg('⚠️ Staff live data failed: '+(r.error||'unknown')+' — staff list still shown above, tap Refresh.',false); return; } r.staff=r.staff||[];
