@@ -3,6 +3,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Budol Staff Platform</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%232F6BFF'/></svg>">
 <style>
 
 :root{--navy:#0B1936;--navy2:#0F1D3A;--canvas:#F4F6FA;--card:#fff;--line:#E6EAF2;--text:#12203A;--muted:#6B7690;--blue:#2F6BFF;--orange:#F97316;--green:#16A34A;--red:#DC2626}
@@ -78,9 +79,20 @@ button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
 .ownernav{position:sticky;top:0;z-index:50;display:flex;gap:6px;flex-wrap:wrap;background:#fff;padding:8px 0;margin:0 0 8px;border-bottom:2px solid var(--blue)}
 .ownernav button{background:#EEF2F8;color:var(--muted);flex:1 1 auto;min-height:38px}
 .ownernav button.active{background:var(--blue);color:#fff}
-.deskgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.desk{border:1px solid var(--line);border-radius:12px;padding:12px;background:#F8FAFD}
 .menuBtn{display:none}
+.sopstrip{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.sopchip{background:#F8FAFD;border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:140px;flex:1 1 140px}
+.sopchip b{display:block;font-size:13px;color:var(--navy)}
+.sopchip small{display:block;margin-top:3px;line-height:1.35}
+.sopcompare{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+.sopcard{border:1px solid var(--line);border-radius:14px;padding:14px;background:#F8FAFD}
+.sopcard h3{margin:0 0 8px;font-size:16px}
+.sopcard ol,.sopsteps{margin:0;padding-left:20px}
+.sopcard li,.sopsteps li{margin:0 0 6px;line-height:1.4}
+.sopgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sopblock{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+.sopblock h3{margin:0 0 8px;font-size:15px}
+@media (max-width:860px){.sopcompare,.sopgrid{grid-template-columns:1fr}}
 @media (max-width:980px){header{grid-template-columns:auto minmax(0,1fr)}header p{display:none}#earningsBar{grid-column:1/-1;width:100%;max-width:none}}
 @media (max-width:860px){
   .shell{grid-template-columns:1fr}
@@ -100,8 +112,6 @@ button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
     <button type="button" data-staff="queue">Insert Shopee Links</button>
     <button type="button" data-staff="shift">My Shift &amp; Earnings</button>
     <button type="button" data-staff="sop">SOP</button>
-    <button type="button" data-staff="status">Status Monitor</button>
-    <button type="button" data-staff="aidesks">6 AI Desks Queue</button>
   </nav>
   <div class="sidefoot">
     <div>System Status</div>
@@ -158,36 +168,82 @@ button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
 </div>
 
 <div id="panel-sop" class="tabpanel hidden">
-<section class="card"><h2>SOP — Standard Operating Procedure (Read Before Working)</h2><ul>
-<li><b>Workflow:</b> 🔗 QA Labeler: Clock In → Reserve → Watch video → insert exact Shopee link → Save → Clock Out. 🎬 Capturer: Upload anytime (no clock) → AI audit → approved = $0.075 + Needs Link queue; rejected → Dispute with note if wrong. Both roles: both lanes, earnings add up.</li>
-<li><b>Exact match only</b> — same product, not a similar one. If unsure, flag it and move on; never guess.</li>
-<li><b>Priority first, not first-uploaded:</b> your batch starts with the most likely-to-sell products (🔥 Priority badge: sales-pattern category like apparel polo/blouse and tool parts, ₱299–999 price, XTRA commission, views, Christmas/payday season). Work top to bottom.</li>
-<li><b>No overlap — reserve your batch:</b> click <b>Reserve 10 products</b> to get your own batch of 10 no-link products (Talyer → Regalo → Gadget → Bahay lane priority, highest 🔥 Priority first inside each lane). Your queue shows <b>only your reserved batch</b>; products reserved by another staff are never given to you, and yours are never given to them. Reservations expire after <b>24 hours</b> (or when you save/release, or Edward releases/reassigns). When your batch runs low, click Reserve again to top up to 10. You can only insert/remap your own reserved products.</li>
-<li><b>Products only, no watermark:</b> dancing baby / pet / entertainment clips and watermarked videos are removed — they will not show in your queue. If you see one, Skip it: “not related”.</li>
-<li><b>▶ Clock In/Out — QA Labeler only:</b> Shopee-link lane staff click <b>Clock In</b> beside email to start earnings timer; <b>Clock Out</b> stops it. <b>🎬 Capturer-only: no Clock In/Out button, work anytime</b> — earns $0.075 per approved upload, no cap. Both roles: clock applies to link lane only, upload anytime. Site logout does not clock out. Incorrect open ≥1 = correction-only session. Pending cap: reserved + submitted pending = max 10, then finish before reserving more.</li><li><b>↩ Incorrect:</b> fix first. Paste correct link → Save. At 5 returned (not contested), Reserve stops ONLY when the product pool is 100 or more — while products are under 100, you can always Reserve. <b>Contested products do not block you:</b> they stay visible waiting re-check, do not count toward your 10, and you can Reserve more fresh products meanwhile.</li>
-<li><b>📊 How your productivity is counted:</b> your stats always show the full breakdown — <b>✅ TOTAL tasks done (all-time)</b> = unique products ever submitted (resubmitting does not inflate it), <b>🏆 Verified Ready TOTAL</b> = verified Ready links only, your real output (formerly “net output”), <b>pending first verification</b> + <b>fixed/resubmitted waiting verification</b> + <b>incorrect open</b> (returned to you) — these buckets plus Verified Ready always add up to your TOTAL unique products, <b>↩ returned/resubmitted deducted</b> (incorrect work counts 0, even after you resubmit, until it is verified Ready — if your dispute is upheld, the count is restored), <b>skips</b> (never output), and <b>verified today</b>. So submitted ≠ output: same/close product links pass; only wrong product is returned.</li>
-<li><b>⏭ Skip button:</b> cannot encode a product (no commission on Shopee, not found, wrong category, duplicate, watermark)? Click <b>Skip</b>, choose the reason and write a short note — both required. Skip releases your reservation, is logged for Edward review, does <b>not</b> count as output, and the product is flagged so it is not given back blindly. <b>⛔ 'No commission on Shopee' is PERMANENT:</b> the product is removed forever and will never be given to anyone to reserve again — choose it only when Shopee truly shows no commission. Returned corrections cannot be skipped — fix or dispute them.</li>
-<li><b>Max 2 tries</b> per product, then mark blocked and move on. Never loop.</li>
-<li>Links come from Edward's Shopee affiliate dashboard. Never share or ask for anyone's password.</li>
-<li>No posting, commenting, messaging, or group joining on any Page/account.</li>
-<li>Rental Partner: status counts only. Never copy or contact owner/renter details.</li>
-<li>Every link you save is verified before anything posts. A wrong link costs more than a delay.</li>
-<li><b>Watch the video first</b> (Watch video / Preview here) before inserting any link — confirm the product in the video matches the product name.</li>
-<li><b>Wrong category?</b> Use the Category/Page dropdown + <b>Remap</b> to move the video to the correct lane (Gadget/Bahay/Talyer/Regalo). Every remap is logged with your email.</li>
-<li><b>No idle/cap logout:</b> you stay logged in until you log out yourself (or Edward logs you out) — even past your assigned hours. Clock Out when done link work; logout alone does not stop timer.</li>
-<li><b>Payroll:</b> cutoff <b>Monday 12:01 AM to Sunday 11:59 PM PH</b>. <b>Salary: Tuesday</b> (<span class="payoutDate">Tuesday</span> for current cutoff). Previous unpaid stays visible until Edward marks it paid. Unpaid will not reset until Edward clicks Paid. Your unpaid hours/amount and payment history are in My Shift &amp; Earnings. When Edward clicks <b>Mark as Paid</b>, your previous session/link logs are saved under that payment (expand it in payment history) and new logs start fresh for the next period.</li>
-<li><b>Forgot password?</b> Use "Forgot password?" on the login page — a 6-digit code is emailed to you (never expires, no request limit). Never share your password.</li>
-<li><b>Shopee link lane:</b> 10 hours maximum a week. Overtime optional on weekends, subject to Edward approve/reject. Weekday work pauses at 2h/day + approved overtime.</li><li><b>Uploads:</b> no limit, upload anytime, no need to clock in. Approved upload = $0.075.</li>
-<li><b>Presence:</b> Edward sees Online/Idle/Offline and session time in the Owner Dashboard.</li>
-<li><b>Roles:</b> you can have multiple roles. 🔗 QA Labeler = insert Shopee links only. 🎬 Capturer = upload product videos only. Staff with both roles see both lanes. Your tabs show only the lanes your roles allow. No faces, no watermark, not from famous content creators. Uploaded ≠ output — only audit-approved videos count.</li>
-</ul></section>
+<section class="card">
+<h2>SOP — Read before working</h2>
+<p><small>Short steps only. Follow the card for your role, then the shared rules.</small></p>
+<div class="sopstrip" id="sopKeyRules">
+  <div class="sopchip"><b>$0.075 / upload</b><small>Approved Capturer upload only. Uploaded is not output.</small></div>
+  <div class="sopchip"><b>10-product batch</b><small>Reserve 10. Queue shows only your batch. Top up when low.</small></div>
+  <div class="sopchip"><b>5-incorrect rule</b><small>Contested items excluded. Reserve stops only when pool ≥ 100.</small></div>
+  <div class="sopchip"><b>Max 2 tries</b><small>Then mark blocked and move on. Never loop.</small></div>
+  <div class="sopchip"><b>No clock for Capturers</b><small>Upload anytime. QA Labelers Clock In / Clock Out.</small></div>
 </div>
-
-<div id="panel-status" class="tabpanel hidden">
-<section class="card"><h2>Status Monitor</h2><div id="status"></div>
-<p><small id="statusAsOf">Loading… · auto-refresh 20s while this tab is open</small></p>
-<button class="ghost" onclick="loadStatus()">Refresh now</button></section>
-<section class="card"><h2>Top Performing Products</h2><div id="topProducts"><p><small>Loading…</small></p></div></section>
+<div class="sopcompare">
+  <article class="sopcard">
+    <h3>🔗 QA Labeler</h3>
+    <ol>
+      <li>Clock In beside your login. Login alone does not start pay.</li>
+      <li>Reserve 10 products. Work top to bottom (Priority first).</li>
+      <li>Watch the video. Confirm the product matches the name.</li>
+      <li>Paste the exact Shopee link. Same product only. Never guess.</li>
+      <li>Save. Fix Incorrect items first. Then Clock Out.</li>
+    </ol>
+  </article>
+  <article class="sopcard">
+    <h3>🎬 Capturer</h3>
+    <ol>
+      <li>No Clock In / Clock Out. Work anytime.</li>
+      <li>Upload product videos only. No faces, no watermark, not famous creators.</li>
+      <li>Keep the tab open until upload finishes. Max 2GB each.</li>
+      <li>AI audit decides. Approved = $0.075 and goes to Needs Link.</li>
+      <li>If a rejection is wrong, Dispute with a short note.</li>
+    </ol>
+  </article>
+</div>
+<div class="sopgrid">
+  <div class="sopblock">
+    <h3>Link lane steps</h3>
+    <ol class="sopsteps">
+      <li>Exact match only. If unsure, Skip and move on.</li>
+      <li>Priority first: 🔥 badge, likely sellers, then lane order Talyer → Regalo → Gadget → Bahay.</li>
+      <li>No overlap. Other staff never get your reserved products. Yours expire after 24 hours, or when you save/release, or Edward releases/reassigns.</li>
+      <li>You can insert or remap only your own reserved products.</li>
+      <li>Pending cap: reserved + submitted pending = max 10. Finish those before reserving more.</li>
+      <li>Incorrect open ≥ 1 = correction-only session. Paste the correct link → Save.</li>
+      <li>At 5 returned (not contested), Reserve stops only when the pool is 100 or more. Under 100, you can always Reserve.</li>
+      <li>Contested products stay visible, do not count toward your 10, and do not block Reserve.</li>
+      <li>Wrong category? Use Category/Page + Remap (Gadget / Bahay / Talyer / Regalo). Remaps are logged.</li>
+      <li>Max 2 tries per product, then mark blocked and move on.</li>
+    </ol>
+  </div>
+  <div class="sopblock">
+    <h3>Skip, output, and pay</h3>
+    <ol class="sopsteps">
+      <li>Skip needs a reason and a short note. Skip is not output. Returned corrections cannot be skipped.</li>
+      <li>“No commission on Shopee” is permanent. Use it only when Shopee truly shows no commission.</li>
+      <li>Products only. Skip dancing baby / pet / entertainment / watermarked clips as “not related”.</li>
+      <li>TOTAL tasks = unique products submitted. Verified Ready = real output. Incorrect counts 0 until verified Ready. Skips never count.</li>
+      <li>Same/close product links pass. Only the wrong product is returned. Every saved link is verified before posting.</li>
+      <li>Link lane: 10 hours max a week. Weekdays pause at 2h/day + approved overtime. Weekend overtime needs Edward approve/reject.</li>
+      <li>Uploads: no limit, anytime, no clock. Approved upload = $0.075. Both roles: earnings add up.</li>
+      <li>Payroll cutoff: Monday 12:01 AM to Sunday 11:59 PM PH. Salary: Tuesday (<span class="payoutDate">Tuesday</span>). Unpaid stays visible until Edward marks Paid.</li>
+    </ol>
+  </div>
+  <div class="sopblock">
+    <h3>Account and conduct</h3>
+    <ol class="sopsteps">
+      <li>Stay logged in until you log out, or Edward logs you out. Logout does not Clock Out. Clock Out when link work is done.</li>
+      <li>No idle/cap logout. Hitting assigned hours stops the timer and work actions. You may stay logged in.</li>
+      <li>Forgot password: use the login page. A 6-digit code is sent. Never share or ask for a password.</li>
+      <li>Links come from Edward's Shopee affiliate dashboard.</li>
+      <li>No posting, commenting, messaging, or group joining on any Page/account.</li>
+      <li>Rental Partner: status counts only. Never copy or contact owner/renter details.</li>
+      <li>Roles: QA Labeler = links. Capturer = uploads. Both roles see both lanes. Tabs follow your roles.</li>
+      <li>Presence: Edward sees Online / Idle / Offline and session time.</li>
+    </ol>
+  </div>
+</div>
+</section>
 </div>
 
 <div id="panel-queue" class="tabpanel hidden">
@@ -196,19 +252,12 @@ button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
 <div id="linkEarningBox"></div><div id="reserveBar"></div><div id="queueLanes" class="lanes"></div>
 <div id="queue"></div><div id="queuePager"></div>
 <details class="more"><summary>Filter / search</summary>
-<select id="laneFilter" onchange="queuePage=1;renderQueue()"><option value="">All Pages</option></select>
+<select id="laneFilter" onchange="queuePage=1;renderQueue();if(this.value)trackLaneUse(this.value)"><option value="">All Pages</option></select>
 <input id="search" placeholder="Search product / row / staff..." oninput="queuePage=1;renderQueue()"></details></section>
 
 </div>
 </div>
 </main>
-<section id="panel-aidesks" class="card hidden" style="max-width:1100px;margin:16px auto">
-  <h2>6 AI Desks Queue</h2>
-  <p><small>Zero overlap · one writer per lane · Director (Grok Bot) assigns and routes · no action without Edward’s approval. Credit meters unverified as of 2026-12-25 16:35 PH. Handles only.</small></p>
-  <div class="deskgrid" id="deskGrid"></div>
-  <h3>Credit-depletion failover</h3>
-  <p><small>Desk out of credits or fails twice → stop writing → handoff log (task ID, lane, last step, files, open step, PH time) → next desk in the same lane → verify live before resume → log DONE with proof. Central Metrics handoff log: no failover handoffs recorded yet.</small></p>
-</section>
 </div></div>
 <script>
 var capState={capReached:false,timerStopped:false,message:''};
@@ -556,7 +605,7 @@ function buildTabs(){
   var tabs = [['shift','My Shift & Earnings']];
   if (myPerms.link_lane) tabs.push(['queue','🔗 Insert Links']);
   if (myPerms.upload_lane) tabs.push(['capturer','🎬 Upload Videos']);
-  tabs.push(['sop','📋 SOP'],['status','Status Monitor']);
+  tabs.push(['sop','📋 SOP']);
   var nr=document.getElementById('noRoleMsg');
   if(nr) nr.innerHTML=(role!=='owner'&&!myPerms.link_lane&&!myPerms.upload_lane)
     ? '<p><b>🚫 No lane access yet.</b> Your role has no work lane — ask Edward to assign you a role.</p>' : '';
@@ -569,14 +618,15 @@ function buildTabs(){
 function showTab(name){
   if(name==='owner') name='shift';
   currentTab=name;
-  ['owner','shift','sop','status','queue','capturer'].forEach(function(p){
+  ['owner','shift','sop','queue','capturer'].forEach(function(p){
     var panel=document.getElementById('panel-'+p); if(panel) panel.classList.toggle('hidden', p!==name);
     var b=document.getElementById('tab-'+p); if(b) b.classList.toggle('active', p===name);
   });
+  document.querySelectorAll('#staffNav button').forEach(function(b){ b.classList.toggle('active', b.dataset.staff===name); });
   if (name==='owner') loadOwner();
-  if (name==='status') loadStatus();
   if (name==='shift') loadStats();
   if (name==='capturer') loadMyVideos();
+  trackTabVisit(name);
 }
 
 function phNow(){ return new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}); }
@@ -753,6 +803,7 @@ function fetchLatestWeekly(){
   }).catch(function(){return null;});
 }
 function loadStatus(){
+  if(!document.getElementById('panel-status') && !document.getElementById('status')) return;
   api('getStatus').then(function(r){ if(!r.ok){ markStale('statusAsOf'); renderSnapshotStatus('Status API unavailable — snapshot fallback'); return; }
     return fetchLatestWeekly().then(function(wk){ if(wk) r.weekly=wk;
     lastStatusTotals=r.totals||null; lastStatusPool=(r.poolAvailable===undefined?null:r.poolAvailable);
@@ -938,6 +989,7 @@ async function remapLane(row){
     if(!r.ok){ msg(r.error); loadQueue(true); return; }
     msg('Remapped: '+r.product+' '+(r.from||'?')+' → '+r.to, true);
     if(item) item.page=r.to;
+    trackLaneUse(r.to||lane);
     loadQueue(); loadStatus();
   }).catch(function(e){ msg('Connection error: '+e); });
 }
@@ -1048,6 +1100,7 @@ function saveLink(row){
         e='Already saved. Refresh.';
       msg(e); loadQueue(true); return; }
     msg(isCorr?'Fix saved — waiting re-check.':((r.message||'Saved')+' — waiting check.'), true);
+    trackSubmission('link', item && item.page);
     queueData=queueData.filter(function(x){ return x.row!==row; });
     renderQueue(); loadQueue(true); loadStats(); loadStatus();
   }).catch(function(){ msg('No connection. Your link is kept here. Try Save again.'); });
@@ -1830,7 +1883,7 @@ function capUploadOne(it){
         });
       });
     })
-    .then(function(r){ capSetStatus(it,(r&&(r.isDuplicate||r.status==='duplicate'))?'duplicate':'done'); })
+    .then(function(r){ var dup=!!(r&&(r.isDuplicate||r.status==='duplicate')); capSetStatus(it,dup?'duplicate':'done'); if(!dup) trackSubmission('upload', (r&& (r.lane||r.page||r.category)) || ''); })
     .catch(function(e){ capSetStatus(it,'failed',String(e&&e.message||e)); });
 }
 function capRunQueue(){
@@ -2422,9 +2475,6 @@ function refreshPublicTracker(){
     if(totals.total){ SNAPSHOT_STATUS.pages=pages; SNAPSHOT_STATUS.totals=totals; }
     return fetchLatestWeekly();
   }).then(function(wk){
-    /* Central Metrics sheet is private; attempt public gviz and keep snapshot if blocked. */
-    var central='https://docs.google.com/spreadsheets/d/1fWvm6zagfGg-rLL9i8KM0agFuOuCgHPoIYCfhmfy-nY/gviz/tq?tqx=out:json&sheet='+encodeURIComponent('01_Executive_KPI')+'&headers=1&ts='+Date.now();
-    fetch(central,{cache:'no-store'}).then(function(res){ if(!res.ok) throw new Error('private'); return res.text(); }).catch(function(){});
     return wk;
   }).then(function(wk){
     if(wk) SNAPSHOT_STATUS.weekly=wk;
@@ -2435,39 +2485,120 @@ function refreshPublicTracker(){
     var sys=document.getElementById('staffSys'); if(sys) sys.textContent='● Snapshot fallback';
   });
 }
-function renderDesks(){
-  var desks=[
-    ['Muse #1','kuysmacz','Budol production','Budol scripts, captions, posting','Unverified'],
-    ['Muse #2','appleogo01','REM — Yie Ang Pages','Kusina / Beauty / Pet production','Unverified'],
-    ['Muse #3','hr.remblockchain','REM Ops / supply','Staff supply flow and REM pipeline','Unverified'],
-    ['Claude #1','cadlume','Code / SOP audit','Short targeted audits · Free Plan','Unverified'],
-    ['Claude #2','hr.remblockchain','Payroll / numbers audit','Reconcile figures · Mark Paid stays with Edward','Unverified'],
-    ['Claude #3','kuysmacz','Pre-post audit','Tag / image / CTA and live banner check','Unverified']
-  ];
-  var host=document.getElementById('deskGrid'); if(!host) return;
-  host.innerHTML=desks.map(function(d){
-    return '<div class="desk"><b>'+d[0]+' · '+d[1]+'</b><p><small>'+d[2]+'</small></p><p>'+d[3]+'</p><p><span class="pill">Active</span> <span class="pill">Credit: '+d[4]+'</span></p><p><small>Assigned tasks: visibility only · last handoff: none recorded</small></p></div>';
-  }).join('');
+var TELEMETRY_KEY='budolStaffTelemetry';
+var TELEMETRY_TABS=['capturer','queue','shift','sop'];
+var TELEMETRY_LANES=['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
+var telemetryStaffId='';
+function phStamp(){
+  return new Date().toLocaleString('en-CA',{timeZone:'Asia/Manila',hour12:false}).replace(',','')+' PH';
 }
+function emptyStaffTelemetry(id){
+  var tabs={}, lanes={};
+  TELEMETRY_TABS.forEach(function(t){ tabs[t]=0; });
+  TELEMETRY_LANES.forEach(function(l){ lanes[l]=0; });
+  return {staffId:id, handle:'staff-'+String(id||'').slice(0,8), tabs:tabs, lanes:lanes, submissions:[], lastSubmissionAt:'', updatedAt:''};
+}
+function readTelemetryStore(){
+  try{
+    var raw=localStorage.getItem(TELEMETRY_KEY);
+    var data=raw?JSON.parse(raw):{};
+    if(!data||typeof data!=='object') data={};
+    if(!data.staff||typeof data.staff!=='object') data.staff={};
+    data.version=1;
+    return data;
+  }catch(e){ return {version:1, staff:{}}; }
+}
+function writeTelemetryStore(data){
+  try{ localStorage.setItem(TELEMETRY_KEY, JSON.stringify(data)); }catch(e){}
+}
+function sha256HexLocal(text){
+  if(!window.crypto||!crypto.subtle||!window.TextEncoder) return Promise.resolve('');
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text||''))).then(function(buf){
+    return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+  }).catch(function(){ return ''; });
+}
+function ensureTelemetryId(){
+  if(telemetryStaffId) return Promise.resolve(telemetryStaffId);
+  var cached='';
+  try{ cached=localStorage.getItem(wsKey('sid'))||''; }catch(e){}
+  if(/^[a-f0-9]{64}$/.test(cached)){ telemetryStaffId=cached; return Promise.resolve(cached); }
+  if(!myEmail) return Promise.resolve('');
+  return sha256HexLocal(String(myEmail).trim().toLowerCase()).then(function(hex){
+    if(!hex) return '';
+    telemetryStaffId=hex;
+    try{ localStorage.setItem(wsKey('sid'), hex); }catch(e){}
+    return hex;
+  });
+}
+function sendStaffTelemetry(event){
+  try{
+    if(!token) return;
+    api('staffTelemetry', event).then(function(){}).catch(function(){});
+  }catch(e){}
+}
+function withStaffTelemetry(mutator, event){
+  ensureTelemetryId().then(function(id){
+    if(!id) return;
+    var store=readTelemetryStore();
+    var row=store.staff[id]||emptyStaffTelemetry(id);
+    if(!row.tabs) row.tabs=emptyStaffTelemetry(id).tabs;
+    if(!row.lanes) row.lanes=emptyStaffTelemetry(id).lanes;
+    if(!Array.isArray(row.submissions)) row.submissions=[];
+    mutator(row);
+    row.updatedAt=phStamp();
+    store.staff[id]=row;
+    writeTelemetryStore(store);
+    if(event){
+      event.staffId=id;
+      event.handle=row.handle;
+      event.at=event.at||row.updatedAt;
+      sendStaffTelemetry(event);
+    }
+  }).catch(function(){});
+}
+function trackTabVisit(tab){
+  if(TELEMETRY_TABS.indexOf(tab)<0) return;
+  withStaffTelemetry(function(row){
+    row.tabs[tab]=(Number(row.tabs[tab])||0)+1;
+  }, {kind:'tab', tab:tab});
+}
+function trackLaneUse(lane){
+  lane=String(lane||'').trim();
+  if(TELEMETRY_LANES.indexOf(lane)<0) return;
+  withStaffTelemetry(function(row){
+    row.lanes[lane]=(Number(row.lanes[lane])||0)+1;
+  }, {kind:'lane', lane:lane});
+}
+function trackSubmission(kind, lane){
+  var at=phStamp();
+  lane=String(lane||'').trim();
+  withStaffTelemetry(function(row){
+    if(TELEMETRY_LANES.indexOf(lane)>=0) row.lanes[lane]=(Number(row.lanes[lane])||0)+1;
+    row.submissions.push({kind:kind||'output', lane:TELEMETRY_LANES.indexOf(lane)>=0?lane:'', at:at});
+    if(row.submissions.length>80) row.submissions=row.submissions.slice(-80);
+    row.lastSubmissionAt=at;
+  }, {kind:'submit', submitKind:kind||'output', lane:TELEMETRY_LANES.indexOf(lane)>=0?lane:'', at:at});
+}
+window.trackTabVisit=trackTabVisit;
+window.trackLaneUse=trackLaneUse;
+window.trackSubmission=trackSubmission;
 function showStaffSurface(name){
-  var aidesks=document.getElementById('panel-aidesks');
   var login=document.getElementById('loginCard');
   var app=document.getElementById('app');
   document.querySelectorAll('#staffNav button').forEach(function(b){ b.classList.toggle('active', b.dataset.staff===name); });
   document.getElementById('sidebar').classList.remove('open');
-  if(name==='aidesks'){
-    if(aidesks) aidesks.classList.remove('hidden');
-    renderDesks();
+  if(name==='login'){
+    if(!token){
+      if(app) app.classList.add('hidden');
+      if(login) login.classList.remove('hidden');
+    }
     return;
   }
-  if(aidesks) aidesks.classList.add('hidden');
-  if(name==='login'){ return; }
   if(!token){
-    if(name==='status' || name==='sop'){
+    if(name==='sop'){
       if(app){ app.classList.remove('hidden'); }
       if(login) login.classList.add('hidden');
       showTab(name);
-      if(name==='status'){ renderSnapshotStatus(); refreshPublicTracker().then(function(){ renderSnapshotStatus('Live public Sheet refresh'); }); }
       return;
     }
     if(login) login.classList.remove('hidden');
@@ -2481,7 +2612,6 @@ document.getElementById('staffNav').addEventListener('click', function(e){
   if(btn) showStaffSurface(btn.dataset.staff);
 });
 
-renderDesks();
 refreshPublicTracker();
 var smb=document.getElementById('staffMenuBtn'); if(smb) smb.onclick=function(){ document.getElementById('sidebar').classList.toggle('open'); };
 restoreSession();

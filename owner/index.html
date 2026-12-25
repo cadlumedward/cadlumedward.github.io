@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>Project Brain Dashboard — Edward Cadlum</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%232F6BFF'/></svg>">
 <style>
 :root{
   --navy:#0B1936; --navy2:#0F1D3A; --canvas:#F4F6FA; --card:#fff; --line:#E6EAF2;
@@ -138,6 +139,16 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 .aicard{background:#F8FAFD;border:1px solid var(--line);border-radius:14px;padding:12px}
 .aicard b{display:block;margin-bottom:4px}
 .aicard small{display:block;color:var(--muted);margin-top:4px;line-height:1.4}
+.activitygrid{display:grid;grid-template-columns:1fr;gap:10px}
+.activitycard{border:1px solid var(--line);border-radius:14px;padding:12px;background:#F8FAFD}
+.activitycard h3{margin:0 0 8px;font-size:15px}
+.badgeRow{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.usebadge{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:800;background:#E8F0FF;color:#1D4ED8}
+.usebadge.rare{background:#FFF7ED;color:#C2410C}
+.usebadge.never{background:#FEF2F2;color:#B91C1C}
+.usebadge.lane{background:#E9F9EF;color:#15803D}
+.stampList{margin:6px 0 0;padding-left:18px}
+.stampList li{margin:0 0 4px;font-size:12.5px}
 @media (max-width:860px){
   .aitable{display:none}
   .aicards{display:grid}
@@ -430,6 +441,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           <button class="btn ghost" type="button" id="logRefreshBtn">Refresh logs</button>
         </div>
         <div id="ownerLogsHost"><p class="note">Sign in as Owner to check and edit work logs.</p></div>
+      </article>
+      <article class="card" style="margin-top:12px">
+        <h2>Staff output timestamps &amp; usage</h2>
+        <p class="hint">Exact PH time (UTC+8) from live submission records when available. Local staff telemetry is used only as a fallback. Missing times stay labeled Not yet recorded.</p>
+        <div id="staffActivityHost"><p class="note">Sign in as Owner to see per-staff submission times, most-used lane, and tab visits.</p></div>
       </article>
     </section>
 
@@ -805,7 +821,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 <script>
 (function(){
   var API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
-  var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1};
+  var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1, ownerStaffTelemetry:1};
   var SNAPSHOT_STAFF = [
     {name:'Julius', approved:334},
     {name:'Irizze', approved:150},
@@ -819,6 +835,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var videosByEmail = {};
   var videoMetrics = null;
   var logRows = [];
+  var insertionRows = [];
+  var videoRows = [];
+  var remoteTelemetry = {};
   var logTab = 'Sessions';
   var editingRow = -1;
   var currentView = 'overview';
@@ -936,7 +955,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
   function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user|owner only/i.test(r.error||''); }
   function saveSession(){ localStorage.setItem('ownerDashTok', token); localStorage.setItem('ownerDashRole', role); }
-  function clearSession(){ localStorage.removeItem('ownerDashTok'); localStorage.removeItem('ownerDashRole'); token=''; role=''; staffRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; }
+  function clearSession(){ localStorage.removeItem('ownerDashTok'); localStorage.removeItem('ownerDashRole'); token=''; role=''; staffRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; insertionRows=[]; videoRows=[]; remoteTelemetry={}; }
 
   function setAuthUi(){
     if(signedIn()) showDashboard();
@@ -1135,7 +1154,147 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     host.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){ deleteLog(+b.getAttribute('data-del')); }; });
   }
 
-  function renderAll(){ renderKpis(); renderStaffTable(); fillStaffFilter(); renderLogs(); }
+  var ACTIVITY_TABS = [
+    {id:'capturer', label:'Upload Queue'},
+    {id:'queue', label:'Insert Shopee Links'},
+    {id:'shift', label:'My Shift & Earnings'},
+    {id:'sop', label:'SOP'}
+  ];
+  var ACTIVITY_LANES = ['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
+
+  function phStampFrom(v){
+    if(v == null || v === '') return '';
+    var t = String(v).trim();
+    if(/ PH$/.test(t) && /\d{4}-\d{2}-\d{2}/.test(t)) return t;
+    var d = new Date(t);
+    if(!isNaN(d.getTime()) && /T|Z|[+-]\d{2}:?\d{2}$/.test(t)){
+      return d.toLocaleString('en-CA',{timeZone:'Asia/Manila', hour12:false}).replace(',','') + ' PH';
+    }
+    var m = t.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/);
+    if(m) return m[1] + ' ' + (m[2].length === 5 ? m[2] + ':00' : m[2]) + ' PH';
+    return '';
+  }
+  function readLocalTelemetry(){
+    try{
+      var raw = localStorage.getItem('budolStaffTelemetry');
+      var data = raw ? JSON.parse(raw) : {};
+      return (data && data.staff && typeof data.staff === 'object') ? data.staff : {};
+    }catch(e){ return {}; }
+  }
+  function staffKeyEmail(row){
+    return String(row.staff || row.email || row.staff_email || row.assignee_email || row.staffEmail || '').toLowerCase();
+  }
+  function mostUsedLane(counts){
+    var best = '', n = 0;
+    ACTIVITY_LANES.forEach(function(lane){
+      var c = Number(counts && counts[lane]) || 0;
+      if(c > n){ n = c; best = lane; }
+    });
+    return n ? {lane:best, count:n} : null;
+  }
+  function tabVisitState(count, max){
+    if(!count) return 'never';
+    if(max > 0 && count <= Math.max(1, Math.floor(max * 0.25))) return 'rare';
+    return 'used';
+  }
+
+  function renderStaffActivity(){
+    var host = document.getElementById('staffActivityHost');
+    if(!host) return;
+    if(!signedIn()){
+      host.innerHTML = '<p class="note">Owner login required.</p>';
+      return;
+    }
+    var rows = staffRows.length ? staffRows : [];
+    if(!rows.length){
+      host.innerHTML = '<p class="note">No staff rows loaded yet.</p>';
+      return;
+    }
+    var local = readLocalTelemetry();
+    Promise.all(rows.map(function(s){
+      return sha256Hex(String(s.email||'').trim().toLowerCase()).then(function(id){
+        return {staff:s, id:id};
+      }).catch(function(){ return {staff:s, id:''}; });
+    })).then(function(mapped){
+      host.innerHTML = '<div class="activitygrid">' + mapped.map(function(item){
+        var s = item.staff;
+        var email = String(s.email||'').toLowerCase();
+        var stamps = [];
+        insertionRows.forEach(function(r){
+          if(staffKeyEmail(r) !== email) return;
+          var at = phStampFrom(r.time || r.datetime || r.insertedAt || r.timestamp);
+          if(at) stamps.push({at:at, kind:'Shopee link', lane:r.page || r.lane || '', source:'live logs'});
+        });
+        videoRows.forEach(function(v){
+          var vEmail = String(v.staffEmail || v.staff || v.email || '').toLowerCase();
+          if(vEmail !== email) return;
+          var at = phStampFrom(v.datetime || v.time || v.uploadedAt);
+          if(at) stamps.push({at:at, kind:'Upload', lane:v.lane || v.category || v.page || '', source:'live videos'});
+        });
+        var tel = (item.id && (remoteTelemetry[item.id] || local[item.id])) || null;
+        if(!stamps.length && tel && Array.isArray(tel.submissions)){
+          tel.submissions.forEach(function(sub){
+            var at = phStampFrom(sub.at);
+            if(at) stamps.push({at:at, kind: sub.kind === 'upload' ? 'Upload' : 'Shopee link', lane:sub.lane || '', source:'local telemetry'});
+          });
+        }
+        stamps.sort(function(a,b){ return String(b.at).localeCompare(String(a.at)); });
+        var stampHtml = stamps.length
+          ? '<ol class="stampList">'+stamps.slice(0,8).map(function(x){
+              return '<li><b>'+esc(x.at)+'</b> · '+esc(x.kind)+(x.lane ? ' · '+esc(x.lane) : '')+' · '+esc(x.source)+'</li>';
+            }).join('')+'</ol>'
+          : '<p class="note"><b>Not yet recorded</b></p>';
+        var laneCounts = {};
+        ACTIVITY_LANES.forEach(function(l){ laneCounts[l] = 0; });
+        if(tel && tel.lanes) ACTIVITY_LANES.forEach(function(l){ laneCounts[l] = Number(tel.lanes[l]) || 0; });
+        stamps.forEach(function(x){ if(laneCounts[x.lane] != null && !(tel && tel.lanes)) laneCounts[x.lane]++; });
+        var topLane = mostUsedLane(laneCounts);
+        var laneHtml = topLane
+          ? '<span class="usebadge lane">Most-used lane: '+esc(topLane.lane)+' · '+topLane.count+'</span>'
+          : '<span class="usebadge never">Most-used lane: Not yet recorded</span>';
+        var tabCounts = {};
+        ACTIVITY_TABS.forEach(function(t){ tabCounts[t.id] = tel && tel.tabs ? (Number(tel.tabs[t.id]) || 0) : 0; });
+        var maxTab = Math.max.apply(null, ACTIVITY_TABS.map(function(t){ return tabCounts[t.id]; }).concat([0]));
+        var tabHtml = ACTIVITY_TABS.map(function(t){
+          var c = tabCounts[t.id];
+          var state = tel ? tabVisitState(c, maxTab) : 'never';
+          var label = !tel ? 'Not yet recorded' : (c ? (state === 'rare' ? 'Rarely visited' : 'Visited') : 'Never visited');
+          return '<span class="usebadge '+(state === 'used' ? '' : state)+'">'+esc(t.label)+' · '+esc(label)+(tel ? ' · '+c : '')+'</span>';
+        }).join('');
+        return '<article class="activitycard"><h3>'+esc(s.name)+'</h3>'+
+          '<p class="note">Submission timestamps (PH time, UTC+8)</p>'+stampHtml+
+          '<div class="badgeRow">'+laneHtml+'</div>'+
+          '<p class="note">Tab usage</p><div class="badgeRow">'+tabHtml+'</div></article>';
+      }).join('') + '</div>';
+    }).catch(function(){
+      host.innerHTML = '<p class="note">Activity view unavailable right now.</p>';
+    });
+  }
+
+  function loadStaffActivity(){
+    if(!signedIn()){ renderStaffActivity(); return Promise.resolve(); }
+    return Promise.all([
+      api('ownerLogs', {tab:'Insertions', limit:500}).catch(function(){ return null; }),
+      api('ownerVideos').catch(function(){ return null; }),
+      api('ownerStaffTelemetry').catch(function(){ return null; })
+    ]).then(function(res){
+      insertionRows = (res[0] && res[0].ok && Array.isArray(res[0].rows)) ? res[0].rows : [];
+      videoRows = [];
+      if(res[1] && res[1].ok){
+        ['pending','approved','rejected','duplicates','videos','recent'].forEach(function(k){
+          if(Array.isArray(res[1][k])) videoRows = videoRows.concat(res[1][k]);
+        });
+      }
+      remoteTelemetry = {};
+      if(res[2] && res[2].ok && res[2].staff && typeof res[2].staff === 'object') remoteTelemetry = res[2].staff;
+      renderStaffActivity();
+    }).catch(function(){
+      insertionRows = [];
+      renderStaffActivity();
+    });
+  }
+
+  function renderAll(){ renderKpis(); renderStaffTable(); fillStaffFilter(); renderLogs(); renderStaffActivity(); }
 
   function loadLive(){
     if(!signedIn()){ staffRows = []; renderAll(); return Promise.resolve(); }
@@ -1156,8 +1315,14 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         (res[2].perStaff||[]).forEach(function(p){ videosByEmail[String(p.staffEmail||'').toLowerCase()] = p; });
       }
       staffRows = (view.staff||[]).map(liveRow);
+      if(res[2] && res[2].ok){
+        videoRows = [];
+        ['pending','approved','rejected','duplicates','videos','recent'].forEach(function(k){
+          if(Array.isArray(res[2][k])) videoRows = videoRows.concat(res[2][k]);
+        });
+      }
       renderAll();
-      return loadLogs();
+      return Promise.all([loadLogs(), loadStaffActivity()]);
     }).catch(function(){ toast('Could not refresh staff data'); renderAll(); });
   }
 
