@@ -102,7 +102,6 @@ button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
     <button type="button" data-staff="sop">SOP</button>
     <button type="button" data-staff="status">Status Monitor</button>
     <button type="button" data-staff="aidesks">6 AI Desks Queue</button>
-    <a href="../owner/">Owner Dashboard</a>
   </nav>
   <div class="sidefoot">
     <div>System Status</div>
@@ -598,15 +597,10 @@ function login(){
 }
 
 function buildTabs(){
-  var tabs;
-  if (role==='owner')
-    tabs = [['owner','Owner Dashboard'],['queue','🔗 Link Queue'],['capturer','🎬 Upload Videos'],['sop','📋 SOP'],['status','Status Monitor']];
-  else {
-    tabs = [['shift','My Shift & Earnings']];
-    if (myPerms.link_lane) tabs.push(['queue','🔗 Insert Links']);
-    if (myPerms.upload_lane) tabs.push(['capturer','🎬 Upload Videos']);
-    tabs.push(['sop','📋 SOP'],['status','Status Monitor']);
-  }
+  var tabs = [['shift','My Shift & Earnings']];
+  if (myPerms.link_lane) tabs.push(['queue','🔗 Insert Links']);
+  if (myPerms.upload_lane) tabs.push(['capturer','🎬 Upload Videos']);
+  tabs.push(['sop','📋 SOP'],['status','Status Monitor']);
   var nr=document.getElementById('noRoleMsg');
   if(nr) nr.innerHTML=(role!=='owner'&&!myPerms.link_lane&&!myPerms.upload_lane)
     ? '<p><b>🚫 No lane access yet.</b> Your role has no work lane — ask Edward to assign you a role.</p>' : '';
@@ -617,6 +611,7 @@ function buildTabs(){
   showTab(keep);
 }
 function showTab(name){
+  if(name==='owner') name='shift';
   currentTab=name;
   ['owner','shift','sop','status','queue','capturer'].forEach(function(p){
     var panel=document.getElementById('panel-'+p); if(panel) panel.classList.toggle('hidden', p!==name);
