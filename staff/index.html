@@ -372,9 +372,33 @@ function clockInUI(){ api('clockIn').then(function(r){ applyClock(r); msg(r.ok?r
 function clockOutUI(){ api('clockOut').then(function(r){ applyClock(r); msg(r.ok?r.message:r.error,r.ok); loadStats(); }).catch(function(e){msg('Connection error: '+e);}); }
 function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=capState.capReached; capState.capReached=!!capReached; capState.timerStopped=!!capReached; if(message) capState.message=message; if(capState.capReached&&!was) msg(capState.message||'Assigned hours reached — timer stopped. You may stay logged in; work actions are paused.',false); }
 var WORKSPACES={edward:{id:'edward',name:'Budol Staff Platform',label:'Edward workspace',ownerName:'Edward',api:'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec',lanes:['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'],prefix:'',fallback:[{name:'Julius',jobRole:'qa_labeler,capturer'},{name:'Irizze',jobRole:'qa_labeler'},{name:'Jamaica',jobRole:'qa_labeler,capturer'},{name:'Edward (test)',jobRole:'qa_labeler,capturer'},{name:'Mimipot',jobRole:'capturer'}]},rem:{id:'rem',name:'REM Staff Platform',label:'REM workspace',ownerName:'REM Owner',api:'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec',lanes:['KusinaBudol PH','BeautyBudol PH','PetBudol PH'],prefix:'rem_',fallback:[{name:'REM Tester',jobRole:'qa_labeler,capturer'},{name:'Mimipot',jobRole:'capturer'},{name:'Jamaica',jobRole:'qa_labeler,capturer'}]}};
-var WS_ID=new URLSearchParams(location.search).get('ws')==='rem'?'rem':'edward',WS=WORKSPACES[WS_ID];
+var STAFF_SESSION_MS=48*60*60*1000;
+var STAFF_GLOBAL_SESSION_KEY='staffDashSession';
+function readGlobalStaffSession(){
+  try{
+    var raw=localStorage.getItem(STAFF_GLOBAL_SESSION_KEY);
+    if(!raw) return null;
+    var parsed=JSON.parse(raw);
+    var exp=parsed && (parsed.expiresAt || parsed.exp);
+    if(parsed && typeof exp==='number' && Date.now()<exp) return parsed;
+    return null;
+  }catch(e){ return null; }
+}
+function bootWorkspaceId(){
+  var urlWs=new URLSearchParams(location.search).get('ws');
+  if(urlWs==='rem' || urlWs==='edward') return urlWs;
+  var saved=readGlobalStaffSession();
+  if(saved && (saved.workspace==='rem' || saved.workspace==='edward')) return saved.workspace;
+  try{
+    var stored=localStorage.getItem('staffActiveWorkspace');
+    if(stored==='rem' || stored==='edward') return stored;
+  }catch(e){}
+  return 'edward';
+}
+var WS_ID=bootWorkspaceId(),WS=WORKSPACES[WS_ID];
 function wsKey(k){return WS.prefix+k;}
-var API=WS.api,token=localStorage.getItem(wsKey('tok'))||'',queueData=[],role=localStorage.getItem(wsKey('role'))||'',myEmail=localStorage.getItem(wsKey('email'))||'';
+var bootSession=readGlobalStaffSession();
+var API=WS.api,token=(bootSession&&bootSession.workspace===WS_ID&&bootSession.token)||localStorage.getItem(wsKey('tok'))||'',queueData=[],role=localStorage.getItem(wsKey('role'))||(bootSession&&bootSession.role)||'',myEmail=localStorage.getItem(wsKey('email'))||(bootSession&&bootSession.email)||'';
 var remCopyApplied=false;
 function otherWorkspaceId(id){ return id==='rem'?'edward':'rem'; }
 function writeWorkspaceUrl(id){
@@ -422,6 +446,7 @@ function setWorkspace(id, opts){
     myEmail=localStorage.getItem(wsKey('email'))||'';
   }
   if(opts.updateUrl!==false) writeWorkspaceUrl(WS_ID);
+  try{ localStorage.setItem('staffActiveWorkspace', WS_ID); }catch(e){}
   applyWorkspaceChrome();
 }
 function pickLoginWorkspace(id){
@@ -461,12 +486,15 @@ function uiConfirm(message,title){ return uiModal({title:title||'Please confirm'
 function uiPrompt(message,defaultValue){ return uiModal({title:'Input needed',message:message,input:true,defaultValue:defaultValue||'',okLabel:'Save'}); }
 window.uiConfirm=uiConfirm; window.uiPrompt=uiPrompt; window.uiToast=msg;
 var IDEMPOTENT={clockState:1,myStats:1,getStatus:1,getQueue:1,ownerView:1,ownerPayroll:1,heartbeat:1,ownerLogs:1,ownerTotals:1,myProfile:1,myVideos:1,ownerVideos:1,listRoles:1,overtimeStatus:1,getTopProducts:1};
-var jobRole='qa_labeler', currentTab='';
-var myPerms={link_lane:true,upload_lane:false};
+var jobRole=(bootSession&&bootSession.jobRole)||'';
+try{ if(!jobRole) jobRole=localStorage.getItem(wsKey('jobRole'))||''; }catch(e){}
+var currentTab='';
+var myPerms={link_lane:false,upload_lane:false};
 var FALLBACK_ROLES=[
  {roleId:'qa_labeler',roleName:'QA Labeler',permissions:{link_lane:true,upload_lane:false},isSystem:true},
  {roleId:'capturer',roleName:'Capturer',permissions:{link_lane:false,upload_lane:true},isSystem:true},
  {roleId:'none',roleName:'No Role',permissions:{link_lane:false,upload_lane:false},isSystem:true}];
+if(jobRole) myPerms=permsForRoleId(jobRole);
 var rolesList=null, rolesV2=null; // null=not loaded yet
 var lastOwnerStaff=[], ownerVideoPerStaff={};
 function parseRoleIds(jr){
@@ -487,6 +515,7 @@ function permsForRoleId(jr){
   var list=rolesList||FALLBACK_ROLES, perms={link_lane:false,upload_lane:false};
   var ids=parseRoleIds(jr);
   if(!ids.length&&!String(jr||'').trim()) ids=['qa_labeler']; // blank legacy
+  if(String(jr||'').trim().toLowerCase()==='capturer') ids=['capturer'];
   ids.forEach(function(id){
     var found=null;
     for(var i=0;i<list.length;i++) if(list[i].roleId===id) found=list[i];
@@ -619,18 +648,24 @@ function loadRoles(){
   }).catch(function(){ if(!rolesList){rolesList=FALLBACK_ROLES;renderNewStaffRoles();renderStaffRoleAssign();renderLaneAccess();} });
 }
 var profileLoaded=false;
+function applyStaffRole(nextRole, permissions){
+  var prevRole=jobRole, prevPerms=JSON.stringify(myPerms);
+  if(nextRole!=null && String(nextRole).trim()!=='') jobRole=nextRole;
+  myPerms=(permissions&&typeof permissions==='object')
+    ? {link_lane:!!permissions.link_lane,upload_lane:!!permissions.upload_lane}
+    : permsForRoleId(jobRole);
+  if(role==='owner') myPerms={link_lane:true,upload_lane:true};
+  var changed=profileLoaded&&(prevRole!==jobRole||prevPerms!==JSON.stringify(myPerms));
+  profileLoaded=true; buildTabs(); renderClockBar(); saveSession();
+  return changed;
+}
 function loadProfile(){ return api('myProfile').then(function(r){
-  if(r&&r.ok&&r.jobRole){ var prevRole=jobRole, prevPerms=JSON.stringify(myPerms);
-    jobRole=r.jobRole;
-    myPerms=(r.permissions&&typeof r.permissions==='object')
-      ? {link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}
-      : permsForRoleId(jobRole);
-    if(role==='owner') myPerms={link_lane:true,upload_lane:true};
-    var changed=profileLoaded&&(prevRole!==jobRole||prevPerms!==JSON.stringify(myPerms));
-    profileLoaded=true; buildTabs(); renderClockBar();
+  if(r&&r.ok&&(r.jobRole||r.permissions)){
+    var changed=applyStaffRole(r.jobRole||jobRole, r.permissions);
     if(changed&&role!=='owner'){ msg('🔀 Your role updated: '+jobRoleLabel(jobRole)+' — lanes refreshed, no re-login needed.',true);
-      if(myPerms.link_lane)loadQueue(true); if(myPerms.upload_lane)loadMyVideos(); loadStats(); }
+      if(myPerms.link_lane)loadQueue(true); loadMyVideos(true); loadStats(); }
     return changed; }
+  if(r&&r.ok){ profileLoaded=true; buildTabs(); renderClockBar(); }
   return false;
 }).catch(function(){ return false; }); }
 /* Quiet live sync: owner changes reflect on staff on a 5-minute cadence, no relogin.
@@ -692,7 +727,7 @@ function liveSync(force){
   }else{
     jobs.push(Promise.resolve(loadStats()));
     if(!queueWorkInProgress()) jobs.push(Promise.resolve(loadQueue(true)));
-    if(myPerms.upload_lane&&!disputeNoteTyped()) jobs.push(Promise.resolve(loadMyVideos()));
+    if(!disputeNoteTyped()) jobs.push(Promise.resolve(loadMyVideos(true)));
     if(currentTab==='status') jobs.push(Promise.resolve(loadStatus()));
   }
   Promise.allSettled(jobs).then(function(){ liveSyncBusy=false;
@@ -721,7 +756,61 @@ function startLiveSync(){
 }
 document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&!staffFormFocused()) quietStaffRefresh(); });
 window.addEventListener('online',function(){ if(!staffQuietBlocked()) quietStaffRefresh(); });
-function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user/i.test(r.error||''); }
+function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user|invalid session|revoked|not logged in|please log in/i.test(r.error||''); }
+function staffSessionExpiry(){
+  var session=readStaffSession() || readGlobalStaffSession();
+  var exp=session && (session.expiresAt || session.exp);
+  return typeof exp==='number' ? exp : 0;
+}
+function staffSessionExpired(){
+  var exp=staffSessionExpiry();
+  return !!(exp && Date.now()>=exp);
+}
+function apiOnWorkspaceWithToken(wsId, action, extra, tok){
+  var ws=WORKSPACES[wsId]||WS;
+  var body=Object.assign({action:action, token:tok||token||'', _ts:Date.now()}, extra||{});
+  return fetch(ws.api+'?ts='+Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
+    .then(function(r){ return r.text(); })
+    .then(function(t){ try{ return JSON.parse(t); }catch(e){ throw new Error('bad response'); } });
+}
+function validateStaffSessionQuietly(){
+  if(!token) return Promise.resolve(false);
+  if(staffSessionExpired()) return Promise.resolve(false);
+  return api('myProfile').then(function(r){
+    if(r && r.ok) return true;
+    if(!isAuthError(r)) return true;
+    var other=otherWorkspaceId(WS_ID);
+    return apiOnWorkspaceWithToken(other, 'myProfile', {}, token).then(function(r2){
+      if(r2 && r2.ok){
+        setWorkspace(other, {reloadSession:false, updateUrl:true});
+        saveSession();
+        return true;
+      }
+      return api('myStats').then(function(r3){
+        if(r3 && r3.ok) return true;
+        return !isAuthError(r3);
+      }).catch(function(){ return true; });
+    }).catch(function(){ return true; });
+  }).catch(function(){ return true; });
+}
+function endStaffSessionIfInvalid(reason){
+  if(staffSessionExpired()){
+    clearSession();
+    msg('Session expired — please log in again.', false);
+    setTimeout(function(){ location.reload(); }, 1500);
+    return Promise.resolve(false);
+  }
+  return validateStaffSessionQuietly().then(function(ok){
+    if(ok){
+      msg('Connection hiccup — you are still logged in. Data will refresh shortly.', false);
+      return true;
+    }
+    clearSession();
+    msg(reason || 'Session expired — please log in again.', false);
+    setTimeout(function(){ location.reload(); }, 1500);
+    return false;
+  });
+}
 function apiOnce(action, extra){
   var body = Object.assign({action:action, token:token, _ts:Date.now()}, extra||{});
   return fetch(API+'?ts='+Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
@@ -735,26 +824,33 @@ function api(action, extra, tries){
     throw e;
   });
 }
-var STAFF_SESSION_MS=172800000;
 function staffSessionKey(){ return wsKey('session'); }
 function readStaffSession(){
+  var global=readGlobalStaffSession();
+  if(global && (!global.workspace || global.workspace===WS_ID) && global.token) return global;
   try{
     var raw=localStorage.getItem(staffSessionKey());
-    if(!raw) return null;
+    if(!raw) return global;
     var parsed=JSON.parse(raw);
-    if(parsed && typeof parsed.exp==='number' && Date.now()<parsed.exp) return parsed;
-    return null;
-  }catch(e){ return null; }
+    var exp=parsed && (parsed.expiresAt || parsed.exp);
+    if(parsed && typeof exp==='number' && Date.now()<exp) return parsed;
+    return global;
+  }catch(e){ return global; }
 }
 function saveSession(refreshExp){
   localStorage.setItem(wsKey('tok'),token);
   localStorage.setItem(wsKey('role'),role);
   localStorage.setItem(wsKey('email'),myEmail);
+  if(jobRole) localStorage.setItem(wsKey('jobRole'), jobRole);
+  try{ localStorage.setItem('staffActiveWorkspace', WS_ID); }catch(e){}
   var existing=readStaffSession();
-  var exp=(refreshExp || !existing) ? (Date.now()+STAFF_SESSION_MS) : existing.exp;
+  var exp=(refreshExp || !existing) ? (Date.now()+STAFF_SESSION_MS) : (existing.expiresAt || existing.exp);
   var hash=(existing && existing.hash) || '';
+  var payload={hash:hash||'', exp:exp, expiresAt:exp, token:token, workspace:WS_ID, email:myEmail, name:(bootSession&&bootSession.name)||myEmail, jobRole:jobRole||'', role:role||'staff'};
   var write=function(nextHash){
-    try{ localStorage.setItem(staffSessionKey(), JSON.stringify({hash:nextHash||'', exp:exp})); }catch(e){}
+    payload.hash=nextHash||payload.hash||'';
+    try{ localStorage.setItem(staffSessionKey(), JSON.stringify(payload)); }catch(e){}
+    try{ localStorage.setItem(STAFF_GLOBAL_SESSION_KEY, JSON.stringify(payload)); }catch(e){}
   };
   write(hash);
   if(myEmail && typeof sha256HexLocal==='function'){
@@ -765,9 +861,12 @@ function clearSession(){
   localStorage.removeItem(wsKey('tok'));
   localStorage.removeItem(wsKey('role'));
   localStorage.removeItem(wsKey('email'));
+  localStorage.removeItem(wsKey('jobRole'));
   localStorage.removeItem(wsKey('mustChange'));
   localStorage.removeItem(wsKey('exp'));
   localStorage.removeItem(staffSessionKey());
+  localStorage.removeItem(STAFF_GLOBAL_SESSION_KEY);
+  localStorage.removeItem('staffActiveWorkspace');
   sessionStorage.removeItem('tok');
   sessionStorage.removeItem('role');
   sessionStorage.removeItem('email');
@@ -785,21 +884,25 @@ function enterApp(mustChange){
   loadAll();
 }
 function restoreSession(){
-  var session=null, raw=null;
-  try{
-    raw=localStorage.getItem(staffSessionKey());
-    session=raw?JSON.parse(raw):null;
-  }catch(e){
-    clearSession();
-    return;
+  var session=readGlobalStaffSession() || readStaffSession();
+  if(session && session.workspace && session.workspace!==WS_ID){
+    setWorkspace(session.workspace, {reloadSession:false, updateUrl:true});
+  }
+  if(session && session.token && !token) token=session.token;
+  if(session && session.email && !myEmail) myEmail=session.email;
+  if(session && session.role && !role) role=session.role;
+  if(session && session.jobRole && !jobRole){
+    jobRole=session.jobRole;
+    myPerms=permsForRoleId(jobRole);
   }
   if (!token){
-    if(raw) clearSession();
+    if(session) clearSession();
     return;
   }
   if (role==='owner'){ clearSession(); msg('Staff login only.', false); return; }
-  if(raw){
-    if(!(session && typeof session.exp==='number' && Date.now()<session.exp)){
+  if(session){
+    var exp=session.expiresAt || session.exp;
+    if(!(typeof exp==='number' && Date.now()<exp)){
       clearSession();
       return;
     }
@@ -811,9 +914,8 @@ function restoreSession(){
   // Only an explicit auth error ends the session — transient/network/backend
   // errors must never log the user out.
   if (role && myEmail){ enterApp(localStorage.getItem(wsKey('mustChange'))==='1'); msg('Welcome back, '+myEmail, true); }
-  api('myStats').then(function(r){
-    if (isAuthError(r)){ clearSession(); msg('Session expired — please log in again.', false);
-      setTimeout(function(){ location.reload(); }, 1500); return; }
+  api('myStats', {range:'all'}).then(function(r){
+    if (isAuthError(r)){ endStaffSessionIfInvalid('Session expired — please log in again.'); return; }
     if (!r.ok){ msg('Connection hiccup — you are still logged in. Data will refresh shortly.', false); return; }
     if (r.role==='owner'){ clearSession(); msg('Staff login only.', false); setTimeout(function(){ location.reload(); }, 800); return; }
     myEmail = r.email || myEmail; saveSession();
@@ -859,9 +961,12 @@ function login(){
     if(!r.ok) return msg(r.error);
     if(r.role==='owner'){ token=r.token; api('logout').catch(function(){}); clearSession(); return msg('Staff login only.'); }
     adoptMatchedWorkspace(out.ws);
-    token = r.token; role = r.role; myEmail = r.email; saveSession(true);
-    if (r.mustChange) localStorage.setItem(wsKey('mustChange'),'1'); else localStorage.removeItem(wsKey('mustChange'));
+    token = r.token; role = r.role; myEmail = r.email;
     if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
+    else if(r.permissions){ myPerms={link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}; }
+    bootSession={name:r.name||r.email||myEmail, jobRole:jobRole, workspace:WS_ID};
+    saveSession(true);
+    if (r.mustChange) localStorage.setItem(wsKey('mustChange'),'1'); else localStorage.removeItem(wsKey('mustChange'));
     applyCap(r.cap,r.capReached,r.message); applyClock(r);
     enterApp(r.mustChange);
     msg(r.message||(clockRequired()?'Logged in. Click Clock In to start your earnings timer.':'Logged in. Capturer: no clock needed — upload anytime.'), !r.capReached);
@@ -869,10 +974,18 @@ function login(){
 }
 
 function staffCanSeeQueue(){
-  return role==='owner' || !!(myPerms && myPerms.link_lane);
+  if(role==='owner') return true;
+  var ids=parseRoleIds(jobRole);
+  if(ids.indexOf('capturer')>-1 && ids.indexOf('qa_labeler')<0) return false;
+  if(String(jobRole||'').toLowerCase()==='none') return false;
+  return !!(myPerms && myPerms.link_lane);
 }
 function staffCanSeeUpload(){
-  return role==='owner' || !!(myPerms && myPerms.upload_lane);
+  if(role==='owner') return true;
+  var ids=parseRoleIds(jobRole);
+  if(ids.indexOf('capturer')>-1) return true;
+  if(String(jobRole||'').toLowerCase()==='none') return false;
+  return !!(myPerms && myPerms.upload_lane);
 }
 function syncStaffNavLanes(){
   var loggedIn=!!token;
@@ -949,8 +1062,8 @@ function startPresence(){
         if (r.capReached!==wasCap){ loadQueue(true); loadStats(); } return; }
       // Only explicit auth errors end the session; transient errors do not.
       if (isAuthError(r)){
-        msg(r.error, false); clearSession();
-        setTimeout(function(){ location.reload(); }, 2500); }
+        endStaffSessionIfInvalid(r.error || 'Session expired — please log in again.');
+      }
     }).catch(function(){});
   };
   beat(); /* immediate heartbeat on login, then every 60s */
@@ -974,7 +1087,7 @@ async function logout(){
   clearSession();
   location.reload();
 }
-function loadAll(){ document.querySelectorAll('.payoutDate').forEach(function(el){ el.textContent=nextPayoutLabel(); }); loadQueue(); setTimeout(loadStats,600); setTimeout(loadStatus,1200); }
+function loadAll(){ document.querySelectorAll('.payoutDate').forEach(function(el){ el.textContent=nextPayoutLabel(); }); loadQueue(); setTimeout(loadStats,600); setTimeout(function(){ loadMyVideos(true); },800); setTimeout(loadStatus,1200); }
 function fmtDurH(h){ var m=Math.round((Number(h)||0)*60); return Math.floor(m/60)+':'+('0'+(m%60)).slice(-2); }
 function pad2(n){ return (n<10?'0':'')+n; }
 var PH_MONTHS={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
@@ -1086,8 +1199,41 @@ function uploadsMiniTable(uploads){
     uploads.map(function(x){
       var st=String(x.status||'').toLowerCase();
       var pay=st==='approved'?moneyDisplay(x.pay!=null?x.pay:UPLOAD_UNIT_PAY):money2(0);
-      return '<tr><td>'+esc(fmtDT(x.datetime||x.uploadedAt||x.time||x.createdAt||''))+'</td><td>'+esc(x.product||x.name||x.title||'Upload')+'</td><td>'+esc(x.status||'')+'</td><td>'+esc(pay)+'</td></tr>';
+      return '<tr><td>'+esc(fmtDT(x.datetime||x.uploadedAt||x.time||x.createdAt||''))+'</td><td>'+esc(x.productName||x.product||x.name||x.title||x.fileName||'Upload')+'</td><td>'+esc(x.status||'')+'</td><td>'+esc(pay)+'</td></tr>';
     }).join('')+'</table></div>';
+}
+function videosFromPayload(payload){
+  if(!payload) return [];
+  if(Array.isArray(payload)) return payload;
+  return payload.videos || payload.uploads || payload.rows || payload.myVideos || payload.history || [];
+}
+function allTimeUploadEarnings(videos){
+  var approved=countsFromVideos(videos||lastMyVideos).approved;
+  return {approved:approved, amount:Math.round(approved*UPLOAD_UNIT_PAY*1000)/1000, total:(videos||lastMyVideos||[]).length};
+}
+function previousWorkHtml(stats){
+  var win=activeCutoffWindow();
+  var sessions=(stats&&stats.sessions)||[];
+  var pastSessions=sessions.filter(function(x){ return !sessionInActiveCutoff(x, win); });
+  var uploads=videosFromPayload({videos:(stats&&(stats.uploads||stats.videos))||lastMyVideos});
+  var pastUploads=(uploads||[]).filter(function(x){ return !videoInActiveCutoff(x, win); });
+  var allUploads=uploads&&uploads.length?uploads:(lastMyVideos||[]);
+  var allEarn=allTimeUploadEarnings(allUploads);
+  var html='<div class="cutofflogs previouswork"><h3>All-Time / Previous Work</h3>'+
+    '<p class="cutofflogsnote"><small>Every uploaded video, shift session, and earning stays visible here, including earlier cutoffs.</small></p>'+
+    '<p><b>All-time uploads:</b> '+allEarn.total+' · <b>Approved:</b> '+allEarn.approved+' · <b>All-time upload earnings:</b> '+money3(allEarn.amount)+'</p>';
+  if(sessions.length) html+='<p><small><b>All shift sessions ('+sessions.length+')</b></small></p>'+sessionsTable(sessions, false, true);
+  else html+='<p><small>No shift sessions recorded yet.</small></p>';
+  if(allUploads.length) html+=uploadsMiniTable(allUploads);
+  else html+='<p><small>No uploaded videos recorded yet.</small></p>';
+  if(pastSessions.length || pastUploads.length){
+    html+='<details class="pastcutoff" open><summary>Previous cutoff history ('+(pastSessions.length+pastUploads.length)+')</summary>';
+    if(pastSessions.length) html+=sessionsTable(pastSessions, false, true);
+    if(pastUploads.length) html+=uploadsMiniTable(pastUploads);
+    html+='</details>';
+  }
+  html+='</div>';
+  return html;
 }
 function currentLogsHtml(stats, editable){
   var win=activeCutoffWindow();
@@ -1098,7 +1244,7 @@ function currentLogsHtml(stats, editable){
   return '<div class="cutofflogs"><h3>Active Cutoff Logs</h3>'+
     '<p class="cutofflogsnote"><small>'+esc(formatPhCutoffRangeFromWin(win))+' (PH) — prior cutoff rows stay in history and are never deleted.</small></p>'+
     (showSessions?sessionsTable(sessions, editable):'')+adjustmentsHtml(stats)+uploadsMiniTable(uploads)+insertionsTable(insertions, editable)+
-    '</div>';
+    '</div>'+previousWorkHtml(stats);
 }
 function paymentHistoryHtml(payroll){
   if(!payroll||!payroll.history||!payroll.history.length) return '<div class="payhistory"><h3>Payment History</h3><p><small>No payment history yet.</small></p></div>';
@@ -1159,9 +1305,9 @@ function loadArchive(paymentId){
   }).catch(function(e){ el.dataset.loading=''; el.innerHTML='<p><small>Connection error: '+esc(e)+'</small></p>'; });
 }
 function loadStats(){
-  api('myStats').then(function(r){ if(!r.ok) return; lastMyStats=r; rememberCutoffPayload(r); myEarningsCache={payroll:r.payroll,rate:r.rate}; applyClock(r); renderEarningsBar();
+  api('myStats', {range:'all'}).then(function(r){ if(!r.ok) return; lastMyStats=r; rememberCutoffPayload(r); myEarningsCache={payroll:r.payroll,rate:r.rate}; applyClock(r); renderEarningsBar();
     if(r.cap) applyCap(r.cap,r.cap.capReached,'');
-    var s=r.stats;
+    var s=r.stats||{};
     var pendFirst=Math.max(0,(s.pendingVerification||0)-(s.correctionsResubmitted||0)-(s.correctionsReturned||0)); myPendingFirst=pendFirst; if(document.getElementById('reserveBar')) renderReserveBar();
     var otherB=Math.max(0,(s.submittedUnique||0)-(s.netOutput||0)-pendFirst-(s.correctionsResubmitted||0)-(s.correctionsReturned||0));
     var capOnly=!myPerms.link_lane&&myPerms.upload_lane, bothLanes=myPerms.link_lane&&myPerms.upload_lane;
@@ -1184,14 +1330,19 @@ function loadStats(){
       restoreOpenPaymentHistory(openPays);
     }
     if(myPerms.link_lane)loadOvertimeMine();
-    if(myPerms.upload_lane) ensureMyVideos().then(function(){ renderEarningsBar(); renderCutoffBadges();
+    ensureMyVideos().then(function(){ renderEarningsBar(); renderCutoffBadges();
       var host=document.getElementById('mystats'); if(host&&lastMyStats) {
         var earn=host.querySelector('[data-latest-cutoff-earn]');
         if(earn) earn.outerHTML=latestCutoffEarningsHtml(lastMyStats.payroll,lastMyStats.rate);
       }
       var logsHost=document.getElementById('shiftLogsHost');
-      var oldLogs=logsHost&&logsHost.querySelector('.cutofflogs');
-      if(oldLogs&&lastMyStats) oldLogs.outerHTML=currentLogsHtml(lastMyStats.stats);
+      if(logsHost&&lastMyStats){
+        var openPays=openPaymentHistoryIds();
+        logsHost.innerHTML=(myPerms.link_lane?'<div id="myOvertime"></div>':'')+currentLogsHtml(lastMyStats.stats)+paymentHistoryHtml(lastMyStats.payroll);
+        bindPaymentHistory();
+        restoreOpenPaymentHistory(openPays);
+        if(myPerms.link_lane) loadOvertimeMine();
+      }
     });
   }).catch(function(){});
 }
@@ -1682,9 +1833,9 @@ function latestCutoffEarningsHtml(payroll, rate){
 function ensureMyVideos(){
   if(lastMyVideosReady) return Promise.resolve(lastMyVideos);
   if(myVideosInflight) return myVideosInflight;
-  myVideosInflight=api('myVideos').then(function(r){
+  myVideosInflight=api('myVideos', {range:'all'}).then(function(r){
     myVideosInflight=null;
-    if(r&&r.ok){ rememberCutoffPayload(r); lastMyVideos=r.videos||[]; lastMyVideosReady=true; }
+    if(r&&r.ok){ rememberCutoffPayload(r); lastMyVideos=videosFromPayload(r); lastMyVideosReady=true; }
     return lastMyVideos;
   }).catch(function(){ myVideosInflight=null; return lastMyVideos; });
   return myVideosInflight;
@@ -1751,7 +1902,8 @@ function renderEarningsBar(){
     +'<div class="kpicard"><span>Upload Earning</span><b>'+money3(e.uploadAmount)+'</b><small>'+e.approved+' approved × $0.075</small></div>'
     +'<div class="kpicard"><span>Shopee Link Earning</span><b>'+money3(e.linkAmount)+'</b><small>'+e.hours+'h × $'+(Number(rate)||Number(pp.rate)||0).toFixed(2)+'/hr</small></div>'
     +'<div class="kpicard"><span>Latest Cutoff Earnings</span><b>'+money3(e.amount)+'</b><small>'+esc(e.win.label)+' (PH)</small></div>'
-    +'</div>';
+    +'</div>'
+    +'<p><small>All-time / previous work: '+allTimeUploadEarnings(lastMyVideos).total+' uploads · '+allTimeUploadEarnings(lastMyVideos).approved+' approved · '+money3(allTimeUploadEarnings(lastMyVideos).amount)+' upload earnings. Active cutoff totals stay above.</small></p>';
 }
 function pendingPaymentHtml(payroll,rate,perms){
   return latestCutoffEarningsHtml(payroll, rate);
@@ -2305,18 +2457,19 @@ function renderMyVideosHost(host){
     big(c.approved,'Approved output','good')+big(c.rejected,'Rejected',c.rejected?'bad':'')+
     big(c.duplicates||0,'♻️ Duplicates')+big(c.disputed||0,'⚖️ Disputed')+'</div>'+
     (split.active.length?split.active.map(videoCardHtml).join(''):'<p>None yet in this active cutoff. Upload your first product video above.</p>')+
-    (split.past.length?'<details class="pastcutoff"><summary>Past Cutoff History ('+split.past.length+')</summary>'+
+    (split.past.length?'<details class="pastcutoff" open><summary>Past Cutoff History ('+split.past.length+')</summary>'+
       '<p><small>Prior cutoff uploads stay on record and are excluded from the active count and earnings.</small></p>'+
-      split.past.map(videoCardHtml).join('')+'</details>':'');
+      split.past.map(videoCardHtml).join('')+'</details>':'')+
+    ((lastMyVideos&&lastMyVideos.length)?'<p><small>All-time uploads on this account: '+lastMyVideos.length+'.</small></p>':'<p><small>No previous uploads found for this account yet.</small></p>');
 }
-function loadMyVideos(){
+function loadMyVideos(silent){
   renderCutoffBadges();
-  renderLaneEarningBoxes(); if(role!=='owner') loadStats();
+  renderLaneEarningBoxes(); if(role!=='owner' && !silent) loadStats();
   var host=document.getElementById('myVideos'); if(!host) return;
-  api('myVideos').then(function(r){
+  api('myVideos', {range:'all'}).then(function(r){
     if(!r.ok){ host.innerHTML='<p><small>'+esc(/unknown action/i.test(r.error||'')?'Video lane backend not deployed yet.':r.error)+'</small></p>'; return; }
     rememberCutoffPayload(r);
-    lastMyVideos=r.videos||[]; lastMyVideosReady=true;
+    lastMyVideos=videosFromPayload(r); lastMyVideosReady=true;
     renderCutoffBadges();
     renderLaneEarningBoxes();
     renderMyVideosHost(host);
@@ -2325,6 +2478,13 @@ function loadMyVideos(){
       var statsHost=document.getElementById('mystats');
       var earn=statsHost&&statsHost.querySelector('[data-latest-cutoff-earn]');
       if(earn) earn.outerHTML=latestCutoffEarningsHtml(lastMyStats.payroll,lastMyStats.rate);
+      var logsHost=document.getElementById('shiftLogsHost');
+      if(logsHost){
+        var openPays=openPaymentHistoryIds();
+        logsHost.innerHTML=(myPerms.link_lane?'<div id="myOvertime"></div>':'')+currentLogsHtml(lastMyStats.stats)+paymentHistoryHtml(lastMyStats.payroll);
+        bindPaymentHistory();
+        restoreOpenPaymentHistory(openPays);
+      }
     }
   }).catch(function(){ host.innerHTML='<p><small>Could not load uploads — tap Refresh.</small></p>'; });
 }
