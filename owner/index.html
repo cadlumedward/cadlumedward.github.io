@@ -382,6 +382,25 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           </table>
         </div>
       </article>
+
+      <article class="card allProjectsCard" id="overviewPagesProfiles" style="margin-top:12px">
+        <h2>All Projects &amp; Social Visibility</h2>
+        <p class="hint edwardPagesHint">Verified Dec 25, 2026 PH records · links open only when a URL is confirmed · missing figures stay UNVERIFIED or Not tracked yet</p>
+        <div class="pagefilters edwardPagesFilters">
+          <button type="button" class="active" data-pagefilter="all">All</button>
+          <button type="button" data-pagefilter="budol">Budol Affiliate</button>
+          <button type="button" data-pagefilter="personal">Edward Personal</button>
+          <button type="button" data-pagefilter="rem">Yie Ang / REM</button>
+          <button type="button" data-pagefilter="other">Other Projects</button>
+        </div>
+        <div class="tablewrap pagestable">
+          <table>
+            <thead><tr><th>Page / Profile</th><th>Type</th><th>Followers</th><th>Views</th><th>Engagements</th><th>Checked</th><th>Status</th></tr></thead>
+            <tbody class="edwardPagesBody" id="overviewPagesBody"></tbody>
+          </table>
+        </div>
+        <div class="pagescards edwardPagesCards" id="overviewPagesCards"></div>
+      </article>
     </section>
 
     <section class="view" id="view-brain">
@@ -409,22 +428,23 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           </tbody>
         </table></div>
       </article>
-      <article class="card" id="edwardPagesProfiles" style="margin-top:12px">
-        <h2>All Edward Pages &amp; Profiles</h2>
-        <p class="hint" id="edwardPagesHint">Verified Dec 25, 2026 PH records · links open only when a URL is confirmed · missing figures stay UNVERIFIED or Not tracked yet</p>
-        <div class="pagefilters" id="edwardPagesFilters">
+      <article class="card allProjectsCard" id="edwardPagesProfiles" style="margin-top:12px">
+        <h2>All Projects &amp; Social Visibility</h2>
+        <p class="hint edwardPagesHint" id="edwardPagesHint">Verified Dec 25, 2026 PH records · links open only when a URL is confirmed · missing figures stay UNVERIFIED or Not tracked yet</p>
+        <div class="pagefilters edwardPagesFilters" id="edwardPagesFilters">
           <button type="button" class="active" data-pagefilter="all">All</button>
           <button type="button" data-pagefilter="budol">Budol Affiliate</button>
-          <button type="button" data-pagefilter="personal">Personal &amp; Brand</button>
+          <button type="button" data-pagefilter="personal">Edward Personal</button>
+          <button type="button" data-pagefilter="rem">Yie Ang / REM</button>
           <button type="button" data-pagefilter="other">Other Projects</button>
         </div>
         <div class="tablewrap pagestable">
           <table>
-            <thead><tr><th>Page / Profile</th><th>Type</th><th>Followers</th><th>Views / Activity</th><th>Checked</th><th>Status</th></tr></thead>
-            <tbody id="edwardPagesBody"></tbody>
+            <thead><tr><th>Page / Profile</th><th>Type</th><th>Followers</th><th>Views</th><th>Engagements</th><th>Checked</th><th>Status</th></tr></thead>
+            <tbody class="edwardPagesBody" id="edwardPagesBody"></tbody>
           </table>
         </div>
-        <div class="pagescards" id="edwardPagesCards"></div>
+        <div class="pagescards edwardPagesCards" id="edwardPagesCards"></div>
       </article>
       <article class="card" id="pageTrends" style="margin-top:12px">
         <h2>Per-Facebook-Page Weekly Trend Graphs</h2>
@@ -869,7 +889,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     drawChart();
   }
   function fetchWithTimeout(url, opts, ms){
-    ms = ms || 12000;
+    ms = ms || 25000;
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     var settled = false;
     return new Promise(function(resolve, reject){
@@ -927,13 +947,10 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     } else if(remOk){
       pill.textContent = 'REM Live';
       pill.classList.add('warn');
-    } else if(window.OWNER_LIVE_AUTH_REJECTED){
-      pill.textContent = 'Snapshot Mode — Sign In to Refresh';
-      pill.classList.add('warn');
-    } else if(window.OWNER_LIVE_LOADING && view === 'stafflogs' && (st.edward === 'pending' || st.rem === 'pending')){
+    } else if(window.OWNER_LIVE_LOADING || st.edward === 'pending' || st.rem === 'pending'){
       pill.textContent = 'Workspaces loading…';
     } else {
-      pill.textContent = 'Snapshot Mode — Sign In to Refresh';
+      pill.textContent = 'Live Timeout — Click Retry';
       pill.classList.add('warn');
     }
   }
@@ -1201,7 +1218,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       var action = WEEKLY_PAGE_TRENDS.appsScriptAction;
       if(!action) return false;
       function pullTrends(apiUrl){
-        return fetchWithTimeout(apiUrl + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify({action:action, _ts:Date.now()})}, 12000)
+        return fetchWithTimeout(apiUrl + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify({action:action, _ts:Date.now()})}, 25000)
           .then(function(r){ return r.text(); })
           .then(function(t){ try { return JSON.parse(t); } catch(e){ return null; } })
           .then(function(j){
@@ -1345,21 +1362,25 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   });
 
   var ALL_EDWARD_PAGES_PROFILES = [
-    {id:'gadget', category:'budol', name:'GadgetBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'968 (7d)', checked:'Dec 25 PH', status:'Active', url:''},
-    {id:'talyer', category:'budol', name:'TalyerBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'726 (7d)', checked:'Dec 25 PH', status:'Active', url:''},
-    {id:'bahay', category:'budol', name:'BahayBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'720 (7d)', checked:'Dec 25 PH', status:'Active', url:''},
-    {id:'regalo', category:'budol', name:'RegaloBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'416 (7d)', checked:'Dec 25 PH', status:'Active', url:''},
-    {id:'kusina', category:'budol', name:'KusinaBudol PH', kind:'FB Page · Muse #2 / REM', followers:'12', views:'2 (7d)', checked:'Dec 25 18:04 PH', status:'Active', url:''},
-    {id:'beauty', category:'budol', name:'BeautyBudol PH', kind:'FB Page · Muse #2 / REM', followers:'0', views:'0 (7d)', checked:'Dec 25 18:04 PH', status:'Active', url:''},
-    {id:'pet', category:'budol', name:'PetBudol PH', kind:'FB Page · Muse #2 / REM', followers:'0', views:'0 (7d)', checked:'Dec 25 18:04 PH', status:'Active', url:''},
-    {id:'youtube-budol', category:'budol', name:'YouTube @BudolPHFinds', kind:'YouTube · Muse #1', followers:'350 subs', views:'UNVERIFIED', checked:'Dec 24 PH', status:'Active', url:''},
-    {id:'edward-fb', category:'personal', name:'Edward Cadlum (Personal)', kind:'FB Profile · Muse #1', followers:'179', views:'868 (7d) · 50 eng', checked:'Dec 25 18:07 PH', status:'Active', url:'https://www.facebook.com/edcadlum'},
-    {id:'edward-ig', category:'personal', name:'Instagram @edwardcadlum', kind:'Instagram · Muse #1', followers:'1', views:'UNVERIFIED (8 posts)', checked:'Dec 25 18:07 PH', status:'Active', url:'https://www.instagram.com/edwardcadlum/'},
-    {id:'edward-threads', category:'personal', name:'Threads @edwardcadlum', kind:'Threads · Muse #1', followers:'1', views:'19 (7d) · 77 (30d)', checked:'Dec 25 18:07 PH', status:'Active', url:'https://www.threads.net/@edwardcadlum'},
-    {id:'rental', category:'other', name:'The Rental Partner PH', kind:'FB Page · Unassigned', followers:'28', views:'24 visits · 0 owners / 0 renters', checked:'Dec 25 18:16 PH', status:'Active (LIST MY UNIT)', url:'https://www.facebook.com/TheRentalPartnerPH'},
-    {id:'isaced', category:'other', name:'ISACED Sprints', kind:'FB Page · Unassigned', followers:'Not tracked yet', views:'Not tracked yet', checked:'—', status:'Needs URL & pull', url:''},
-    {id:'same-paycheck', category:'other', name:'Same Paycheck USD', kind:'FB Page · Unassigned', followers:'6 (Dec 21, stale)', views:'UNVERIFIED', checked:'Dec 21 PH', status:'Held (Day 2 not live)', url:'https://www.facebook.com/SamePaycheckUSD'},
-    {id:'kwento', category:'other', name:'Kwento ni Bituin at Kidlat', kind:'FB Page · Unassigned', followers:'UNVERIFIED', views:'UNVERIFIED', checked:'Dec 24 PH', status:'Paused (Gate 1)', url:'https://facebook.com/61597632366629'}
+    {id:'gadget', category:'budol', name:'GadgetBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'968 (7d)', engagements:'UNVERIFIED', checked:'Dec 25 PH', status:'Active', url:''},
+    {id:'talyer', category:'budol', name:'TalyerBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'726 (7d)', engagements:'UNVERIFIED', checked:'Dec 25 PH', status:'Active', url:''},
+    {id:'bahay', category:'budol', name:'BahayBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'720 (7d)', engagements:'UNVERIFIED', checked:'Dec 25 PH', status:'Active', url:''},
+    {id:'regalo', category:'budol', name:'RegaloBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'416 (7d)', engagements:'UNVERIFIED', checked:'Dec 25 PH', status:'Active', url:''},
+    {id:'kusina', category:'budol', name:'KusinaBudol PH', kind:'FB Page · Muse #2 / REM', followers:'12', views:'2 (7d)', engagements:'UNVERIFIED', checked:'Dec 25 18:04 PH', status:'Active', url:''},
+    {id:'beauty', category:'budol', name:'BeautyBudol PH', kind:'FB Page · Muse #2 / REM', followers:'0', views:'0 (7d)', engagements:'UNVERIFIED', checked:'Dec 25 18:04 PH', status:'Active', url:''},
+    {id:'pet', category:'budol', name:'PetBudol PH', kind:'FB Page · Muse #2 / REM', followers:'0', views:'0 (7d)', engagements:'UNVERIFIED', checked:'Dec 25 18:04 PH', status:'Active', url:''},
+    {id:'youtube-budol', category:'budol', name:'YouTube @BudolPHFinds', kind:'YouTube · Muse #1', followers:'350 subs', views:'UNVERIFIED', engagements:'UNVERIFIED', checked:'Dec 24 PH', status:'Active', url:''},
+    {id:'edward-fb', category:'personal', name:'Personal FB — Edward Cadlum', kind:'FB Profile · Muse #1', followers:'179', views:'868 (7d)', engagements:'50 (7d)', checked:'Dec 25 18:07 PH', status:'Active', url:'https://www.facebook.com/edcadlum'},
+    {id:'edward-ig', category:'personal', name:'Instagram @edwardcadlum', kind:'Instagram · Muse #1', followers:'1', views:'UNVERIFIED (8 posts)', engagements:'UNVERIFIED', checked:'Dec 25 18:07 PH', status:'Active', url:'https://www.instagram.com/edwardcadlum/'},
+    {id:'edward-threads', category:'personal', name:'Threads @edwardcadlum', kind:'Threads · Muse #1', followers:'1', views:'19 (7d) · 77 (30d)', engagements:'UNVERIFIED', checked:'Dec 25 18:07 PH', status:'Active', url:'https://www.threads.net/@edwardcadlum'},
+    {id:'yie-fb', category:'rem', name:'Yie Ang Facebook', kind:'FB Profile · Muse #2', followers:'UNVERIFIED', views:'UNVERIFIED', engagements:'UNVERIFIED', checked:'Dec 25 18:04 PH', status:'Pro Tools 403', url:'https://www.facebook.com/hr.remblockchain'},
+    {id:'yie-ig', category:'rem', name:'Yie Ang Instagram @hr.remblockchain', kind:'Instagram · Muse #2', followers:'0', views:'UNVERIFIED', engagements:'UNVERIFIED', checked:'Dec 25 18:04 PH', status:'Active', url:'https://www.instagram.com/hr.remblockchain/'},
+    {id:'yie-threads', category:'rem', name:'Yie Ang Threads @hr.remblockchain', kind:'Threads · Muse #2', followers:'0', views:'UNVERIFIED', engagements:'UNVERIFIED', checked:'Dec 25 18:04 PH', status:'Active', url:'https://www.threads.net/@hr.remblockchain'},
+    {id:'rental', category:'other', name:'The Rental Partner PH', kind:'FB Page · Unassigned', followers:'28', views:'24 visits', engagements:'0 owners / 0 renters', checked:'Dec 25 18:16 PH', status:'Active (LIST MY UNIT)', url:'https://www.facebook.com/TheRentalPartnerPH'},
+    {id:'ayessa', category:'other', name:'Ayessa Kids Prints', kind:'FB Page · Unassigned', followers:'13', views:'UNVERIFIED', engagements:'UNVERIFIED', checked:'Dec 25 PH', status:'Active', url:''},
+    {id:'same-paycheck', category:'other', name:'Same Paycheck USD', kind:'FB Page · Unassigned', followers:'6 (Dec 21, stale)', views:'UNVERIFIED', engagements:'UNVERIFIED', checked:'Dec 21 PH', status:'Held (Day 2 not live)', url:'https://www.facebook.com/SamePaycheckUSD'},
+    {id:'kwento', category:'other', name:'Kwento ni Bituin at Kidlat', kind:'FB Page · Unassigned', followers:'UNVERIFIED', views:'UNVERIFIED', engagements:'UNVERIFIED', checked:'Dec 24 PH', status:'Paused (Gate 1)', url:'https://facebook.com/61597632366629'},
+    {id:'isaced', category:'other', name:'ISACED Sprints', kind:'FB Page · Unassigned', followers:'Not tracked yet', views:'Not tracked yet', engagements:'Not tracked yet', checked:'—', status:'Needs URL & pull', url:''}
   ];
   var edwardPagesFilter = 'all';
   function edwardPagesEsc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -1384,58 +1405,56 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var s = String(status||'');
     var cls = 'good';
     if(/^Held/i.test(s)) cls = 'hold';
-    else if(/Needs|Paused|UNVERIFIED/i.test(s)) cls = 'warn';
+    else if(/Needs|Paused|UNVERIFIED|403/i.test(s)) cls = 'warn';
     return '<span class="pill '+cls+'">'+edwardPagesEsc(s)+'</span>';
   }
   function renderEdwardPagesProfiles(){
-    var body = document.getElementById('edwardPagesBody');
-    var cards = document.getElementById('edwardPagesCards');
-    var hint = document.getElementById('edwardPagesHint');
-    if(!body || !cards) return;
     var shown = ALL_EDWARD_PAGES_PROFILES.filter(function(row){
       return edwardPagesFilter === 'all' || row.category === edwardPagesFilter;
     });
-    body.innerHTML = shown.map(function(row){
+    var hintText = shown.length + ' of ' + ALL_EDWARD_PAGES_PROFILES.length + ' verified Dec 25, 2026 PH records · links open only when a URL is confirmed · missing figures stay UNVERIFIED or Not tracked yet';
+    var rowHtml = shown.map(function(row){
       return '<tr data-page-id="'+edwardPagesEsc(row.id)+'" data-category="'+edwardPagesEsc(row.category)+'">'
         + '<td><b>'+edwardPagesNameHtml(row)+'</b></td>'
         + '<td>'+edwardPagesEsc(row.kind)+'</td>'
         + '<td>'+edwardPagesMetricHtml(row.followers)+'</td>'
         + '<td>'+edwardPagesMetricHtml(row.views)+'</td>'
+        + '<td>'+edwardPagesMetricHtml(row.engagements)+'</td>'
         + '<td>'+edwardPagesEsc(row.checked)+'</td>'
         + '<td>'+edwardPagesStatusHtml(row.status)+'</td>'
         + '</tr>';
     }).join('');
-    cards.innerHTML = shown.map(function(row){
+    var cardHtml = shown.map(function(row){
       return '<article class="pagecard" data-page-id="'+edwardPagesEsc(row.id)+'" data-category="'+edwardPagesEsc(row.category)+'">'
         + '<b>'+edwardPagesNameHtml(row)+'</b>'
         + edwardPagesStatusHtml(row.status)
         + '<small>'+edwardPagesEsc(row.kind)+'</small>'
         + '<small>Followers: '+edwardPagesMetricHtml(row.followers)+'</small>'
-        + '<small>Views / Activity: '+edwardPagesMetricHtml(row.views)+'</small>'
+        + '<small>Views: '+edwardPagesMetricHtml(row.views)+'</small>'
+        + '<small>Engagements: '+edwardPagesMetricHtml(row.engagements)+'</small>'
         + '<small>Checked: '+edwardPagesEsc(row.checked)+'</small>'
         + '</article>';
     }).join('');
-    if(hint) hint.textContent = shown.length + ' of ' + ALL_EDWARD_PAGES_PROFILES.length + ' verified Dec 25, 2026 PH records · links open only when a URL is confirmed · missing figures stay UNVERIFIED or Not tracked yet';
-    document.querySelectorAll('#edwardPagesFilters button').forEach(function(btn){
+    document.querySelectorAll('.edwardPagesBody').forEach(function(body){ body.innerHTML = rowHtml; });
+    document.querySelectorAll('.edwardPagesCards').forEach(function(cards){ cards.innerHTML = cardHtml; });
+    document.querySelectorAll('.edwardPagesHint').forEach(function(hint){ hint.textContent = hintText; });
+    document.querySelectorAll('.edwardPagesFilters button').forEach(function(btn){
       btn.classList.toggle('active', btn.getAttribute('data-pagefilter') === edwardPagesFilter);
     });
   }
   function clearEdwardPagesProfiles(){
     edwardPagesFilter = 'all';
-    var body = document.getElementById('edwardPagesBody');
-    var cards = document.getElementById('edwardPagesCards');
-    if(body) body.innerHTML = '';
-    if(cards) cards.innerHTML = '';
+    document.querySelectorAll('.edwardPagesBody').forEach(function(body){ body.innerHTML = ''; });
+    document.querySelectorAll('.edwardPagesCards').forEach(function(cards){ cards.innerHTML = ''; });
   }
-  var edwardPagesFilters = document.getElementById('edwardPagesFilters');
-  if(edwardPagesFilters){
-    edwardPagesFilters.addEventListener('click', function(e){
+  document.querySelectorAll('.edwardPagesFilters').forEach(function(host){
+    host.addEventListener('click', function(e){
       var btn = e.target.closest('button[data-pagefilter]');
       if(!btn) return;
       edwardPagesFilter = btn.getAttribute('data-pagefilter');
       renderEdwardPagesProfiles();
     });
-  }
+  });
 
   window.startOwnerDashboard = function(){
     if(dashboardStarted) return;
@@ -1690,7 +1709,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     return cur === 'all' || (ws || 'edward') === cur;
   }
   function fetchWithTimeout(url, opts, ms){
-    ms = ms || 12000;
+    ms = ms || 25000;
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     var settled = false;
     return new Promise(function(resolve, reject){
@@ -1739,17 +1758,18 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
   function apiOnceAt(base, tok, action, extra){
     var body = Object.assign({action:action, token:tok || '', _ts:Date.now()}, extra||{});
-    return fetchWithTimeout(base + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)}, 12000)
+    return fetchWithTimeout(base + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)}, 25000)
       .then(function(r){ return r.text(); })
       .then(function(t){ try { return JSON.parse(t); } catch(e){ throw new Error('bad response'); } });
   }
   function apiOnce(action, extra){
     return apiOnceAt(API, token, action, extra);
   }
+  var TIMEOUT_RETRY = {ownerView:1, ownerTotals:1, ownerVideos:1};
   function apiAt(base, tok, action, extra, tries){
     tries = tries===undefined ? (IDEMPOTENT[action] ? 2 : 1) : tries;
     return apiOnceAt(base, tok, action, extra).catch(function(e){
-      if(tries>1 && !isTimeoutErr(e)) return new Promise(function(res){ setTimeout(res, 800); }).then(function(){ return apiAt(base, tok, action, extra, tries-1); });
+      if(tries>1 && (!isTimeoutErr(e) || TIMEOUT_RETRY[action])) return new Promise(function(res){ setTimeout(res, 800); }).then(function(){ return apiAt(base, tok, action, extra, tries-1); });
       throw e;
     });
   }
@@ -2181,12 +2201,20 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(retry) retry.classList.toggle('hidden', !(signedIn() && hasLiveToken() && !liveAuthRejected && failed));
     if(recon) recon.classList.toggle('hidden', !needReconnect);
   }
+  function liveStaffRowsPresent(){
+    return !!(staffRows && staffRows.some(function(s){ return s && s.snapshot === false; }));
+  }
+  function previousLiveRowsFor(ws){
+    return (staffRows || []).filter(function(s){
+      return s && s.snapshot === false && (s.workspace || 'edward') === ws;
+    });
+  }
   function applySnapshotFallback(opts){
     opts = opts || {};
     if(opts.authRejected) liveAuthRejected = true;
     window.OWNER_EDWARD_VIEW_OK = false;
     window.OWNER_REM_VIEW_OK = false;
-    staffRows = snapshotRows();
+    if(opts.authRejected || !liveStaffRowsPresent()) staffRows = snapshotRows();
     window.OWNER_LIVE_LOADING = false;
     window.OWNER_API_STATUS = window.OWNER_API_STATUS || {edward:'snapshot', rem:'snapshot'};
     if(!hasLiveToken() || liveAuthRejected){
@@ -2242,9 +2270,15 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       });
     });
     if(!(liveBundle.edward.view && liveBundle.edward.view.ok)){
-      snapshotRows().forEach(function(s){ rows.push(s); });
+      var prevEdward = previousLiveRowsFor('edward');
+      if(prevEdward.length) rows = prevEdward.concat(rows);
+      else snapshotRows().forEach(function(s){ rows.push(s); });
     }
-    staffRows = rows.length ? rows : snapshotRows();
+    if(!(liveBundle.rem.view && liveBundle.rem.view.ok)){
+      previousLiveRowsFor('rem').forEach(function(s){ rows.push(s); });
+    }
+    if(rows.some(function(s){ return s && s.snapshot === false; })) staffRows = rows;
+    else if(!liveStaffRowsPresent()) staffRows = rows.length ? rows : snapshotRows();
     videoRows = collectVideoRows(vidE, 'edward').concat(collectVideoRows(vidR, 'rem'));
     syncLiveTokenFlag();
     if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
@@ -2262,6 +2296,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     }
     liveBundle = emptyLiveBundle();
     window.OWNER_LIVE_LOADING = true;
+    window.OWNER_EDWARD_VIEW_OK = false;
+    window.OWNER_REM_VIEW_OK = false;
     window.OWNER_API_STATUS = {edward:'pending', rem:'pending'};
     if(!staffRows.length) staffRows = snapshotRows();
     renderAll();
@@ -2279,32 +2315,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     }
     var eView = pull('edward', 'ownerView').then(function(s){ onWorkspaceView('edward', s); return s; });
     var rView = pull('rem', 'ownerView').then(function(s){ onWorkspaceView('rem', s); return s; });
-    var eTot = pull('edward', 'ownerTotals', {range:'all'});
-    var rTot = pull('rem', 'ownerTotals', {range:'all'});
-    var eVid = pull('edward', 'ownerVideos');
-    var rVid = pull('rem', 'ownerVideos');
-    return Promise.allSettled([eView, rView, eTot, rTot, eVid, rVid]).then(function(all){
+    return Promise.allSettled([eView, rView]).then(function(){
       if(seq !== liveSeq || !liveBundle) return;
-      liveBundle.edward.tot = all[2].status === 'fulfilled' ? all[2].value.value : null;
-      liveBundle.rem.tot = all[3].status === 'fulfilled' ? all[3].value.value : null;
-      liveBundle.edward.vid = all[4].status === 'fulfilled' ? all[4].value.value : null;
-      liveBundle.rem.vid = all[5].status === 'fulfilled' ? all[5].value.value : null;
-      [['edward', all[2], all[4]], ['rem', all[3], all[5]]].forEach(function(triple){
-        var ws = triple[0];
-        [triple[1], triple[2]].forEach(function(item){
-          if(item.status !== 'fulfilled'){
-            if(liveBundle[ws].status === 'ok') liveBundle[ws].status = 'error';
-            return;
-          }
-          var settled = item.value;
-          var extraStatus = statusFromSettled(settled);
-          if(extraStatus === 'snapshot'){ liveBundle[ws].status = 'snapshot'; }
-          else if(extraStatus === 'timeout' && liveBundle[ws].status === 'ok') liveBundle[ws].status = 'timeout';
-          else if(extraStatus === 'error' && liveBundle[ws].status === 'ok') liveBundle[ws].status = 'error';
-        });
-        markApiStatus(ws, liveBundle[ws].status === 'pending' ? 'error' : liveBundle[ws].status);
-      });
-      window.OWNER_LIVE_LOADING = false;
       var viewE = liveBundle.edward.view;
       var viewR = liveBundle.rem.view;
       if(viewE && viewE.ok) liveAuthRejected = false;
@@ -2313,6 +2325,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       window.OWNER_REM_VIEW_OK = !!(viewR && viewR.ok);
       syncLiveTokenFlag();
       if(!(viewE && viewE.ok) && !(viewR && viewR.ok)){
+        window.OWNER_LIVE_LOADING = false;
         if(liveAuthRejected){
           applySnapshotFallback({authRejected:true});
           toast('Live staff data needs a fresh sign-in. Dashboard stays open for this 48-hour session.');
@@ -2322,15 +2335,47 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
             markApiStatus('edward', liveBundle.edward.status);
             markApiStatus('rem', liveBundle.rem.status);
           }
-          toast('Staff live data unavailable. Showing the last available workspace snapshot.');
+          toast(liveStaffRowsPresent()
+            ? 'Staff live refresh timed out. Last live rows stay on screen.'
+            : 'Staff live data unavailable. Showing the last available workspace snapshot.');
         }
         setLiveActionButtons();
         return;
-      }
-      applyLiveBundle();
-      if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
-      return Promise.all([loadLogs(), loadStaffActivity(), loadOwnerLinks()]).then(function(){
+      } else {
+        applyLiveBundle();
         if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+      }
+      var eTot = pull('edward', 'ownerTotals', {range:'all'});
+      var rTot = pull('rem', 'ownerTotals', {range:'all'});
+      var eVid = pull('edward', 'ownerVideos');
+      var rVid = pull('rem', 'ownerVideos');
+      return Promise.allSettled([eTot, rTot, eVid, rVid]).then(function(all){
+        if(seq !== liveSeq || !liveBundle) return;
+        liveBundle.edward.tot = all[0].status === 'fulfilled' ? all[0].value.value : null;
+        liveBundle.rem.tot = all[1].status === 'fulfilled' ? all[1].value.value : null;
+        liveBundle.edward.vid = all[2].status === 'fulfilled' ? all[2].value.value : null;
+        liveBundle.rem.vid = all[3].status === 'fulfilled' ? all[3].value.value : null;
+        [['edward', all[0], all[2]], ['rem', all[1], all[3]]].forEach(function(triple){
+          var ws = triple[0];
+          [triple[1], triple[2]].forEach(function(item){
+            if(item.status !== 'fulfilled'){
+              if(liveBundle[ws].status === 'ok') liveBundle[ws].status = 'error';
+              return;
+            }
+            var settled = item.value;
+            var extraStatus = statusFromSettled(settled);
+            if(extraStatus === 'snapshot'){ liveBundle[ws].status = 'snapshot'; }
+            else if(extraStatus === 'timeout' && liveBundle[ws].status === 'ok') liveBundle[ws].status = 'timeout';
+            else if(extraStatus === 'error' && liveBundle[ws].status === 'ok') liveBundle[ws].status = 'error';
+          });
+          markApiStatus(ws, liveBundle[ws].status === 'pending' ? 'error' : liveBundle[ws].status);
+        });
+        window.OWNER_LIVE_LOADING = false;
+        applyLiveBundle();
+        if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+        return Promise.all([loadLogs(), loadStaffActivity(), loadOwnerLinks()]).then(function(){
+          if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+        });
       });
     }).catch(function(){
       if(seq !== liveSeq) return;
