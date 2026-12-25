@@ -161,8 +161,13 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 @media (min-width:981px){header{min-height:56px;max-height:68px}}
 @media (max-width:980px){
   header{flex-wrap:wrap;max-height:none;padding:8px 12px}
-  .headtools{flex-wrap:wrap;justify-content:flex-start;width:100%}
+  .headtools{flex-wrap:wrap;justify-content:flex-start;width:100%;gap:6px}
   .headbrand{width:auto;flex:1 1 auto}
+}
+@media (max-width:430px){
+  .headtools .headdot{display:none}
+  .headtools #staffRefreshBtn,.headtools #staffHeaderSignOut{padding:6px 10px}
+  .headbrand h1{font-size:15px}
 }
 @media (max-width:860px){
   .shell{grid-template-columns:1fr}
