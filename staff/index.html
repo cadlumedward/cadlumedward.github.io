@@ -242,7 +242,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 
 <div id="panel-capturer" class="tabpanel hidden">
 <section class="card"><h2>🎬 Upload Product Videos</h2>
-<p><small><b>Staff upload videos only.</b> No faces, no watermark, not famous creators. Approved = $0.075. Promotion is native Shopee Product Tagging in the post — tag the exact product that matches the video.</small></p>
+<p><small><b>Staff upload videos only.</b> No faces, no watermark, not famous creators. Approved = $0.075. Promotion is native Shopee Product Tagging in the post — QA tag-match by image: 40% leniency for close variants, Beauty products strict 100% exact. Mismatch beyond leniency = hold, no post.</small></p>
 <input id="capProduct" placeholder="Product name shown in the video (optional — single video only)">
 <label class="tagmatch"><input type="checkbox" id="capTagMatch"><span><b>Shopee Product Tag Match</b> — Tagged Shopee product matches video content.</span></label>
 <input id="capFile" type="file" accept="video/*" multiple onchange="capSelectionChanged()">
@@ -267,7 +267,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 <div class="sopstrip" id="sopKeyRules">
   <div class="sopchip"><b>Upload videos only</b><small>Staff upload product videos. No manual Shopee link tasks.</small></div>
   <div class="sopchip"><b>Native Shopee Product Tagging</b><small>Promotion is the product tag inside the post.</small></div>
-  <div class="sopchip"><b>Tag must match the video</b><small>Tagged Shopee product matches video content.</small></div>
+  <div class="sopchip"><b>Tag must match the video</b><small>By image: 40% leniency close variant; Beauty strict 100% exact.</small></div>
   <div class="sopchip"><b>Links tab is reference-only</b><small>View product links. Do not paste them into comments or captions.</small></div>
   <div class="sopchip"><b>$0.075 / upload</b><small>Approved upload only. Uploaded is not output.</small></div>
   <div class="sopchip"><b>No clock for uploads</b><small>Upload anytime. No Clock In / Clock Out for video work.</small></div>
@@ -287,7 +287,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
     <h3>🏷 Native Shopee Product Tagging</h3>
     <ol>
       <li>Promotion is via native Shopee Product Tagging directly in the post.</li>
-      <li>Tag the exact matching Shopee product on the video.</li>
+      <li>Tag the matching Shopee product: 40% leniency by image for close variants; Beauty strict 100% exact.</li>
       <li>The tagged product must match the video content. Never guess.</li>
       <li>Product Links (Reference) is view-only. Do not copy links into comments, videos, or captions.</li>
       <li>No posting, commenting, messaging, or group joining on any Page/account.</li>
@@ -299,7 +299,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
     <h3>Upload and tag steps</h3>
     <ol class="sopsteps">
       <li>Staff upload videos only. The Upload Queue has no manual link-entry steps.</li>
-      <li>Exact product match only. If the tagged Shopee product does not match the video, do not submit that tag.</li>
+      <li>QA tag-match by image with 40% leniency (close variant OK); Beauty products strict 100% exact. Mismatch beyond leniency, or any Beauty mismatch = hold, no post.</li>
       <li>Lane order for Edward pages: Talyer → Regalo → Gadget → Bahay. REM pages: Kusina → Beauty → Pet.</li>
       <li>Products only. Skip dancing baby / pet / entertainment / watermarked clips as “not related”.</li>
       <li>If a rejection is wrong, Dispute with a short note about what the video shows.</li>
@@ -426,6 +426,11 @@ function applyRemCopy(toRem){
   }
 }
 function applyWorkspaceChrome(){
+  var remWs=(typeof WS_ID!=='undefined'&&WS_ID==='rem');
+  var badge=document.querySelector('.sidebar .badge'); if(badge) badge.textContent=remWs?'REM':'EC';
+  var brandB=document.querySelector('.sidebar .brand b'); if(brandB) brandB.textContent=remWs?'REM Staff':'Staff Portal';
+  var brandS=document.querySelector('.sidebar .brand small'); if(brandS) brandS.textContent=remWs?'Kusina · Beauty · Pet':'Ops · Budol';
+  var ops=document.getElementById('opsModelLabel'); if(ops) ops.textContent=remWs?'REM Desk':'Ops.model';
   document.title=WS.name;
   document.querySelectorAll('h1').forEach(function(e){if(/Staff Platform/.test(e.textContent))e.textContent=WS.name;});
   document.querySelectorAll('.wspill small').forEach(function(e){ e.textContent=WS.label; });
@@ -989,6 +994,12 @@ function staffCanSeeUpload(){
 }
 function syncStaffNavLanes(){
   var loggedIn=!!token;
+  document.querySelectorAll('#staffNav button[data-staff]').forEach(function(b){
+    if(b.dataset.staff!=='login') b.classList.toggle('hidden', !loggedIn);
+  });
+  ['staffSidebarSignOut','staffHeaderSignOut'].forEach(function(id){
+    var el=document.getElementById(id); if(el) el.classList.toggle('hidden', !loggedIn);
+  });
   [['queue', staffCanSeeQueue],['capturer', staffCanSeeUpload]].forEach(function(pair){
     var btn=document.querySelector('#staffNav [data-staff="'+pair[0]+'"]');
     if(btn) btn.classList.toggle('hidden', loggedIn && !pair[1]());
@@ -1590,7 +1601,7 @@ function typedLinks(){
     if(el && el.value) keep[x.row]=el.value; });
   return keep;
 }
-function reserveBatch(){
+function reserveBatch(){ msg('Product Links is Reference / View-Only. Staff upload videos only; promotion is native Shopee Product Tagging.'); return;
   var corr=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
   if(incorrectReserveBlocked(corr)){ msg('⛔ Fix incorrect first ('+corr+').'); loadQueue(true); return; }
   var pend=(queueMeta.myPendingFirst!==undefined?queueMeta.myPendingFirst:myPendingFirst);
@@ -1636,7 +1647,7 @@ function renderQueue(){
       '<p><small>Reference only'+(link?' · <a href="'+esc(safeUrl(link))+'" target="_blank" rel="noopener">Shopee product</a>':' · product link not listed')+'</small></p></div>';
   }).join('') : '<p><small>No reference products in this filter.</small></p>';
 }
-function saveLink(row){
+function saveLink(row){ msg('Product Links is Reference / View-Only. No manual link submission.'); return;
   var item=queueData.filter(function(x){return x.row===row;})[0];
   var isCorr=!!(item && item.correction && item.correction.status==='returned');
   var link=document.getElementById('link-'+row).value.trim();
@@ -3353,18 +3364,10 @@ function showStaffSurface(name){
     return;
   }
   if(!token){
-    if(name==='sop' || name==='queue' || name==='capturer'){
-      if(app){ app.classList.remove('hidden'); }
-      if(login) login.classList.add('hidden');
-      showTab(name);
-      if(name==='queue'){
-        var q=document.getElementById('queue');
-        if(q && !q.querySelector('.qitem')) q.innerHTML='<p><small>Reference / View-Only. Log in to load the live product list. Staff upload videos only and tag the matching Shopee product in the post.</small></p>';
-      }
-      return;
-    }
+    if(app) app.classList.add('hidden');
     if(login) login.classList.remove('hidden');
-    msg('Log in to open this staff lane.');
+    document.querySelectorAll('#staffNav button').forEach(function(b){ b.classList.toggle('active', b.dataset.staff==='login'); });
+    msg('Please sign in first.');
     return;
   }
   showTab(staffSafeTab(name));
@@ -3382,5 +3385,6 @@ function staffSignOut(){ if(token) logout(); else { clearSession(); location.rel
 var staffHeaderSignOut=document.getElementById('staffHeaderSignOut'); if(staffHeaderSignOut) staffHeaderSignOut.onclick=staffSignOut;
 var staffSidebarSignOut=document.getElementById('staffSidebarSignOut'); if(staffSidebarSignOut) staffSidebarSignOut.onclick=staffSignOut;
 var smb=document.getElementById('staffMenuBtn'); if(smb) smb.onclick=function(){ document.getElementById('sidebar').classList.toggle('open'); };
+syncStaffNavLanes();
 restoreSession();
 </script></body></html>
