@@ -185,6 +185,12 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 .mstrip .mcell b{display:block;font-size:20px;letter-spacing:-.03em;margin:3px 0 6px}
 .mstrip .mcell .pill{max-width:100%}
 .trendnote{color:var(--muted);font-size:11.5px;margin:0 0 8px}
+.wstoggle{display:inline-flex;background:#EEF2F8;border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px;flex-wrap:wrap}
+.wstoggle button{border:0;background:transparent;color:var(--muted);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:800}
+.wstoggle button.active{background:var(--blue);color:#fff;box-shadow:0 6px 14px rgba(47,107,255,.28)}
+.refbadge{display:inline-flex;align-items:center;background:#EEF2FF;color:#3730A3;border:1px solid #C7D2FE;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800;margin-left:8px;vertical-align:middle}
+#workspaceApiPill.warn{background:#FFF7ED;border-color:#FED7AA;color:#9A3412}
+#workspaceApiPill.good{background:#E9F9EF;border-color:#BBF7D0;color:#15803D}
 @media (max-width:860px){
   .aitable{display:none}
   .aicards{display:grid}
@@ -234,6 +240,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       <button data-view="accounts"><span class="ico">☺</span>Accounts (3 Muse / 3 Claude)</button>
       <button data-view="payroll"><span class="ico">₱</span>Payroll</button>
       <button data-view="stafflogs"><span class="ico">☷</span>Staff &amp; Work Logs</button>
+      <button data-view="links"><span class="ico">🔗</span>Product Links (Reference)</button>
       <button data-view="aioffice"><span class="ico">⌘</span>AI Office &amp; Triggers</button>
       <button data-view="reports"><span class="ico">▤</span>Reports &amp; EOD</button>
       <button data-view="alerts"><span class="ico">⚑</span>Alerts &amp; Logs</button>
@@ -255,6 +262,12 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         <p>Full visibility into Edward Cadlum’s Muse Brain, Budol affiliate goal, and staff operations.</p>
       </div>
       <div class="toptools">
+        <div class="wstoggle" id="ownerWorkspaceToggle" role="tablist" aria-label="Workspace">
+          <button type="button" class="active" data-ws="all">All 7 Pages</button>
+          <button type="button" data-ws="edward">Edward Cadlum (4)</button>
+          <button type="button" data-ws="rem">Yie Ang / REM (3)</button>
+        </div>
+        <span class="chip" id="workspaceApiPill">Workspaces loading…</span>
         <span class="chip" id="dateChip">Dec 25, 2026</span>
         <button class="chip" id="refreshBtn" type="button">↻ Auto-refresh ON</button>
         <div class="userchip"><span class="avatar">EC</span><div><b>Edward Cadlum</b><br><small>Owner</small></div></div>
@@ -340,7 +353,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           <h2>Grok AI Insights &amp; Recommendations</h2>
           <p class="hint">AI-powered insights based on verified data · Director routes, Edward approves</p>
           <div class="insight"><div class="tag p0">P0</div><div><b>Payroll Reconciled (Mark Paid HELD)</b><p>₱1,331.89 live payable. Julius ₱609.20 after ₱1,000 advance. Irizze ₱722.69. 3 duplicate Julius IDs flagged: VID-3ae31bd460, VID-8829bc1b39, VID-c8fa87bb31.</p></div></div>
-          <div class="insight"><div class="tag p0">P0</div><div><b>Link &amp; FB Tagging Bottleneck</b><p>536 / 932 videos Needs Link. Connect Facebook Affiliate Partnerships (Reels longer than 10s) for auto product banners. Status today: NOT CONNECTED.</p></div></div>
+          <div class="insight"><div class="tag p0">P0</div><div><b>Native Shopee Product Tagging</b><p>Promotion is native Shopee Product Tagging in the post. Tagged product must match video content. Product Links is reference-only. Facebook Affiliate Partnerships remain NOT CONNECTED.</p></div></div>
           <div class="insight"><div class="tag p1">P1</div><div><b>Regalo Stock &amp; Clicks Verification</b><p>Only 9 Regalo Ready (gaps Dec 31 &amp; Jan 1). Shopee clicks screenshot needed for Dec 22–25. Last verified Dec 15–21: 163 clicks, 3 orders.</p></div></div>
         </article>
       </div>
@@ -389,8 +402,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           <span class="lbl">Desk</span>
           <div class="trendpills" id="trendDeskFilters">
             <button type="button" class="active" data-desk="all">All 7 Pages</button>
-            <button type="button" data-desk="muse1">Muse #1 (Edward)</button>
-            <button type="button" data-desk="muse2">Muse #2 (REM)</button>
+            <button type="button" data-desk="muse1">Edward Cadlum (4)</button>
+            <button type="button" data-desk="muse2">Yie Ang / REM (3)</button>
           </div>
         </div>
         <div class="trendbar">
@@ -541,6 +554,24 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       </article>
     </section>
 
+    <section class="view" id="view-links">
+      <article class="card">
+        <h2>Product Links (Reference) <span class="refbadge">Reference / View-Only</span></h2>
+        <p class="hint">View-only product reference for both workspaces. Staff upload videos only. Promotion uses native Shopee Product Tagging in the post. Tagged Shopee product must match the video content.</p>
+        <div class="kpis kpis3" id="tagQaKpis">
+          <article class="card kpi"><div><div class="label">Product Tag Match QA</div><div class="val" id="kpiTagMatch">—</div><div class="sub" id="kpiTagMatchSub">Uploads checked for matching Shopee product tags</div></div></article>
+          <article class="card kpi"><div><div class="label">Pending tag QA</div><div class="val" id="kpiTagPending">—</div><div class="sub">Uploads waiting for Product Tag Match review</div></div></article>
+          <article class="card kpi"><div><div class="label">Reference products</div><div class="val" id="kpiRefLinks">—</div><div class="sub">View-only links in the selected workspace</div></div></article>
+        </div>
+        <div class="tablewrap" style="margin-top:12px">
+          <table>
+            <thead><tr><th>Workspace</th><th>Product</th><th>Page</th><th>Shopee reference</th><th>Product Tag Match QA</th></tr></thead>
+            <tbody id="ownerLinksBody"><tr><td colspan="5">Reference list loads after Owner sign-in.</td></tr></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
     <section class="view" id="view-reports">
       <article class="card">
         <h2>Reports &amp; EOD</h2>
@@ -639,6 +670,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var auto = true, timer = null;
   var TRACKER = '1zLFFkyasUkeFxQgdT0_eWgI5VKN8bjQPY36p2qVPlso';
   var TRENDS_API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
+  var REM_TRENDS_API = 'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec';
+  window.OWNER_WORKSPACE = window.OWNER_WORKSPACE || 'all';
+  window.OWNER_API_STATUS = window.OWNER_API_STATUS || {edward:'pending', rem:'pending'};
   var WEEKLY_PAGE_TRENDS_BASELINE = {
     weeks: ['W-3', 'W-2', 'W-1', 'Dec 18–24'],
     updatedPH: '2026-12-25 18:37 PH',
@@ -722,18 +756,96 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       + series.map(function(s,i){ return '<circle cx="'+x(i)+'" cy="'+yF(s.followers)+'" r="4" fill="#2F6BFF"/><circle cx="'+x(i)+'" cy="'+yV(s.views)+'" r="4" fill="#F97316"/>'; }).join('')
       + labels;
   }
+  function ownerWorkspace(){ return window.OWNER_WORKSPACE || 'all'; }
+  function workspaceDesk(){
+    var ws = ownerWorkspace();
+    if(ws === 'edward') return 'muse1';
+    if(ws === 'rem') return 'muse2';
+    return 'all';
+  }
+  function pagesForWorkspace(){
+    var desk = workspaceDesk();
+    return (WEEKLY_PAGE_TRENDS.pages || []).filter(function(p){ return desk === 'all' || p.desk === desk; });
+  }
+  function sumPageMetric(pages, getter){
+    var any = false, total = 0;
+    pages.forEach(function(p){
+      var v = getter(p);
+      if(typeof v === 'number' && isFinite(v)){ any = true; total += v; }
+    });
+    return any ? total : null;
+  }
+  function renderWorkspaceKpis(){
+    var pages = pagesForWorkspace();
+    var views = sumPageMetric(pages, function(p){ return trendSeries(p, 'views')[3]; });
+    var clicks = sumPageMetric(pages, function(p){ return trendSeries(p, 'clicks')[3]; });
+    var fol = 0, folAny = false;
+    pages.forEach(function(p){
+      var n = state.followers[p.name];
+      if(n != null){ folAny = true; fol += Number(n)||0; }
+    });
+    var ws = ownerWorkspace();
+    if(ws === 'rem'){
+      document.getElementById('kpiClicks').textContent = clicks == null ? '—' : String(clicks);
+      document.getElementById('kpiOrders').textContent = '—';
+      document.getElementById('kpiComm').textContent = '—';
+      document.getElementById('kpiSocial').textContent = (folAny ? fol : '—') + ' / ' + (views == null ? '—' : views.toLocaleString('en-US'));
+      document.getElementById('mFol').textContent = folAny ? String(fol) : '—';
+      document.getElementById('mViews').textContent = views == null ? '—' : String(views);
+      document.getElementById('mTrack').textContent = 'REM';
+    } else if(ws === 'edward'){
+      document.getElementById('kpiClicks').textContent = state.clicks;
+      document.getElementById('kpiOrders').textContent = state.orders;
+      document.getElementById('kpiComm').textContent = peso(state.commission);
+      document.getElementById('kpiSocial').textContent = state.followers.total + ' / ' + state.viewsOwner.toLocaleString('en-US');
+      document.getElementById('mFol').textContent = state.followers.total;
+      document.getElementById('mViews').textContent = state.viewsWeek.total;
+      document.getElementById('mTrack').textContent = state.tracker.total;
+    } else {
+      var remViews = sumPageMetric((WEEKLY_PAGE_TRENDS.pages||[]).filter(function(p){ return p.desk==='muse2'; }), function(p){ return trendSeries(p, 'views')[3]; }) || 0;
+      document.getElementById('kpiClicks').textContent = state.clicks;
+      document.getElementById('kpiOrders').textContent = state.orders;
+      document.getElementById('kpiComm').textContent = peso(state.commission);
+      document.getElementById('kpiSocial').textContent = state.followers.total + ' / ' + (Number(state.viewsOwner||0) + remViews).toLocaleString('en-US');
+      document.getElementById('mFol').textContent = state.followers.total;
+      document.getElementById('mViews').textContent = (Number(state.viewsWeek.total)||0) + remViews;
+      document.getElementById('mTrack').textContent = state.tracker.total;
+    }
+  }
   function renderKpis(){
-    document.getElementById('kpiClicks').textContent = state.clicks;
-    document.getElementById('kpiOrders').textContent = state.orders;
-    document.getElementById('kpiComm').textContent = peso(state.commission);
-    document.getElementById('kpiSocial').textContent = state.followers.total + ' / ' + state.viewsOwner.toLocaleString('en-US');
-    document.getElementById('mFol').textContent = state.followers.total;
-    document.getElementById('mViews').textContent = state.viewsWeek.total;
-    document.getElementById('mTrack').textContent = state.tracker.total;
+    renderWorkspaceKpis();
     renderSupply('supplyBody');
     renderTracker();
     drawChart();
   }
+  function fetchWithTimeout(url, opts, ms){
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); }, ms || 12000);
+    var req = Object.assign({}, opts || {});
+    if(ctrl) req.signal = ctrl.signal;
+    return fetch(url, req).finally(function(){ clearTimeout(timer); });
+  }
+  function setWorkspacePill(){
+    var pill = document.getElementById('workspaceApiPill');
+    if(!pill) return;
+    var st = window.OWNER_API_STATUS || {};
+    var edwardOk = st.edward === 'ok';
+    var remOk = st.rem === 'ok';
+    pill.classList.remove('warn','good');
+    if(edwardOk && remOk){
+      pill.textContent = 'Edward + REM live';
+      pill.classList.add('good');
+    } else if(edwardOk || remOk){
+      pill.textContent = (edwardOk ? 'Edward live' : 'Edward unavailable') + ' · ' + (remOk ? 'REM live' : 'REM unavailable');
+      pill.classList.add('warn');
+    } else if(st.edward === 'pending' || st.rem === 'pending'){
+      pill.textContent = 'Workspaces loading…';
+    } else {
+      pill.textContent = 'Using available workspace data';
+      pill.classList.add('warn');
+    }
+  }
+  window.setOwnerWorkspacePill = setWorkspacePill;
 
   function weekLabel(row){
     var c = row && row.c && row.c[0];
@@ -920,19 +1032,24 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     return '<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+trendEsc(page.name+' '+metric+' 4-week trend')+'">'+bars+line+'</svg>';
   }
   function visibleTrendPages(){
-    return (WEEKLY_PAGE_TRENDS.pages || []).filter(function(p){ return trendDesk === 'all' || p.desk === trendDesk; });
+    var desk = trendDesk;
+    var wsDesk = workspaceDesk();
+    if(wsDesk !== 'all') desk = wsDesk;
+    return (WEEKLY_PAGE_TRENDS.pages || []).filter(function(p){ return desk === 'all' || p.desk === desk; });
   }
   function renderOverviewTrendSummary(){
     var host = document.getElementById('overviewTrendSummary');
     var hint = document.getElementById('overviewTrendHint');
     if(!host) return;
-    var pages = WEEKLY_PAGE_TRENDS.pages || [];
+    var pages = pagesForWorkspace();
     host.innerHTML = pages.map(function(p){
       var cur = trendSeries(p, 'views')[3];
       var st = wowStatus(trendSeries(p, 'views'));
       return '<div class="sumcell"><small>'+trendEsc(p.name.replace(' PH',''))+'</small><b>'+(isTrendNum(cur)?fmtTrendNum(cur):'UNVERIFIED')+'</b>'+trendBadge(st)+'</div>';
     }).join('');
     if(hint) hint.textContent = pages.length + ' Facebook Pages · current-week views · ' + (WEEKLY_PAGE_TRENDS.updatedPH || '') + ' · Baseline until prior weeks verify';
+    var grid = document.getElementById('overviewTrendSummary');
+    if(grid) grid.style.gridTemplateColumns = 'repeat('+Math.max(pages.length,1)+',minmax(0,1fr))';
   }
   function renderPageTrends(){
     var grid = document.getElementById('pageTrendGrid');
@@ -991,20 +1108,57 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       if(ok){ renderPageTrends(); return true; }
       var action = WEEKLY_PAGE_TRENDS.appsScriptAction;
       if(!action) return false;
-      return fetch(TRENDS_API + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify({action:action, _ts:Date.now()})})
-        .then(function(r){ return r.text(); })
-        .then(function(t){ try { return JSON.parse(t); } catch(e){ return null; } })
-        .then(function(j){
-          var payload = j && (j.WEEKLY_PAGE_TRENDS || j.weeklyPageTrends || j.data || j);
-          if(j && j.ok === false) return false;
-          return applyLiveTrends(payload);
-        })
-        .catch(function(){ return false; })
-        .then(function(applied){
-          if(!applied) WEEKLY_PAGE_TRENDS = JSON.parse(JSON.stringify(WEEKLY_PAGE_TRENDS_BASELINE));
-          renderPageTrends();
-          return applied;
-        });
+      function pullTrends(apiUrl){
+        return fetchWithTimeout(apiUrl + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify({action:action, _ts:Date.now()})}, 12000)
+          .then(function(r){ return r.text(); })
+          .then(function(t){ try { return JSON.parse(t); } catch(e){ return null; } })
+          .then(function(j){
+            var payload = j && (j.WEEKLY_PAGE_TRENDS || j.weeklyPageTrends || j.data || j);
+            if(!j || j.ok === false) return {reachable: !!j, payload: null};
+            return {reachable: true, payload: payload};
+          })
+          .catch(function(){ return {reachable:false, payload:null}; });
+      }
+      return Promise.allSettled([pullTrends(TRENDS_API), pullTrends(REM_TRENDS_API)]).then(function(settled){
+        var edwardRes = settled[0].status === 'fulfilled' ? settled[0].value : {reachable:false, payload:null};
+        var remRes = settled[1].status === 'fulfilled' ? settled[1].value : {reachable:false, payload:null};
+        var edwardPayload = edwardRes && edwardRes.payload;
+        var remPayload = remRes && remRes.payload;
+        window.OWNER_API_STATUS = window.OWNER_API_STATUS || {};
+        if(edwardRes && edwardRes.reachable) window.OWNER_API_STATUS.edward = 'ok';
+        else if(window.OWNER_API_STATUS.edward !== 'ok') window.OWNER_API_STATUS.edward = 'fail';
+        if(remRes && remRes.reachable) window.OWNER_API_STATUS.rem = 'ok';
+        else if(window.OWNER_API_STATUS.rem !== 'ok') window.OWNER_API_STATUS.rem = 'fail';
+        setWorkspacePill();
+        var applied = false;
+        if(edwardPayload) applied = applyLiveTrends(edwardPayload) || applied;
+        if(remPayload){
+          var remPages = Array.isArray(remPayload.pages) ? remPayload.pages : [];
+          if(remPages.length){
+            WEEKLY_PAGE_TRENDS.pages = (WEEKLY_PAGE_TRENDS.pages || WEEKLY_PAGE_TRENDS_BASELINE.pages).map(function(base){
+              var live = remPages.filter(function(p){ return p.name === base.name || p.id === base.id; })[0];
+              if(!live || base.desk !== 'muse2') return base;
+              var merged = JSON.parse(JSON.stringify(base));
+              ['views','engagement','clicks','watch3s'].forEach(function(k){ if(Array.isArray(live[k])) merged[k] = cloneMetricArr(live[k]); });
+              return merged;
+            });
+            applied = true;
+          } else if(!edwardPayload){
+            applied = applyLiveTrends(remPayload) || applied;
+          }
+        }
+        if(!applied) WEEKLY_PAGE_TRENDS = JSON.parse(JSON.stringify(WEEKLY_PAGE_TRENDS_BASELINE));
+        renderPageTrends();
+        renderWorkspaceKpis();
+        return applied;
+      }).catch(function(){
+        WEEKLY_PAGE_TRENDS = JSON.parse(JSON.stringify(WEEKLY_PAGE_TRENDS_BASELINE));
+        window.OWNER_API_STATUS = {edward:'fail', rem:'fail'};
+        setWorkspacePill();
+        renderPageTrends();
+        renderWorkspaceKpis();
+        return false;
+      });
     });
   }
   function jumpToPageTrends(){
@@ -1106,7 +1260,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     applyHash();
     syncLive();
     tryLiveWeeklyPageTrends();
-    timer = setInterval(function(){ if(auto) syncLive(); }, 20000);
+    setWorkspacePill();
+    timer = setInterval(function(){ if(auto){ syncLive(); tryLiveWeeklyPageTrends(); } }, 20000);
   };
   window.stopOwnerDashboard = function(){
     dashboardStarted = false;
@@ -1121,11 +1276,27 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var trendDeskHost = document.getElementById('trendDeskFilters');
   var trendMetricHost = document.getElementById('trendMetricFilters');
   var overviewTrendBtn = document.getElementById('overviewTrendBtn');
+  function applyOwnerWorkspace(ws){
+    window.OWNER_WORKSPACE = ws || 'all';
+    trendDesk = workspaceDesk();
+    document.querySelectorAll('#ownerWorkspaceToggle button').forEach(function(btn){
+      btn.classList.toggle('active', btn.getAttribute('data-ws') === window.OWNER_WORKSPACE);
+    });
+    renderPageTrends();
+    renderWorkspaceKpis();
+    document.dispatchEvent(new CustomEvent('owner-workspace', {detail: window.OWNER_WORKSPACE}));
+  }
+  var wsToggle = document.getElementById('ownerWorkspaceToggle');
+  if(wsToggle) wsToggle.addEventListener('click', function(e){
+    var btn = e.target.closest('button[data-ws]');
+    if(!btn) return;
+    applyOwnerWorkspace(btn.getAttribute('data-ws'));
+  });
   if(trendDeskHost) trendDeskHost.addEventListener('click', function(e){
     var btn = e.target.closest('button[data-desk]');
     if(!btn) return;
-    trendDesk = btn.getAttribute('data-desk');
-    renderPageTrends();
+    var desk = btn.getAttribute('data-desk');
+    applyOwnerWorkspace(desk === 'muse1' ? 'edward' : desk === 'muse2' ? 'rem' : 'all');
   });
   if(trendMetricHost) trendMetricHost.addEventListener('click', function(e){
     var btn = e.target.closest('button[data-metric]');
@@ -1139,7 +1310,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 <script>
 (function(){
   var API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
-  var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1, ownerStaffTelemetry:1, ownerPayroll:1};
+  var REM_API = 'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec';
+  var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1, ownerStaffTelemetry:1, ownerPayroll:1, getQueue:1};
   var SNAPSHOT_STAFF = [
     {name:'Julius', approved:334},
     {name:'Irizze', approved:150},
@@ -1147,7 +1319,12 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     {name:'Mimipot', approved:0}
   ];
   var token = localStorage.getItem('ownerDashTok') || '';
+  var remToken = localStorage.getItem('ownerDashRemTok') || '';
   var role = '';
+  var payrollAllPending = [];
+  var payrollAllPaid = [];
+  var ownerLinkRows = [];
+  var ownerTagRows = [];
   var OWNER_SESSION_KEY = 'ownerDashSession';
   var OWNER_SESSION_MS = 172800000;
   var OWNER_LEGACY_LOCAL_KEYS = ['ownerDashTok','ownerDashRole','ownerDashEmail','ownerEmail','ownerTok','ownerRole'];
@@ -1273,23 +1450,60 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(/idle/i.test(s)) return 'Idle';
     return 'Offline';
   }
-  function apiOnce(action, extra){
-    var body = Object.assign({action:action, token:token, _ts:Date.now()}, extra||{});
-    return fetch(API + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
+  function ownerWorkspace(){ return window.OWNER_WORKSPACE || 'all'; }
+  function inWorkspace(ws){
+    var cur = ownerWorkspace();
+    return cur === 'all' || (ws || 'edward') === cur;
+  }
+  function fetchWithTimeout(url, opts, ms){
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); }, ms || 12000);
+    var req = Object.assign({}, opts || {});
+    if(ctrl) req.signal = ctrl.signal;
+    return fetch(url, req).finally(function(){ clearTimeout(timer); });
+  }
+  function markApiStatus(ws, ok){
+    window.OWNER_API_STATUS = window.OWNER_API_STATUS || {edward:'pending', rem:'pending'};
+    if(ok) window.OWNER_API_STATUS[ws] = 'ok';
+    else if(window.OWNER_API_STATUS[ws] !== 'ok') window.OWNER_API_STATUS[ws] = 'fail';
+    if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+  }
+  function apiOnceAt(base, tok, action, extra){
+    var body = Object.assign({action:action, token:tok || '', _ts:Date.now()}, extra||{});
+    return fetchWithTimeout(base + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)}, 12000)
       .then(function(r){ return r.text(); })
       .then(function(t){ try { return JSON.parse(t); } catch(e){ throw new Error('bad response'); } });
   }
-  function api(action, extra, tries){
-    tries = tries===undefined ? (IDEMPOTENT[action] ? 3 : 1) : tries;
-    return apiOnce(action, extra).catch(function(e){
-      if(tries>1) return new Promise(function(res){ setTimeout(res, 1200); }).then(function(){ return api(action, extra, tries-1); });
+  function apiOnce(action, extra){
+    return apiOnceAt(API, token, action, extra);
+  }
+  function apiAt(base, tok, action, extra, tries){
+    tries = tries===undefined ? (IDEMPOTENT[action] ? 2 : 1) : tries;
+    return apiOnceAt(base, tok, action, extra).catch(function(e){
+      if(tries>1) return new Promise(function(res){ setTimeout(res, 800); }).then(function(){ return apiAt(base, tok, action, extra, tries-1); });
       throw e;
     });
+  }
+  function api(action, extra, tries){
+    return apiAt(API, token, action, extra, tries);
+  }
+  function apiRem(action, extra, tries){
+    return apiAt(REM_API, remToken || token, action, extra, tries);
+  }
+  function settledWorkspaces(action, extra){
+    return Promise.allSettled([
+      api(action, extra).then(function(r){ markApiStatus('edward', !!r); return r; }).catch(function(e){ markApiStatus('edward', false); throw e; }),
+      apiRem(action, extra).then(function(r){ markApiStatus('rem', !!r); return r; }).catch(function(e){ markApiStatus('rem', false); throw e; })
+    ]);
+  }
+  function settledValue(item){
+    return item && item.status === 'fulfilled' ? item.value : null;
   }
   function isAuthError(r){ return r && !r.ok && /session expired|session ended|unknown user|owner only/i.test(r.error||''); }
   function saveSession(){
     localStorage.setItem(OWNER_SESSION_KEY, JSON.stringify({ hash: OWNER_EMAIL_HASH, exp: Date.now() + OWNER_SESSION_MS }));
     if(token) localStorage.setItem('ownerDashTok', token);
+    if(remToken) localStorage.setItem('ownerDashRemTok', remToken);
     localStorage.removeItem('ownerDashRole');
   }
   function clearLegacyOwnerKeys(){
@@ -1297,7 +1511,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     OWNER_LEGACY_SESSION_KEYS.forEach(function(k){ try{ sessionStorage.removeItem(k); }catch(e){} });
   }
   function wipeDashboardDom(){
-    ['staffHoursBody','ownerLogsHost','staffActivityHost','aiOfficeBody','aiOfficeCards','pendingPayrollBody','paidHistoryBody'].forEach(function(id){
+    ['staffHoursBody','ownerLogsHost','staffActivityHost','aiOfficeBody','aiOfficeCards','pendingPayrollBody','paidHistoryBody','ownerLinksBody'].forEach(function(id){
       var el = document.getElementById(id);
       if(el) el.innerHTML = '';
     });
@@ -1305,7 +1519,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function clearSession(){
     try{ localStorage.removeItem(OWNER_SESSION_KEY); }catch(e){}
     clearLegacyOwnerKeys();
-    token=''; role=''; staffRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; insertionRows=[]; videoRows=[]; remoteTelemetry={};
+    token=''; remToken=''; role=''; staffRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; insertionRows=[]; videoRows=[]; remoteTelemetry={}; ownerLinkRows=[]; ownerTagRows=[];
+    try{ localStorage.removeItem('ownerDashRemTok'); }catch(e){}
     payrollPending=[]; payrollPaid=[]; payrollLiveEmails={};
     wipeDashboardDom();
   }
@@ -1320,7 +1535,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       return {
         name:s.name, email:'', jobRole:'', presence:'—', session:'—',
         hoursToday:null, hoursWeek:null, hoursTotal:null,
-        finished:null, audited:null, approved:s.approved, snapshot:true
+        finished:null, audited:null, approved:s.approved, snapshot:true, workspace:'edward'
       };
     });
   }
@@ -1363,7 +1578,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       finished: addKnown(linkFinished, uploadFinished),
       audited: addKnown(linkAudited, videoAudited),
       approved: addKnown(linkReady, uploadApproved),
-      snapshot:false
+      snapshot:false,
+      workspace: s.workspace || 'edward'
     };
   }
 
@@ -1373,7 +1589,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function renderStaffTable(){
     var q = (document.getElementById('staffSearch').value || '').toLowerCase();
     var rows = (signedIn() ? staffRows : snapshotRows()).filter(function(s){
-      return !q || String(s.name).toLowerCase().indexOf(q) >= 0;
+      return inWorkspace(s.workspace) && (!q || String(s.name).toLowerCase().indexOf(q) >= 0);
     });
     var body = document.getElementById('staffHoursBody');
     if(!rows.length){ body.innerHTML = '<tr><td colspan="10">No staff match this filter.</td></tr>'; return; }
@@ -1412,7 +1628,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
 
   function renderKpis(){
-    var rows = signedIn() ? staffRows : snapshotRows();
+    var rows = (signedIn() ? staffRows : snapshotRows()).filter(function(s){ return inWorkspace(s.workspace); });
     var online = 0, idle = 0, offline = 0;
     if(signedIn()){
       rows.forEach(function(r){
@@ -1452,7 +1668,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var sel = document.getElementById('logStaffFilter');
     var cur = sel.value;
     var opts = '<option value="">All staff</option>';
-    staffRows.forEach(function(s){
+    staffRows.filter(function(s){ return inWorkspace(s.workspace); }).forEach(function(s){
       opts += '<option value="'+esc(s.email)+'">'+esc(s.name)+'</option>';
     });
     sel.innerHTML = opts;
@@ -1470,6 +1686,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(!signedIn()){ host.innerHTML = '<p class="note">Owner login required.</p>'; return; }
     var filter = document.getElementById('logStaffFilter').value;
     var rows = logRows.filter(function(r){
+      if(!inWorkspace(r.workspace)) return false;
       if(!filter) return true;
       var email = String(r.staff || r.email || r.staff_email || r.assignee_email || r.staffEmail || '').toLowerCase();
       return email === filter.toLowerCase();
@@ -1509,7 +1726,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 
   var ACTIVITY_TABS = [
     {id:'capturer', label:'Upload Queue'},
-    {id:'queue', label:'Insert Shopee Links'},
+    {id:'queue', label:'Product Links (Reference)'},
     {id:'shift', label:'My Shift & Earnings'},
     {id:'sop', label:'SOP'}
   ];
@@ -1558,7 +1775,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       host.innerHTML = '<p class="note">Owner login required.</p>';
       return;
     }
-    var rows = staffRows.length ? staffRows : [];
+    var rows = (staffRows.length ? staffRows : []).filter(function(s){ return inWorkspace(s.workspace); });
     if(!rows.length){
       host.innerHTML = '<p class="note">No staff rows loaded yet.</p>';
       return;
@@ -1649,44 +1866,138 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 
   function renderAll(){ renderKpis(); renderStaffTable(); fillStaffFilter(); renderLogs(); renderStaffActivity(); }
 
+  function tagWorkspaceRows(rows, ws){
+    return (rows || []).map(function(row){
+      var copy = Object.assign({}, row);
+      copy.workspace = ws;
+      return copy;
+    });
+  }
+  function collectVideoRows(payload, ws){
+    var out = [];
+    if(!payload || !payload.ok) return out;
+    ['pending','approved','rejected','duplicates','videos','recent'].forEach(function(k){
+      if(Array.isArray(payload[k])) out = out.concat(tagWorkspaceRows(payload[k], ws));
+    });
+    return out;
+  }
   function loadLive(){
     if(!signedIn()){ staffRows = []; renderAll(); return Promise.resolve(); }
     return Promise.all([
-      api('ownerView'),
-      api('ownerTotals', {range:'all'}).catch(function(){ return null; }),
-      api('ownerVideos').catch(function(){ return null; })
-    ]).then(function(res){
-      var view = res[0];
-      if(isAuthError(view)){ toast('Live staff data needs a fresh sign-in. Dashboard stays open for this 48-hour session.'); renderAll(); return; }
-      if(!view || !view.ok){ toast((view && view.error) || 'Staff live data unavailable'); renderAll(); return; }
+      settledWorkspaces('ownerView'),
+      settledWorkspaces('ownerTotals', {range:'all'}),
+      settledWorkspaces('ownerVideos')
+    ]).then(function(groups){
+      var viewE = settledValue(groups[0][0]);
+      var viewR = settledValue(groups[0][1]);
+      var totE = settledValue(groups[1][0]);
+      var totR = settledValue(groups[1][1]);
+      var vidE = settledValue(groups[2][0]);
+      var vidR = settledValue(groups[2][1]);
+      var views = [];
+      if(viewE && viewE.ok) views.push({ws:'edward', view:viewE});
+      if(viewR && viewR.ok) views.push({ws:'rem', view:viewR});
+      if(!views.length){
+        if(isAuthError(viewE) || isAuthError(viewR)) toast('Live staff data needs a fresh sign-in. Dashboard stays open for this 48-hour session.');
+        else toast('Staff live data unavailable. Showing the last available workspace snapshot.');
+        renderAll();
+        return;
+      }
       totalsByEmail = {};
-      if(res[1] && res[1].ok) (res[1].staff||[]).forEach(function(x){ totalsByEmail[String(x.staff||'').toLowerCase()] = x; });
+      [totE, totR].forEach(function(tot){
+        if(tot && tot.ok) (tot.staff||[]).forEach(function(x){ totalsByEmail[String(x.staff||'').toLowerCase()] = x; });
+      });
       videosByEmail = {};
-      if(res[2] && res[2].ok){
-        videoMetrics = res[2].metrics || null;
-        videosByEmail.__loaded = true;
-        (res[2].perStaff||[]).forEach(function(p){ videosByEmail[String(p.staffEmail||'').toLowerCase()] = p; });
-      }
-      staffRows = (view.staff||[]).map(liveRow);
-      if(res[2] && res[2].ok){
-        videoRows = [];
-        ['pending','approved','rejected','duplicates','videos','recent'].forEach(function(k){
-          if(Array.isArray(res[2][k])) videoRows = videoRows.concat(res[2][k]);
+      videoMetrics = (vidE && vidE.ok && vidE.metrics) || (vidR && vidR.ok && vidR.metrics) || null;
+      if((vidE && vidE.ok) || (vidR && vidR.ok)) videosByEmail.__loaded = true;
+      [vidE, vidR].forEach(function(vid){
+        if(vid && vid.ok) (vid.perStaff||[]).forEach(function(p){ videosByEmail[String(p.staffEmail||'').toLowerCase()] = p; });
+      });
+      staffRows = [];
+      views.forEach(function(item){
+        (item.view.staff||[]).forEach(function(s){
+          var row = liveRow(Object.assign({}, s, {workspace:item.ws}));
+          staffRows.push(row);
         });
-      }
+      });
+      videoRows = collectVideoRows(vidE, 'edward').concat(collectVideoRows(vidR, 'rem'));
       renderAll();
-      return Promise.all([loadLogs(), loadStaffActivity()]);
-    }).catch(function(){ toast('Could not refresh staff data'); renderAll(); });
+      return Promise.all([loadLogs(), loadStaffActivity(), loadOwnerLinks()]);
+    }).catch(function(){ toast('Could not refresh staff data. Available workspace data stays on screen.'); renderAll(); });
   }
 
   function loadLogs(){
     if(!signedIn() || editingRow >= 0) return Promise.resolve();
     logTab = document.getElementById('logTabFilter').value || 'Sessions';
-    return api('ownerLogs', {tab:logTab, limit:200}).then(function(r){
-      if(!r || !r.ok){ document.getElementById('ownerLogsHost').innerHTML = '<p class="note">Logs unavailable: '+esc((r && r.error) || 'error')+'</p>'; return; }
-      logRows = r.rows || [];
+    return settledWorkspaces('ownerLogs', {tab:logTab, limit:200}).then(function(settled){
+      var e = settledValue(settled[0]);
+      var r = settledValue(settled[1]);
+      var rows = [];
+      if(e && e.ok) rows = rows.concat(tagWorkspaceRows(e.rows, 'edward'));
+      if(r && r.ok) rows = rows.concat(tagWorkspaceRows(r.rows, 'rem'));
+      if(!rows.length && !(e && e.ok) && !(r && r.ok)){
+        document.getElementById('ownerLogsHost').innerHTML = '<p class="note">Logs unavailable for the selected workspace. Other dashboard data stays visible.</p>';
+        return;
+      }
+      logRows = rows;
       renderLogs();
     }).catch(function(){ document.getElementById('ownerLogsHost').innerHTML = '<p class="note">Logs unavailable right now.</p>'; });
+  }
+
+  function tagMatchLabel(v){
+    if(!v) return 'Pending QA';
+    if(v.productTagMatch === true || v.tagMatch === true || /match/i.test(String(v.productTagMatch || v.tagMatch || v.tagQa || ''))) return 'Matched';
+    if(v.productTagMatch === false || v.tagMatch === false || /mismatch|fail/i.test(String(v.productTagMatch || v.tagMatch || v.tagQa || ''))) return 'Mismatch';
+    return 'Pending QA';
+  }
+  function renderOwnerLinks(){
+    var body = document.getElementById('ownerLinksBody');
+    if(!body) return;
+    var links = ownerLinkRows.filter(function(r){ return inWorkspace(r.workspace); });
+    var tags = ownerTagRows.filter(function(r){ return inWorkspace(r.workspace); });
+    var matched = tags.filter(function(v){ return tagMatchLabel(v) === 'Matched'; }).length;
+    var pending = tags.filter(function(v){ return tagMatchLabel(v) === 'Pending QA'; }).length;
+    var kpiMatch = document.getElementById('kpiTagMatch');
+    var kpiPending = document.getElementById('kpiTagPending');
+    var kpiLinks = document.getElementById('kpiRefLinks');
+    var kpiSub = document.getElementById('kpiTagMatchSub');
+    if(kpiMatch) kpiMatch.textContent = tags.length ? (matched + ' / ' + tags.length) : '—';
+    if(kpiPending) kpiPending.textContent = tags.length ? String(pending) : '—';
+    if(kpiLinks) kpiLinks.textContent = String(links.length);
+    if(kpiSub) kpiSub.textContent = 'Native Shopee Product Tagging · tagged product must match video content';
+    if(!links.length && !tags.length){
+      body.innerHTML = '<tr><td colspan="5">No reference products loaded for this workspace. Links stay view-only.</td></tr>';
+      return;
+    }
+    var rows = links.map(function(x){
+      var link = x.shopeeLink || x.link || '';
+      return '<tr><td>'+esc(x.workspace === 'rem' ? 'Yie Ang / REM' : 'Edward Cadlum')+'</td><td>'+esc(x.name || x.product || x.productName || 'Product')+'</td><td>'+esc(x.page || x.lane || '—')+'</td><td>'+(link ? '<a href="'+esc(link)+'" target="_blank" rel="noopener">View reference</a>' : 'Not listed')+'</td><td><span class="pill hold">Reference only</span></td></tr>';
+    });
+    tags.slice(0,40).forEach(function(v){
+      var qa = tagMatchLabel(v);
+      var cls = qa === 'Matched' ? 'good' : qa === 'Mismatch' ? 'bad' : 'warn';
+      rows.push('<tr><td>'+esc(v.workspace === 'rem' ? 'Yie Ang / REM' : 'Edward Cadlum')+'</td><td>'+esc(v.productName || v.fileName || 'Upload')+'</td><td>'+esc(v.lane || v.category || v.page || '—')+'</td><td>View-only</td><td><span class="pill '+cls+'">'+esc(qa)+'</span></td></tr>');
+    });
+    body.innerHTML = rows.join('') || '<tr><td colspan="5">No reference products in this workspace.</td></tr>';
+  }
+  function loadOwnerLinks(){
+    if(!signedIn()){ renderOwnerLinks(); return Promise.resolve(); }
+    return Promise.all([
+      settledWorkspaces('getQueue'),
+      settledWorkspaces('ownerVideos')
+    ]).then(function(groups){
+      var qE = settledValue(groups[0][0]);
+      var qR = settledValue(groups[0][1]);
+      var vE = settledValue(groups[1][0]);
+      var vR = settledValue(groups[1][1]);
+      ownerLinkRows = [];
+      if(qE && qE.ok) ownerLinkRows = ownerLinkRows.concat(tagWorkspaceRows(qE.queue, 'edward'));
+      if(qR && qR.ok) ownerLinkRows = ownerLinkRows.concat(tagWorkspaceRows(qR.queue, 'rem'));
+      ownerTagRows = collectVideoRows(vE, 'edward').concat(collectVideoRows(vR, 'rem'));
+      renderOwnerLinks();
+    }).catch(function(){
+      renderOwnerLinks();
+    });
   }
 
   function saveRole(email, sel){
@@ -1833,14 +2144,16 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       paidAt: record.paidAt,
       cutoffKey: record.cutoffKey,
       cutoffRef: record.cutoffRef,
-      early: !!record.early
+      early: !!record.early,
+      workspace: record.workspace || 'edward'
     };
     writePaidStore(store);
   }
   function persistPaidRemote(record, email){
     try{
       if(!email) return Promise.resolve({ok:false, fallback:true});
-      return api('markPaid', {
+      var send = record.workspace === 'rem' ? apiRem : api;
+      return send('markPaid', {
         staffEmail: email,
         cutoffKey: record.cutoffKey,
         expectedAmount: record.amountPhp,
@@ -1877,7 +2190,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         name: s.name,
         amountPhp: Number(s.amountPhp)||0,
         note: s.note || '',
-        email: ''
+        email: '',
+        workspace: 'edward'
       };
     });
   }
@@ -1901,10 +2215,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         if(amount != null && amount > 0 && existing.amountPhp <= 0) existing.amountPhp = amount;
         existing.email = s.email || existing.email || '';
         existing.name = name || existing.name;
+        existing.workspace = s.workspace || existing.workspace || 'edward';
       } else if(amount != null && amount > 0){
-        byHandle[handle] = {staffId:handle, handle:handle, name:name, amountPhp:amount, note:'Live payroll', email:s.email||''};
+        byHandle[handle] = {staffId:handle, handle:handle, name:name, amountPhp:amount, note:'Live payroll', email:s.email||'', workspace:s.workspace||'edward'};
       } else if(SNAPSHOT_PENDING.some(function(x){ return x.handle===handle; })){
-        byHandle[handle] = {staffId:handle, handle:handle, name:name, amountPhp:0, note:'pending now 0', email:s.email||''};
+        byHandle[handle] = {staffId:handle, handle:handle, name:name, amountPhp:0, note:'pending now 0', email:s.email||'', workspace:s.workspace||'edward'};
       }
     });
     return Object.keys(byHandle).map(function(k){ return byHandle[k]; });
@@ -1912,9 +2227,12 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function applyPaidFilter(rows, cutoff){
     var paid = paidRecordsForCutoff(cutoff.key);
     payrollPaid = paid.slice().sort(function(a,b){ return String(b.paidAt||'').localeCompare(String(a.paidAt||'')); });
-    payrollPending = rows.filter(function(row){
+    payrollAllPending = rows.filter(function(row){
       return Number(row.amountPhp) > 0 && !isPaidRecord(row, paid);
     });
+    payrollAllPaid = payrollPaid.slice();
+    payrollPending = payrollAllPending.filter(function(row){ return inWorkspace(row.workspace); });
+    payrollPaid = payrollAllPaid.filter(function(row){ return inWorkspace(row.workspace); });
   }
   function renderPayroll(){
     var cutoff = activeCutoff();
@@ -2011,7 +2329,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       paidAt: phStampNow(),
       cutoffKey: cutoff.key,
       cutoffRef: cutoff.ref,
-      early: !!early
+      early: !!early,
+      workspace: row.workspace || 'edward'
     };
     payrollSeq++;
     persistPaidLocal(record);
@@ -2037,18 +2356,32 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var cutoff = activeCutoff();
     var seq = ++payrollSeq;
     return Promise.all([
-      api('ownerPayroll').catch(function(){ return null; }),
-      api('ownerView').catch(function(){ return null; })
-    ]).then(function(res){
-      var live = [];
-      if(res[0] && res[0].ok && Array.isArray(res[0].staff)) live = res[0].staff;
-      if(res[1] && res[1].ok && Array.isArray(res[1].staff)){
-        var names = {};
-        res[1].staff.forEach(function(s){ names[String(s.email||'').toLowerCase()] = s; });
-        live = (live.length ? live : res[1].staff).map(function(s){
-          var extra = names[String(s.email||'').toLowerCase()] || {};
-          return Object.assign({}, extra, s, {name: extra.name || s.name, email: s.email || extra.email});
-        });
+      settledWorkspaces('ownerPayroll'),
+      settledWorkspaces('ownerView')
+    ]).then(function(groups){
+      function mergeLive(payItem, viewItem, ws){
+        var pay = settledValue(payItem);
+        var view = settledValue(viewItem);
+        var live = [];
+        if(pay && pay.ok && Array.isArray(pay.staff)) live = pay.staff;
+        if(view && view.ok && Array.isArray(view.staff)){
+          var names = {};
+          view.staff.forEach(function(s){ names[String(s.email||'').toLowerCase()] = s; });
+          live = (live.length ? live : view.staff).map(function(s){
+            var extra = names[String(s.email||'').toLowerCase()] || {};
+            return Object.assign({}, extra, s, {name: extra.name || s.name, email: s.email || extra.email, workspace: ws});
+          });
+        } else {
+          live = live.map(function(s){ return Object.assign({}, s, {workspace: ws}); });
+        }
+        return live;
+      }
+      var live = mergeLive(groups[0][0], groups[1][0], 'edward').concat(mergeLive(groups[0][1], groups[1][1], 'rem'));
+      if(!live.length){
+        applyPaidFilter(ownerWorkspace()==='rem' ? [] : snapshotPendingRows(), cutoff);
+        payrollLoaded = true;
+        renderPayroll();
+        return;
       }
       return Promise.all(live.map(function(s){
         return hashEmail(s.email).then(function(hex){
@@ -2096,7 +2429,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     saveSession();
     showDashboard();
     renderAll();
-    if(currentView === 'stafflogs') loadLive();
+      if(currentView === 'stafflogs') loadLive();
+    if(currentView === 'links') loadOwnerLinks();
     if(currentView === 'payroll') loadPayroll();
     else {
       applyPaidFilter(snapshotPendingRows(), activeCutoff());
@@ -2117,9 +2451,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(session && session.hash === OWNER_EMAIL_HASH && typeof session.exp === 'number' && Date.now() < session.exp){
       role = 'owner';
       token = localStorage.getItem('ownerDashTok') || token || '';
+      remToken = localStorage.getItem('ownerDashRemTok') || remToken || '';
       showDashboard();
       renderAll();
       if(currentView === 'stafflogs' && token) loadLive();
+      if(currentView === 'links') loadOwnerLinks();
       if(currentView === 'payroll') loadPayroll();
       else {
         applyPaidFilter(snapshotPendingRows(), activeCutoff());
@@ -2132,6 +2468,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
   function signOut(){
     if(token){ api('logout').catch(function(){ return {}; }); }
+    if(remToken){ apiRem('logout').catch(function(){ return {}; }); }
     clearSession();
     if(typeof window.stopOwnerDashboard === 'function') window.stopOwnerDashboard();
     var email = document.getElementById('ownerEmail');
@@ -2155,7 +2492,14 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       return emailAllowed(r.email).then(function(emailOk){
         if(!emailOk){ token = r.token; denyAccess(); return; }
         token = r.token;
-        unlockOwner();
+        return apiOnceAt(REM_API, '', 'login', {email:email, password:password}).then(function(rem){
+          if(rem && rem.ok && rem.token) remToken = rem.token;
+          else markApiStatus('rem', false);
+          unlockOwner();
+        }).catch(function(){
+          markApiStatus('rem', false);
+          unlockOwner();
+        });
       });
     }).catch(function(){ denyAccess(); });
   });
@@ -2177,6 +2521,18 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       if(signedIn()) loadPayroll();
       else renderPayroll();
     }
+    if(currentView === 'links'){
+      if(signedIn()) loadOwnerLinks();
+      else renderOwnerLinks();
+    }
+  });
+  document.addEventListener('owner-workspace', function(){
+    payrollPending = (payrollAllPending || []).filter(function(row){ return inWorkspace(row.workspace); });
+    payrollPaid = (payrollAllPaid || []).filter(function(row){ return inWorkspace(row.workspace); });
+    renderAll();
+    renderPayroll();
+    renderOwnerLinks();
+    if(signedIn() && currentView === 'stafflogs') renderLogs();
   });
 
   currentView = (location.hash||'#overview').slice(1) || 'overview';
