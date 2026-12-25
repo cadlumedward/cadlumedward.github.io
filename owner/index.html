@@ -189,12 +189,24 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 .wstoggle{display:inline-flex;background:#EEF2F8;border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px;flex-wrap:wrap}
 .wstoggle button{border:0;background:transparent;color:var(--muted);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:800}
 .wstoggle button.active{background:var(--blue);color:#fff;box-shadow:0 6px 14px rgba(47,107,255,.28)}
+.pagefilters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.pagefilters button{background:#EEF2F8;color:var(--muted);border:0;border-radius:999px;padding:8px 12px;font-weight:700}
+.pagefilters button.active{background:var(--blue);color:#fff}
+.pagestable{display:block}
+.pagescards{display:none;gap:10px}
+.pagecard{background:#F8FAFD;border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
+.pagecard b{display:block;margin-bottom:4px;overflow-wrap:anywhere}
+.pagecard small{display:block;color:var(--muted);margin-top:4px;line-height:1.4;overflow-wrap:anywhere}
+.pagestable td,.pagestable th{overflow-wrap:anywhere}
+.pagestable a,.pagecard a{overflow-wrap:anywhere}
 .refbadge{display:inline-flex;align-items:center;background:#EEF2FF;color:#3730A3;border:1px solid #C7D2FE;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800;margin-left:8px;vertical-align:middle}
 #workspaceApiPill.warn{background:#FFF7ED;border-color:#FED7AA;color:#9A3412}
 #workspaceApiPill.good{background:#E9F9EF;border-color:#BBF7D0;color:#15803D}
 @media (max-width:860px){
   .aitable{display:none}
   .aicards{display:grid}
+  .pagestable{display:none}
+  .pagescards{display:grid}
 }
 @media (max-width:1100px){
   .kpis,.kpis.kpis3,.grid2,.grid3{grid-template-columns:1fr 1fr}
@@ -390,12 +402,29 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           <thead><tr><th>Project</th><th>Status</th><th>Verified note</th></tr></thead>
           <tbody>
             <tr><td>Budol Affiliate (4 Pages)</td><td><span class="pill bad">NOT ON TRACK</span></td><td>₱307.50 / ₱100,000 · 6 orders · Gate 1 FAIL · tracker 932</td></tr>
-            <tr><td>REM Pages (Kusina / Beauty / Pet)</td><td><span class="pill warn">Figures pending</span></td><td>Followers / inventory still needed · 18:00 PH REM sync</td></tr>
+            <tr><td>REM Pages (Kusina / Beauty / Pet)</td><td><span class="pill good">Active</span></td><td>Kusina 12 followers / 2 views · Beauty 0 · Pet 0 (Dec 25 18:04 PH)</td></tr>
             <tr><td>Rental Partner PH</td><td><span class="pill hold">Counts only</span></td><td>28 followers · 0 owners / 0 renters · not part of affiliate goal</td></tr>
             <tr><td>Ayessa Kids Prints</td><td><span class="pill hold">Active folder</span></td><td>13 followers · not part of affiliate goal</td></tr>
             <tr><td>Paused / other Brain folders</td><td><span class="pill warn">See Brain</span></td><td>03 Rental, 09 Podcast Clips, 11 Alaga ni Remi, 11 Same Paycheck, 12 REM Dashboard, 99 Archive</td></tr>
           </tbody>
         </table></div>
+      </article>
+      <article class="card" id="edwardPagesProfiles" style="margin-top:12px">
+        <h2>All Edward Pages &amp; Profiles</h2>
+        <p class="hint" id="edwardPagesHint">Verified Dec 25, 2026 PH records · links open only when a URL is confirmed · missing figures stay UNVERIFIED or Not tracked yet</p>
+        <div class="pagefilters" id="edwardPagesFilters">
+          <button type="button" class="active" data-pagefilter="all">All</button>
+          <button type="button" data-pagefilter="budol">Budol Affiliate</button>
+          <button type="button" data-pagefilter="personal">Personal &amp; Brand</button>
+          <button type="button" data-pagefilter="other">Other Projects</button>
+        </div>
+        <div class="tablewrap pagestable">
+          <table>
+            <thead><tr><th>Page / Profile</th><th>Type</th><th>Followers</th><th>Views / Activity</th><th>Checked</th><th>Status</th></tr></thead>
+            <tbody id="edwardPagesBody"></tbody>
+          </table>
+        </div>
+        <div class="pagescards" id="edwardPagesCards"></div>
       </article>
       <article class="card" id="pageTrends" style="margin-top:12px">
         <h2>Per-Facebook-Page Weekly Trend Graphs</h2>
@@ -1315,6 +1344,99 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     renderAiOffice();
   });
 
+  var ALL_EDWARD_PAGES_PROFILES = [
+    {id:'gadget', category:'budol', name:'GadgetBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'968 (7d)', checked:'Dec 25 PH', status:'Active', url:''},
+    {id:'talyer', category:'budol', name:'TalyerBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'726 (7d)', checked:'Dec 25 PH', status:'Active', url:''},
+    {id:'bahay', category:'budol', name:'BahayBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'720 (7d)', checked:'Dec 25 PH', status:'Active', url:''},
+    {id:'regalo', category:'budol', name:'RegaloBudol PH', kind:'FB Page · Muse #1', followers:'Part of 108 (4-Page total)', views:'416 (7d)', checked:'Dec 25 PH', status:'Active', url:''},
+    {id:'kusina', category:'budol', name:'KusinaBudol PH', kind:'FB Page · Muse #2 / REM', followers:'12', views:'2 (7d)', checked:'Dec 25 18:04 PH', status:'Active', url:''},
+    {id:'beauty', category:'budol', name:'BeautyBudol PH', kind:'FB Page · Muse #2 / REM', followers:'0', views:'0 (7d)', checked:'Dec 25 18:04 PH', status:'Active', url:''},
+    {id:'pet', category:'budol', name:'PetBudol PH', kind:'FB Page · Muse #2 / REM', followers:'0', views:'0 (7d)', checked:'Dec 25 18:04 PH', status:'Active', url:''},
+    {id:'youtube-budol', category:'budol', name:'YouTube @BudolPHFinds', kind:'YouTube · Muse #1', followers:'350 subs', views:'UNVERIFIED', checked:'Dec 24 PH', status:'Active', url:''},
+    {id:'edward-fb', category:'personal', name:'Edward Cadlum (Personal)', kind:'FB Profile · Muse #1', followers:'179', views:'868 (7d) · 50 eng', checked:'Dec 25 18:07 PH', status:'Active', url:'https://www.facebook.com/edcadlum'},
+    {id:'edward-ig', category:'personal', name:'Instagram @edwardcadlum', kind:'Instagram · Muse #1', followers:'1', views:'UNVERIFIED (8 posts)', checked:'Dec 25 18:07 PH', status:'Active', url:'https://www.instagram.com/edwardcadlum/'},
+    {id:'edward-threads', category:'personal', name:'Threads @edwardcadlum', kind:'Threads · Muse #1', followers:'1', views:'19 (7d) · 77 (30d)', checked:'Dec 25 18:07 PH', status:'Active', url:'https://www.threads.net/@edwardcadlum'},
+    {id:'rental', category:'other', name:'The Rental Partner PH', kind:'FB Page · Unassigned', followers:'28', views:'24 visits · 0 owners / 0 renters', checked:'Dec 25 18:16 PH', status:'Active (LIST MY UNIT)', url:'https://www.facebook.com/TheRentalPartnerPH'},
+    {id:'isaced', category:'other', name:'ISACED Sprints', kind:'FB Page · Unassigned', followers:'Not tracked yet', views:'Not tracked yet', checked:'—', status:'Needs URL & pull', url:''},
+    {id:'same-paycheck', category:'other', name:'Same Paycheck USD', kind:'FB Page · Unassigned', followers:'6 (Dec 21, stale)', views:'UNVERIFIED', checked:'Dec 21 PH', status:'Held (Day 2 not live)', url:'https://www.facebook.com/SamePaycheckUSD'},
+    {id:'kwento', category:'other', name:'Kwento ni Bituin at Kidlat', kind:'FB Page · Unassigned', followers:'UNVERIFIED', views:'UNVERIFIED', checked:'Dec 24 PH', status:'Paused (Gate 1)', url:'https://facebook.com/61597632366629'}
+  ];
+  var edwardPagesFilter = 'all';
+  function edwardPagesEsc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function edwardPagesHasUrl(url){
+    return typeof url === 'string' && /^https?:\/\//i.test(url.trim());
+  }
+  function edwardPagesNameHtml(row){
+    var name = edwardPagesEsc(row.name);
+    if(edwardPagesHasUrl(row.url)){
+      return '<a href="'+edwardPagesEsc(row.url.trim())+'" target="_blank" rel="noopener">'+name+'</a>';
+    }
+    return name;
+  }
+  function edwardPagesMetricHtml(value){
+    var v = String(value==null?'':value);
+    if(v === 'UNVERIFIED' || v.indexOf('UNVERIFIED') === 0 || v === 'Not tracked yet'){
+      return '<span class="pill warn">'+edwardPagesEsc(v)+'</span>';
+    }
+    return edwardPagesEsc(v);
+  }
+  function edwardPagesStatusHtml(status){
+    var s = String(status||'');
+    var cls = 'good';
+    if(/^Held/i.test(s)) cls = 'hold';
+    else if(/Needs|Paused|UNVERIFIED/i.test(s)) cls = 'warn';
+    return '<span class="pill '+cls+'">'+edwardPagesEsc(s)+'</span>';
+  }
+  function renderEdwardPagesProfiles(){
+    var body = document.getElementById('edwardPagesBody');
+    var cards = document.getElementById('edwardPagesCards');
+    var hint = document.getElementById('edwardPagesHint');
+    if(!body || !cards) return;
+    var shown = ALL_EDWARD_PAGES_PROFILES.filter(function(row){
+      return edwardPagesFilter === 'all' || row.category === edwardPagesFilter;
+    });
+    body.innerHTML = shown.map(function(row){
+      return '<tr data-page-id="'+edwardPagesEsc(row.id)+'" data-category="'+edwardPagesEsc(row.category)+'">'
+        + '<td><b>'+edwardPagesNameHtml(row)+'</b></td>'
+        + '<td>'+edwardPagesEsc(row.kind)+'</td>'
+        + '<td>'+edwardPagesMetricHtml(row.followers)+'</td>'
+        + '<td>'+edwardPagesMetricHtml(row.views)+'</td>'
+        + '<td>'+edwardPagesEsc(row.checked)+'</td>'
+        + '<td>'+edwardPagesStatusHtml(row.status)+'</td>'
+        + '</tr>';
+    }).join('');
+    cards.innerHTML = shown.map(function(row){
+      return '<article class="pagecard" data-page-id="'+edwardPagesEsc(row.id)+'" data-category="'+edwardPagesEsc(row.category)+'">'
+        + '<b>'+edwardPagesNameHtml(row)+'</b>'
+        + edwardPagesStatusHtml(row.status)
+        + '<small>'+edwardPagesEsc(row.kind)+'</small>'
+        + '<small>Followers: '+edwardPagesMetricHtml(row.followers)+'</small>'
+        + '<small>Views / Activity: '+edwardPagesMetricHtml(row.views)+'</small>'
+        + '<small>Checked: '+edwardPagesEsc(row.checked)+'</small>'
+        + '</article>';
+    }).join('');
+    if(hint) hint.textContent = shown.length + ' of ' + ALL_EDWARD_PAGES_PROFILES.length + ' verified Dec 25, 2026 PH records · links open only when a URL is confirmed · missing figures stay UNVERIFIED or Not tracked yet';
+    document.querySelectorAll('#edwardPagesFilters button').forEach(function(btn){
+      btn.classList.toggle('active', btn.getAttribute('data-pagefilter') === edwardPagesFilter);
+    });
+  }
+  function clearEdwardPagesProfiles(){
+    edwardPagesFilter = 'all';
+    var body = document.getElementById('edwardPagesBody');
+    var cards = document.getElementById('edwardPagesCards');
+    if(body) body.innerHTML = '';
+    if(cards) cards.innerHTML = '';
+  }
+  var edwardPagesFilters = document.getElementById('edwardPagesFilters');
+  if(edwardPagesFilters){
+    edwardPagesFilters.addEventListener('click', function(e){
+      var btn = e.target.closest('button[data-pagefilter]');
+      if(!btn) return;
+      edwardPagesFilter = btn.getAttribute('data-pagefilter');
+      renderEdwardPagesProfiles();
+    });
+  }
+
   window.startOwnerDashboard = function(){
     if(dashboardStarted) return;
     dashboardStarted = true;
@@ -1322,6 +1444,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     renderAccounts();
     renderKpis();
     renderAiOffice();
+    renderEdwardPagesProfiles();
     renderPageTrends();
     applyHash();
     syncLive();
@@ -1335,6 +1458,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(timer){ clearInterval(timer); timer = null; }
     state = JSON.parse(JSON.stringify(SNAPSHOT));
     clearAiOffice();
+    clearEdwardPagesProfiles();
     clearPageTrends();
     document.getElementById('sysStatus').textContent = '● Snapshot + live Sheets';
     document.getElementById('lastSync').textContent = 'Last Sync · snapshot 2026-12-25 16:35 PH';
