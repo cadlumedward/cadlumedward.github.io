@@ -847,7 +847,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var TRENDS_API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
   var REM_TRENDS_API = 'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec';
   window.OWNER_WORKSPACE = window.OWNER_WORKSPACE || 'all';
-  window.OWNER_API_STATUS = window.OWNER_API_STATUS || {edward:'pending', rem:'pending'};
+  window.OWNER_API_STATUS = window.OWNER_API_STATUS || {edward:'idle', rem:'idle'};
   var WEEKLY_PAGE_TRENDS_BASELINE = {
     weeks: ['W-3', 'W-2', 'W-1', 'Dec 18–24'],
     updatedPH: '2026-12-25 18:37 PH',
@@ -1053,7 +1053,16 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       pill.textContent = 'REM Live';
       pill.classList.add('warn');
     } else if(window.OWNER_LIVE_LOADING || st.edward === 'pending' || st.rem === 'pending'){
-      pill.textContent = 'Workspaces loading…';
+      var started = Number(window.OWNER_LIVE_LOAD_STARTED || 0);
+      if(started && Date.now() - started > 40000){
+        window.OWNER_LIVE_LOADING = false;
+        if(st.edward === 'pending') st.edward = 'timeout';
+        if(st.rem === 'pending') st.rem = 'timeout';
+        pill.textContent = 'Live Timeout — Click Retry';
+        pill.classList.add('warn');
+      } else {
+        pill.textContent = 'Workspaces loading…';
+      }
     } else if(st.edward === 'timeout' || st.rem === 'timeout'){
       pill.textContent = 'Live Timeout — Click Retry';
       pill.classList.add('warn');
@@ -1373,7 +1382,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         return applied;
       }).catch(function(){
         WEEKLY_PAGE_TRENDS = JSON.parse(JSON.stringify(WEEKLY_PAGE_TRENDS_BASELINE));
-        window.OWNER_API_STATUS = {edward:'fail', rem:'fail'};
+        window.OWNER_API_STATUS = window.OWNER_API_STATUS || {};
+        if(window.OWNER_API_STATUS.edward !== 'ok' && window.OWNER_API_STATUS.edward !== 'timeout' && window.OWNER_API_STATUS.edward !== 'error' && window.OWNER_API_STATUS.edward !== 'snapshot') window.OWNER_API_STATUS.edward = 'fail';
+        if(window.OWNER_API_STATUS.rem !== 'ok' && window.OWNER_API_STATUS.rem !== 'timeout' && window.OWNER_API_STATUS.rem !== 'error' && window.OWNER_API_STATUS.rem !== 'snapshot') window.OWNER_API_STATUS.rem = 'fail';
         setWorkspacePill();
         renderPageTrends();
         renderWorkspaceKpis();
@@ -1861,7 +1872,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function ownerWorkspace(){ return window.OWNER_WORKSPACE || 'all'; }
   function inWorkspace(ws){
     var cur = ownerWorkspace();
-    return cur === 'all' || (ws || 'edward') === cur;
+    var tagged = ws || (remOwnerActive() && !token ? 'rem' : 'edward');
+    return cur === 'all' || tagged === cur;
   }
   function fetchWithTimeout(url, opts, ms){
     ms = ms || 25000;
@@ -1931,16 +1943,21 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function api(action, extra, tries){
     return apiAt(API, token, action, extra, tries);
   }
+  function remAuthToken(){
+    if(remToken) return remToken;
+    if(remOwnerActive()) return '';
+    return token || '';
+  }
   function apiRem(action, extra, tries){
-    return apiAt(REM_API, remToken || token, action, extra, tries);
+    return apiAt(REM_API, remAuthToken(), action, extra, tries);
   }
   function settledWorkspaces(action, extra){
     var edwardCall = token
       ? api(action, extra).then(function(r){ markApiStatus('edward', !!(r && r.ok)); return r; }).catch(function(e){ markApiStatus('edward', false); throw e; })
-      : Promise.resolve({ok:false, skipped:true}).then(function(r){ markApiStatus('edward', false); return r; });
-    var remCall = (remToken || token)
+      : Promise.resolve({ok:false, skipped:true}).then(function(r){ markApiStatus('edward', 'snapshot'); return r; });
+    var remCall = remAuthToken()
       ? apiRem(action, extra).then(function(r){ markApiStatus('rem', !!(r && r.ok)); return r; }).catch(function(e){ markApiStatus('rem', false); throw e; })
-      : Promise.resolve({ok:false, skipped:true}).then(function(r){ markApiStatus('rem', false); return r; });
+      : Promise.resolve({ok:false, skipped:true}).then(function(r){ markApiStatus('rem', remOwnerActive() ? 'error' : 'snapshot'); return r; });
     return Promise.allSettled([edwardCall, remCall]);
   }
   function settledValue(item){
@@ -1955,6 +1972,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(token) localStorage.setItem('ownerDashTok', token);
     else try{ localStorage.removeItem('ownerDashTok'); }catch(e){}
     if(remToken) localStorage.setItem('ownerDashRemTok', remToken);
+    else try{ localStorage.removeItem('ownerDashRemTok'); }catch(e){}
     localStorage.removeItem('ownerDashRole');
   }
   function clearLegacyOwnerKeys(){
@@ -2003,7 +2021,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var email = String(s.email || s.staffEmail || '').toLowerCase();
     var t = s.stats || {};
     var tot = totalsByEmail[email] || null;
-    var vid = videosByEmail[email] || {};
+    var vid = videosByEmail[(s.workspace || 'edward') + ':' + email] || videosByEmail[email] || {};
     var linkFinished = tot && tot.products != null ? num(tot.products) : num(t.submittedUnique);
     var uploadFinished = vid.uploaded != null ? num(vid.uploaded) : (videosByEmail.__loaded ? 0 : null);
     var linkReady = tot && tot.ready != null && tot.ready !== '—' ? num(tot.ready) : num(t.netOutput);
@@ -2444,13 +2462,18 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var vidR = liveBundle.rem.vid;
     videoMetrics = (vidE && vidE.ok && vidE.metrics) || (vidR && vidR.ok && vidR.metrics) || null;
     if((vidE && vidE.ok) || (vidR && vidR.ok)) videosByEmail.__loaded = true;
-    [vidE, vidR].forEach(function(vid){
-      if(vid && vid.ok) (vid.perStaff||[]).forEach(function(p){ videosByEmail[String(p.staffEmail||'').toLowerCase()] = p; });
+    [['edward', vidE], ['rem', vidR]].forEach(function(pair){
+      var ws = pair[0], vid = pair[1];
+      if(vid && vid.ok) (vid.perStaff||[]).forEach(function(p){
+        var email = String(p.staffEmail||'').toLowerCase();
+        videosByEmail[ws + ':' + email] = p;
+        if(!videosByEmail[email] || ws === ownerWorkspace() || ownerWorkspace() === 'all') videosByEmail[email] = p;
+      });
     });
     var rows = [];
     views.forEach(function(item){
       (item.view.staff||[]).forEach(function(s){
-        rows.push(liveRow(Object.assign({}, s, {workspace:item.ws})));
+        rows.push(liveRow(Object.assign({}, s, {workspace:item.ws || s.workspace || 'edward'})));
       });
     });
     if(!(liveBundle.edward.view && liveBundle.edward.view.ok)){
@@ -2490,15 +2513,16 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     }
     liveBundle = emptyLiveBundle();
     window.OWNER_LIVE_LOADING = true;
+    window.OWNER_LIVE_LOAD_STARTED = Date.now();
     window.OWNER_EDWARD_VIEW_OK = false;
     window.OWNER_REM_VIEW_OK = false;
-    window.OWNER_API_STATUS = {edward:'pending', rem:'pending'};
+    window.OWNER_API_STATUS = {edward: token ? 'pending' : 'snapshot', rem: remAuthToken() ? 'pending' : 'snapshot'};
     if(!staffRows.length) staffRows = snapshotRows();
     renderAll();
     setLiveActionButtons();
     if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
     function pull(ws, action, extra){
-      if(ws === 'rem' && !(remToken || token)) return Promise.resolve({ok:false, value:{ok:false, skipped:true}, timeout:false});
+      if(ws === 'rem' && !remAuthToken()) return Promise.resolve({ok:false, value:{ok:false, skipped:true}, timeout:false});
       if(ws !== 'rem' && !token) return Promise.resolve({ok:false, value:{ok:false, skipped:true}, timeout:false});
       return settleApi(ws === 'rem' ? apiRem(action, extra) : api(action, extra));
     }
@@ -2507,7 +2531,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       if(seq !== liveSeq || !liveBundle) return;
       liveBundle[ws].viewSettled = settled;
       liveBundle[ws].view = settled.value;
-      liveBundle[ws].status = statusFromSettled(settled);
+      liveBundle[ws].status = (settled && settled.value && settled.value.skipped) ? 'snapshot' : statusFromSettled(settled);
       markApiStatus(ws, liveBundle[ws].status);
       applyLiveBundle();
       setLiveApiDiagnostic(collectLiveDiagnostics());
@@ -2518,8 +2542,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       if(seq !== liveSeq || !liveBundle) return;
       var viewE = liveBundle.edward.view;
       var viewR = liveBundle.rem.view;
-      if(viewE && viewE.ok) liveAuthRejected = false;
-      else liveAuthRejected = !!(isAuthError(viewE) && !(viewR && viewR.ok));
+      if((viewE && viewE.ok) || (viewR && viewR.ok)) liveAuthRejected = false;
+      else liveAuthRejected = !!(isAuthError(viewE) || isAuthError(viewR));
       window.OWNER_EDWARD_VIEW_OK = !!(viewE && viewE.ok);
       window.OWNER_REM_VIEW_OK = !!(viewR && viewR.ok);
       syncLiveTokenFlag();
@@ -2548,8 +2572,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       }
       var eTot = pull('edward', 'ownerTotals', {range:'all'});
       var rTot = pull('rem', 'ownerTotals', {range:'all'});
-      var eVid = pull('edward', 'ownerVideos');
-      var rVid = pull('rem', 'ownerVideos');
+      var eVid = pull('edward', 'ownerVideos', {range:'all'});
+      var rVid = pull('rem', 'ownerVideos', {range:'all'});
       return Promise.allSettled([eTot, rTot, eVid, rVid]).then(function(all){
         if(seq !== liveSeq || !liveBundle) return;
         liveBundle.edward.totSettled = all[0].status === 'fulfilled' ? all[0].value : {ok:false, timeout:false, error: all[0].reason, status:'rejected', reason: all[0].reason};
@@ -2568,6 +2592,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
               return;
             }
             var settled = item.value;
+            if(settled && settled.value && settled.value.skipped) return;
             var extraStatus = statusFromSettled(settled);
             if(extraStatus === 'snapshot'){ liveBundle[ws].status = 'snapshot'; }
             else if(extraStatus === 'timeout' && liveBundle[ws].status === 'ok') liveBundle[ws].status = 'timeout';
@@ -2591,7 +2616,29 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       markApiStatus('rem', (window.OWNER_API_STATUS && window.OWNER_API_STATUS.rem === 'timeout') ? 'timeout' : 'error');
       setLiveApiDiagnostic([exactApiError('Live load', {error: err, timeout: isTimeoutErr(err)}, null)]);
       toast('Could not refresh staff data. Available workspace data stays on screen.');
+    }).then(function(){
+      if(seq !== liveSeq) return;
+      window.OWNER_LIVE_LOADING = false;
+      if(window.OWNER_API_STATUS){
+        if(window.OWNER_API_STATUS.edward === 'pending') window.OWNER_API_STATUS.edward = token ? 'error' : 'snapshot';
+        if(window.OWNER_API_STATUS.rem === 'pending') window.OWNER_API_STATUS.rem = remAuthToken() ? 'error' : 'snapshot';
+      }
+      if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
     });
+  }
+
+  function refreshOwnerStaffSurfaces(){
+    var jobs = [];
+    if(signedIn() && hasLiveToken()){
+      jobs.push(loadStaffRoles());
+      jobs.push(loadLive());
+      jobs.push(loadPayroll());
+    } else {
+      renderStaffRoles();
+      renderAll();
+      renderPayroll();
+    }
+    return Promise.all(jobs.map(function(p){ return Promise.resolve(p).catch(function(){ return null; }); }));
   }
 
   var rolesLoadPromise = null;
@@ -2619,7 +2666,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     renderStaffRoles();
     return Promise.allSettled([
       token ? settleApi(api('ownerView')) : Promise.resolve({ok:false, value:{ok:false, skipped:true}, timeout:false}),
-      (remToken || token) ? settleApi(apiRem('ownerView')) : Promise.resolve({ok:false, value:{ok:false, skipped:true}, timeout:false})
+      remAuthToken() ? settleApi(apiRem('ownerView')) : Promise.resolve({ok:false, value:{ok:false, skipped:true}, timeout:false})
     ]).then(function(all){
       window.OWNER_ROLES_LOADING = false;
       var notes = [];
@@ -2656,12 +2703,14 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function loadLogs(){
     if(!signedIn() || editingRow >= 0) return Promise.resolve();
     logTab = document.getElementById('logTabFilter').value || 'Sessions';
-    return settledWorkspaces('ownerLogs', {tab:logTab, limit:200}).then(function(settled){
+    return settledWorkspaces('ownerLogs', {tab:logTab, limit:500, range:'all'}).then(function(settled){
       var e = settledValue(settled[0]);
       var r = settledValue(settled[1]);
       var rows = [];
-      if(e && e.ok) rows = rows.concat(tagWorkspaceRows(e.rows, 'edward'));
-      if(r && r.ok) rows = rows.concat(tagWorkspaceRows(r.rows, 'rem'));
+      if(e && e.ok) rows = rows.concat(tagWorkspaceRows(e.rows || e.logs || e.sessions, 'edward'));
+      else rows = rows.concat((logRows || []).filter(function(row){ return (row.workspace || 'edward') === 'edward'; }));
+      if(r && r.ok) rows = rows.concat(tagWorkspaceRows(r.rows || r.logs || r.sessions, 'rem'));
+      else rows = rows.concat((logRows || []).filter(function(row){ return (row.workspace || 'edward') === 'rem'; }));
       if(!rows.length && !(e && e.ok) && !(r && r.ok)){
         document.getElementById('ownerLogsHost').innerHTML = '<p class="note">Logs unavailable for the selected workspace. Other dashboard data stays visible.</p>';
         return;
@@ -2752,6 +2801,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       staffRoleRows.forEach(function(s){ if(s.email===email) s.jobRole = jr; });
       toast('Role saved', true);
       renderStaffRoles();
+      refreshOwnerStaffSurfaces();
     }).catch(function(err){
       sel.disabled = false;
       toast('Role save failed');
@@ -3243,14 +3293,26 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       var emailEl = document.getElementById('addStaffEmail');
       if(nameEl) nameEl.value = '';
       if(emailEl) emailEl.value = '';
-      var afterAdd = sendCode ? sendStaffLoginCode(ws, lastAddedStaff.email) : Promise.resolve(null);
-      return afterAdd.then(function(codeRes){
-        var status = document.getElementById('addStaffEmailStatus');
-        if(sendCode && status){
-          if(codeRes && codeRes.ok) status.textContent = codeRes.message || 'Login code sent to staff email.';
-          else status.textContent = (codeRes && codeRes.error) || 'Staff added, but the login code email did not send.';
+      return workspaceApi(ws)('setJobRole', {staffEmail: lastAddedStaff.email, jobRole: jobRole, roleIds: parseRoleIds(jobRole)}).then(function(roleRes){
+        if(!roleRes || !roleRes.ok){
+          toast((roleRes && roleRes.error) || 'Staff added, but the selected role was not saved yet. Retrying…');
+          return workspaceApi(ws)('setJobRole', {staffEmail: lastAddedStaff.email, jobRole: jobRole, roleIds: parseRoleIds(jobRole)});
         }
-        return Promise.all([loadStaffRoles(), loadLive()]);
+        return roleRes;
+      }).catch(function(){
+        return workspaceApi(ws)('setJobRole', {staffEmail: lastAddedStaff.email, jobRole: jobRole, roleIds: parseRoleIds(jobRole)}).catch(function(){ return null; });
+      }).then(function(roleRes){
+        if(roleRes && roleRes.ok) toast('Role saved: ' + addStaffRoleLabel(jobRole), true);
+        else toast('Staff added, but role save did not confirm. Refresh Staff Roles.');
+        var afterAdd = sendCode ? sendStaffLoginCode(ws, lastAddedStaff.email) : Promise.resolve(null);
+        return afterAdd.then(function(codeRes){
+          var status = document.getElementById('addStaffEmailStatus');
+          if(sendCode && status){
+            if(codeRes && codeRes.ok) status.textContent = codeRes.message || 'Login code sent to staff email.';
+            else status.textContent = (codeRes && codeRes.error) || 'Staff added, but the login code email did not send.';
+          }
+          return refreshOwnerStaffSurfaces();
+        });
       }).then(function(){
         if(btn) btn.disabled = false;
       }, function(){
@@ -3272,15 +3334,16 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     applyOwnerSessionChrome();
     showDashboard();
     renderAll();
-      if(fromReconnect) loadLive();
-      else if(currentView === 'stafflogs') loadLive();
-      else if(currentView === 'staffroles') loadStaffRoles();
-    if(currentView === 'links') loadOwnerLinks();
-    if(currentView === 'payroll') loadPayroll();
-    else {
+    if(hasLiveToken()){
+      loadLive();
+      loadStaffRoles();
+      loadPayroll();
+    } else {
+      applySnapshotFallback();
       applyPaidFilter(snapshotPendingRows(), activeCutoff());
       renderPayroll();
     }
+    if(currentView === 'links') loadOwnerLinks();
   }
   function restoreSession(){
     var session = null;
@@ -3308,20 +3371,18 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         if(!staffRows.length) staffRows = snapshotRows();
         renderAll();
       }
-      if(currentView === 'stafflogs'){
-        if(hasLiveToken()) loadLive();
-        else applySnapshotFallback();
-      }
-      if(currentView === 'staffroles'){
-        if(hasLiveToken()) loadStaffRoles();
-        else { staffRoleRows = snapshotRows(); renderStaffRoles(); }
-      }
-      if(currentView === 'links') loadOwnerLinks();
-      if(currentView === 'payroll') loadPayroll();
-      else {
+      if(hasLiveToken()){
+        loadLive();
+        loadStaffRoles();
+        loadPayroll();
+      } else {
+        applySnapshotFallback();
+        staffRoleRows = snapshotRows();
+        renderStaffRoles();
         applyPaidFilter(snapshotPendingRows(), activeCutoff());
         renderPayroll();
       }
+      if(currentView === 'links') loadOwnerLinks();
       if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
       setLiveActionButtons();
       return;
