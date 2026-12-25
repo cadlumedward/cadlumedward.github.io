@@ -218,8 +218,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 <body>
 <div class="gate" id="ownerGate">
   <form class="gatecard" id="ownerLoginForm">
-    <h1>Owner Login</h1>
-    <p>Sign in with the owner account to open the Project Brain Dashboard.</p>
+    <h1 id="ownerGateTitle">Owner Login</h1>
+    <p id="ownerGateLead">Sign in with the owner account to open the Project Brain Dashboard.</p>
     <label for="ownerEmail">Email</label>
     <input id="ownerEmail" type="email" placeholder="Email" autocomplete="username" required>
     <label for="ownerPassword">Password</label>
@@ -672,6 +672,23 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   };
   var state = JSON.parse(JSON.stringify(SNAPSHOT));
   var auto = true, timer = null;
+  var OWNER_AUTO_REFRESH_MS = 300000;
+  function ownerFormFocused(){
+    var a = document.activeElement;
+    if(!a || a === document.body || a === document.documentElement) return false;
+    var tag = String(a.tagName||'').toUpperCase();
+    if(tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return true;
+    if(a.isContentEditable) return true;
+    return false;
+  }
+  function ownerQuietRefreshBlocked(){
+    if(document.hidden) return true;
+    if(ownerFormFocused()) return true;
+    if(typeof window.OWNER_EDITING_ROW === 'number' && window.OWNER_EDITING_ROW >= 0) return true;
+    if(window.OWNER_LIVE_AUTH_REJECTED === true) return true;
+    return false;
+  }
+  window.ownerQuietRefreshBlocked = ownerQuietRefreshBlocked;
   var TRACKER = '1zLFFkyasUkeFxQgdT0_eWgI5VKN8bjQPY36p2qVPlso';
   var TRENDS_API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
   var REM_TRENDS_API = 'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec';
@@ -860,8 +877,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var pill = document.getElementById('workspaceApiPill');
     if(!pill) return;
     var st = window.OWNER_API_STATUS || {};
-    var edwardOk = st.edward === 'ok';
-    var remOk = st.rem === 'ok';
+    var edwardOk = st.edward === 'ok' || window.OWNER_EDWARD_VIEW_OK === true;
+    var remOk = window.OWNER_REM_VIEW_OK === true || (window.OWNER_REM_VIEW_OK !== false && st.rem === 'ok');
     var hasToken = window.OWNER_HAS_LIVE_TOKEN;
     if(hasToken == null){
       try{ hasToken = !!(localStorage.getItem('ownerDashTok') || localStorage.getItem('ownerDashRemTok')); }catch(e){ hasToken = false; }
@@ -1231,7 +1248,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   document.getElementById('refreshBtn').addEventListener('click', function(){
     auto = !auto;
     this.textContent = auto ? '↻ Auto-refresh ON' : '↻ Auto-refresh OFF';
-    if(auto){ syncLive(); timer = setInterval(syncLive, 20000); }
+    if(auto){ syncLive(); timer = setInterval(function(){ if(auto && !ownerQuietRefreshBlocked()) syncLive(); }, OWNER_AUTO_REFRESH_MS); }
     else if(timer){ clearInterval(timer); timer=null; }
   });
 
@@ -1310,7 +1327,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     syncLive();
     tryLiveWeeklyPageTrends();
     setWorkspacePill();
-    timer = setInterval(function(){ if(auto){ syncLive(); tryLiveWeeklyPageTrends(); } }, 20000);
+    timer = setInterval(function(){ if(auto && !ownerQuietRefreshBlocked()){ syncLive(); tryLiveWeeklyPageTrends(); } }, OWNER_AUTO_REFRESH_MS);
   };
   window.stopOwnerDashboard = function(){
     dashboardStarted = false;
@@ -1388,6 +1405,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var remoteTelemetry = {};
   var logTab = 'Sessions';
   var editingRow = -1;
+  window.OWNER_EDITING_ROW = -1;
+  function setEditingRow(n){ editingRow = n; window.OWNER_EDITING_ROW = n; }
   var currentView = 'overview';
   var liveTimer = null;
   var toastTimer = null;
@@ -1415,12 +1434,19 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     return sha256Hex(String(email||'').trim().toLowerCase()).then(function(hex){ return hex === OWNER_EMAIL_HASH; });
   }
   var reconnectingLive = false;
+  function setOwnerGateCopy(reconnect){
+    var title = document.getElementById('ownerGateTitle');
+    var lead = document.getElementById('ownerGateLead');
+    if(title) title.textContent = reconnect ? 'Refresh Live Session' : 'Owner Login';
+    if(lead) lead.textContent = reconnect ? 'Sign in again to refresh live data. The dashboard stays open.' : 'Sign in with the owner account to open the Project Brain Dashboard.';
+  }
   function showGate(denied){
     var gate = document.getElementById('ownerGate');
     var app = document.getElementById('ownerApp');
     var err = document.getElementById('ownerGateErr');
     var cancel = document.getElementById('ownerLoginCancel');
     reconnectingLive = false;
+    setOwnerGateCopy(false);
     if(app){ app.classList.add('hidden'); }
     if(gate){ gate.classList.remove('hidden'); gate.classList.remove('asmodal'); gate.style.display = 'grid'; }
     if(cancel) cancel.classList.add('hidden');
@@ -1432,6 +1458,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var err = document.getElementById('ownerGateErr');
     var cancel = document.getElementById('ownerLoginCancel');
     reconnectingLive = false;
+    setOwnerGateCopy(false);
     if(gate){ gate.classList.add('hidden'); gate.classList.remove('asmodal'); gate.style.display = 'none'; }
     if(cancel) cancel.classList.add('hidden');
     if(app){ app.classList.remove('hidden'); }
@@ -1440,19 +1467,25 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
   function openOwnerLoginModal(){
     var gate = document.getElementById('ownerGate');
+    var app = document.getElementById('ownerApp');
     var err = document.getElementById('ownerGateErr');
     var cancel = document.getElementById('ownerLoginCancel');
     reconnectingLive = true;
+    setOwnerGateCopy(true);
+    if(app){ app.classList.remove('hidden'); }
     if(gate){ gate.classList.remove('hidden'); gate.classList.add('asmodal'); gate.style.display = 'grid'; }
     if(cancel) cancel.classList.remove('hidden');
     if(err) err.classList.remove('show');
   }
   function closeOwnerLoginModal(){
     var gate = document.getElementById('ownerGate');
+    var app = document.getElementById('ownerApp');
     var cancel = document.getElementById('ownerLoginCancel');
     reconnectingLive = false;
+    setOwnerGateCopy(false);
     if(gate){ gate.classList.add('hidden'); gate.classList.remove('asmodal'); gate.style.display = 'none'; }
     if(cancel) cancel.classList.add('hidden');
+    if(app){ app.classList.remove('hidden'); }
   }
   function denyAccess(){
     if(reconnectingLive){
@@ -1604,8 +1637,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
   function settledWorkspaces(action, extra){
     return Promise.allSettled([
-      api(action, extra).then(function(r){ markApiStatus('edward', !!r); return r; }).catch(function(e){ markApiStatus('edward', false); throw e; }),
-      apiRem(action, extra).then(function(r){ markApiStatus('rem', !!r); return r; }).catch(function(e){ markApiStatus('rem', false); throw e; })
+      api(action, extra).then(function(r){ markApiStatus('edward', !!(r && r.ok)); return r; }).catch(function(e){ markApiStatus('edward', false); throw e; }),
+      apiRem(action, extra).then(function(r){ markApiStatus('rem', !!(r && r.ok)); return r; }).catch(function(e){ markApiStatus('rem', false); throw e; })
     ]);
   }
   function settledValue(item){
@@ -1831,8 +1864,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
             '<td><button class="btn danger" data-del="'+idx+'" type="button">Delete</button></td></tr>';
         }).join('') + '</tbody></table></div>';
     }
-    host.querySelectorAll('[data-edit]').forEach(function(b){ b.onclick = function(){ editingRow = +b.getAttribute('data-edit'); renderLogs(); }; });
-    host.querySelectorAll('[data-cancel]').forEach(function(b){ b.onclick = function(){ editingRow = -1; renderLogs(); }; });
+    host.querySelectorAll('[data-edit]').forEach(function(b){ b.onclick = function(){ setEditingRow(+b.getAttribute('data-edit')); renderLogs(); }; });
+    host.querySelectorAll('[data-cancel]').forEach(function(b){ b.onclick = function(){ setEditingRow(-1); renderLogs(); }; });
     host.querySelectorAll('[data-save]').forEach(function(b){ b.onclick = function(){ saveLog(+b.getAttribute('data-save')); }; });
     host.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){ deleteLog(+b.getAttribute('data-del')); }; });
   }
@@ -2014,6 +2047,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function applySnapshotFallback(opts){
     opts = opts || {};
     if(opts.authRejected) liveAuthRejected = true;
+    window.OWNER_EDWARD_VIEW_OK = false;
+    window.OWNER_REM_VIEW_OK = false;
     staffRows = snapshotRows();
     window.OWNER_LIVE_LOADING = false;
     window.OWNER_API_STATUS = window.OWNER_API_STATUS || {edward:'snapshot', rem:'snapshot'};
@@ -2102,7 +2137,6 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       if(seq !== liveSeq || !liveBundle) return;
       liveBundle[ws].view = settled.value;
       liveBundle[ws].status = statusFromSettled(settled);
-      if(liveBundle[ws].status === 'snapshot') liveAuthRejected = true;
       markApiStatus(ws, liveBundle[ws].status);
       applyLiveBundle();
     }
@@ -2127,7 +2161,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           }
           var settled = item.value;
           var extraStatus = statusFromSettled(settled);
-          if(extraStatus === 'snapshot'){ liveBundle[ws].status = 'snapshot'; liveAuthRejected = true; }
+          if(extraStatus === 'snapshot'){ liveBundle[ws].status = 'snapshot'; }
           else if(extraStatus === 'timeout' && liveBundle[ws].status === 'ok') liveBundle[ws].status = 'timeout';
           else if(extraStatus === 'error' && liveBundle[ws].status === 'ok') liveBundle[ws].status = 'error';
         });
@@ -2136,8 +2170,13 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       window.OWNER_LIVE_LOADING = false;
       var viewE = liveBundle.edward.view;
       var viewR = liveBundle.rem.view;
+      if(viewE && viewE.ok) liveAuthRejected = false;
+      else liveAuthRejected = !!(isAuthError(viewE) && !(viewR && viewR.ok));
+      window.OWNER_EDWARD_VIEW_OK = !!(viewE && viewE.ok);
+      window.OWNER_REM_VIEW_OK = !!(viewR && viewR.ok);
+      syncLiveTokenFlag();
       if(!(viewE && viewE.ok) && !(viewR && viewR.ok)){
-        if(isAuthError(viewE) || isAuthError(viewR) || liveAuthRejected){
+        if(liveAuthRejected){
           applySnapshotFallback({authRejected:true});
           toast('Live staff data needs a fresh sign-in. Dashboard stays open for this 48-hour session.');
         } else {
@@ -2151,12 +2190,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         setLiveActionButtons();
         return;
       }
-      if(isAuthError(viewE) || isAuthError(viewR)){
-        liveAuthRejected = true;
-        toast('Live staff data needs a fresh sign-in. Dashboard stays open for this 48-hour session.');
-      }
       applyLiveBundle();
-      return Promise.all([loadLogs(), loadStaffActivity(), loadOwnerLinks()]);
+      if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+      return Promise.all([loadLogs(), loadStaffActivity(), loadOwnerLinks()]).then(function(){
+        if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
+      });
     }).catch(function(){
       if(seq !== liveSeq) return;
       window.OWNER_LIVE_LOADING = false;
@@ -2271,7 +2309,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(!reason) return toast('Reason is required.');
     api('updateLog', {tab:'Sessions', sheetRow:row.sheetRow, fingerprint:row.fingerprint, fields:{login:dtSheet(start), logout:dtSheet(end)}, duration:duration, reason:reason}).then(function(r){
       if(!r || !r.ok){ toast((r && r.error) || 'Save failed'); return; }
-      editingRow = -1;
+      setEditingRow(-1);
       toast('Log saved', true);
       loadLive();
     }).catch(function(){ toast('Save failed'); });
@@ -2668,13 +2706,16 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
 
   function unlockOwner(){
+    var fromReconnect = reconnectingLive;
     role = 'owner';
     saveSession();
     liveAuthRejected = false;
     syncLiveTokenFlag();
+    if(fromReconnect) closeOwnerLoginModal();
     showDashboard();
     renderAll();
-      if(currentView === 'stafflogs') loadLive();
+      if(fromReconnect) loadLive();
+      else if(currentView === 'stafflogs') loadLive();
     if(currentView === 'links') loadOwnerLinks();
     if(currentView === 'payroll') loadPayroll();
     else {
@@ -2769,7 +2810,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   document.getElementById('ownerLoginCancel').addEventListener('click', function(){ closeOwnerLoginModal(); });
   document.getElementById('logRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLogs(); });
   document.getElementById('logStaffFilter').addEventListener('change', renderLogs);
-  document.getElementById('logTabFilter').addEventListener('change', function(){ editingRow = -1; loadLogs(); });
+  document.getElementById('logTabFilter').addEventListener('change', function(){ setEditingRow(-1); loadLogs(); });
   document.getElementById('payrollRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadPayroll(); });
   document.addEventListener('owner-view', function(e){
     currentView = e.detail || 'overview';
@@ -2800,8 +2841,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   syncLiveTokenFlag();
   restoreSession();
   liveTimer = setInterval(function(){
-    if(signedIn() && currentView === 'stafflogs' && editingRow < 0) loadLive();
-  }, 20000);
+    if(typeof window.ownerQuietRefreshBlocked === 'function' && window.ownerQuietRefreshBlocked()) return;
+    if(signedIn() && currentView === 'stafflogs' && editingRow < 0 && !liveAuthRejected) loadLive();
+  }, 300000);
 })();
 </script>
 </body>
