@@ -149,6 +149,14 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 .usebadge.lane{background:#E9F9EF;color:#15803D}
 .stampList{margin:6px 0 0;padding-left:18px}
 .stampList li{margin:0 0 4px;font-size:12.5px}
+.paymodal .modalbox{max-width:460px}
+.paygrid{display:grid;grid-template-columns:140px minmax(0,1fr);gap:6px 10px;margin:10px 0 0;font-size:13px}
+.paygrid dt{color:var(--muted);font-weight:700}
+.paygrid dd{margin:0;font-weight:700}
+.earlynote{margin:12px 0 0;background:#FFF7ED;border:1px solid #FED7AA;color:#9A3412;border-radius:10px;padding:8px 10px;font-size:12.5px;font-weight:700}
+.pill.early{background:#FFF7ED;color:#C2410C}
+.btn.pay{background:var(--green);color:#fff;padding:8px 12px;border-radius:10px;font-weight:800}
+.payrollEmpty{padding:8px 0}
 @media (max-width:860px){
   .aitable{display:none}
   .aicards{display:grid}
@@ -379,13 +387,25 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     <section class="view" id="view-payroll">
       <article class="card">
         <h2>Payroll — reconciled pending</h2>
-        <p class="hint">Rate ₱64.2395/$ · upload $0.075 · formula (334 × 0.075 + 150 × 0.075) × 64.2395 − 1,000 = ₱1,331.89</p>
+        <p class="hint">Rate ₱64.2395/$ · upload $0.075 · formula (334 × 0.075 + 150 × 0.075) × 64.2395 − 1,000 = ₱1,331.89. Owner may mark one staff member paid before cutoff end.</p>
         <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-          <div class="card kpi"><div><div class="label">Live payable</div><div class="val">₱1,331.89</div><div class="sub">Mark Paid HELD</div></div></div>
-          <div class="card kpi"><div><div class="label">Julius</div><div class="val">₱609.20</div><div class="sub">334 unique · $25.05 · ₱1,609.20 − ₱1,000 advance · 337 rows</div></div></div>
-          <div class="card kpi"><div><div class="label">Irizze</div><div class="val">₱722.69</div><div class="sub">150 unique · $11.25 · no advance</div></div></div>
+          <div class="card kpi"><div><div class="label">Pending Payroll Total</div><div class="val" id="kpiPendingPayroll">₱1,331.89</div><div class="sub" id="kpiPendingPayrollSub">Human staff only · current cutoff</div></div></div>
+          <div class="card kpi"><div><div class="label">Julius</div><div class="val" id="kpiJuliusPay">₱609.20</div><div class="sub" id="kpiJuliusPaySub">334 unique · $25.05 · ₱1,609.20 − ₱1,000 advance · 337 rows</div></div></div>
+          <div class="card kpi"><div><div class="label">Irizze</div><div class="val" id="kpiIrizzePay">₱722.69</div><div class="sub" id="kpiIrizzePaySub">150 unique · $11.25 · no advance</div></div></div>
         </div>
-        <div class="tablewrap"><table>
+        <p class="hint" id="payrollCutoffHint">Active cutoff loads after Owner sign-in. Mark Paid stays a manual Owner action.</p>
+        <div class="stafftools">
+          <button class="btn ghost" type="button" id="payrollRefreshBtn">Refresh payroll</button>
+        </div>
+        <h2 style="margin-top:8px">Pending Payroll</h2>
+        <p class="hint">Each staff row has its own Mark Paid button, including mid-cutoff. Testers are excluded from human payroll.</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Staff</th><th>Handle</th><th>Amount</th><th>Cutoff</th><th></th></tr></thead>
+            <tbody id="pendingPayrollBody"></tbody>
+          </table>
+        </div>
+        <div class="tablewrap" style="margin-top:12px"><table>
           <thead><tr><th>Duplicate earning ID</th><th>Staff</th><th>Product</th><th>Lane</th><th>Tracker row</th></tr></thead>
           <tbody>
             <tr><td>VID-3ae31bd460</td><td>Julius</td><td>Double Sided Steel Sponge 5pcs Set</td><td>Bahay</td><td>538</td></tr>
@@ -395,7 +415,16 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         </table></div>
         <p class="note"><b>Conflict list.</b> ₱1,331.89 = live unique pending upload earnings for Julius and Irizze after the advance. $38.85 = 518 non-void Earnings rows × $0.075 as of the Dec 24 metrics note, counting duplicates and rows since marked paid — row-count total, not payable. ₱870.01 = MASTER-INDEX Dec 23–24 figure that cannot be reproduced from live Earnings, Payments, or Sessions. Stale. Do not pay from it.</p>
         <p>Previous cutoff paid Dec 25: Julius link $12.00 · Irizze link $10.11 · Maica link $1.48 · Maica upload backfill $1.05 · Mimipot upload backfill $1.275. Maica and Mimipot pending now 0.</p>
-        <p><button class="btn hold locked" type="button" disabled>Mark Paid — LOCKED / HELD</button></p>
+      </article>
+      <article class="card" style="margin-top:12px">
+        <h2>Paid History</h2>
+        <p class="hint">Owner-confirmed payouts for this browser, with exact PH timestamps (UTC+8). Early / Mid-Cutoff appears when paid before cutoff end.</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Staff Name</th><th>Amount Paid</th><th>Exact PH Timestamp</th><th>Cutoff Reference</th><th>Status</th></tr></thead>
+            <tbody id="paidHistoryBody"></tbody>
+          </table>
+        </div>
       </article>
     </section>
 
@@ -427,7 +456,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       </article>
       <article class="card">
         <h2>Work logs</h2>
-        <p class="hint">Sessions are editable: Start, End, and Paid H:MM. Totals refresh after save or delete. Mark Paid stays locked.</p>
+        <p class="hint">Sessions are editable: Start, End, and Paid H:MM. Totals refresh after save or delete. Mark Paid is a manual Owner action on the Payroll tab.</p>
         <div class="stafftools">
           <select id="logStaffFilter"><option value="">All staff</option></select>
           <select id="logTabFilter">
@@ -821,7 +850,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 <script>
 (function(){
   var API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
-  var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1, ownerStaffTelemetry:1};
+  var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1, ownerStaffTelemetry:1, ownerPayroll:1};
   var SNAPSHOT_STAFF = [
     {name:'Julius', approved:334},
     {name:'Irizze', approved:150},
@@ -1382,12 +1411,373 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     });
   }
 
+  var PHP_PER_USD = 64.2395;
+  var PAYROLL_STORE = 'ownerPayrollPaid.v1';
+  var TESTER_EMAIL_HASHES = {'6e6d98c08d3e2e0696aee78dc64b1490250074fbe373abebd10a1e46c11aec29':1};
+  var SNAPSHOT_PENDING = [
+    {handle:'julius', name:'Julius', amountPhp:609.20, note:'334 unique · after advance'},
+    {handle:'irizze', name:'Irizze', amountPhp:722.69, note:'150 unique · no advance'},
+    {handle:'maica', name:'Maica', amountPhp:0, note:'pending now 0'},
+    {handle:'mimipot', name:'Mimipot', amountPhp:0, note:'pending now 0'}
+  ];
+  var payrollPending = [];
+  var payrollPaid = [];
+  var payrollLiveEmails = {};
+  var payrollBusy = false;
+  var payrollLoaded = false;
+  var payrollSeq = 0;
+
+  function pesoPay(n){
+    return '₱' + Number(n||0).toLocaleString('en-PH',{minimumFractionDigits:2, maximumFractionDigits:2});
+  }
+  function manilaParts(d){
+    var src = d || new Date();
+    var fmt = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false, weekday:'short'});
+    var map = {};
+    fmt.formatToParts(src).forEach(function(p){ map[p.type] = p.value; });
+    var hour = map.hour === '24' ? '00' : map.hour;
+    return {year:+map.year, month:+map.month, day:+map.day, hour:+hour, minute:+map.minute, weekday:map.weekday};
+  }
+  function weekdayIndex(label){
+    return {Sun:0, Mon:1, Tue:2, Wed:3, Thu:4, Fri:5, Sat:6}[label] || 0;
+  }
+  function pad2(n){ return ('0'+n).slice(-2); }
+  function ymd(y,m,d){ return y+'-'+pad2(m)+'-'+pad2(d); }
+  function addDaysYmd(y,m,d,delta){
+    var utc = Date.UTC(y, m-1, d+delta);
+    var x = new Date(utc);
+    return {year:x.getUTCFullYear(), month:x.getUTCMonth()+1, day:x.getUTCDate()};
+  }
+  function manilaWallMs(y,m,d,hh,mm){
+    return Date.UTC(y, m-1, d, hh-8, mm, 0);
+  }
+  function activeCutoff(){
+    var p = manilaParts();
+    var dow = weekdayIndex(p.weekday);
+    var daysSinceMon = (dow+6)%7;
+    var start = addDaysYmd(p.year, p.month, p.day, -daysSinceMon);
+    if(dow===1 && (p.hour < 0 || (p.hour===0 && p.minute < 1))){
+      start = addDaysYmd(start.year, start.month, start.day, -7);
+    }
+    var end = addDaysYmd(start.year, start.month, start.day, 6);
+    var startMs = manilaWallMs(start.year, start.month, start.day, 0, 1);
+    var endMs = manilaWallMs(end.year, end.month, end.day, 23, 59) + 59999;
+    var key = ymd(start.year, start.month, start.day);
+    var ref = 'Mon '+key+' 00:01 PH – Sun '+ymd(end.year, end.month, end.day)+' 23:59 PH';
+    return {key:key, ref:ref, startMs:startMs, endMs:endMs, ended: Date.now() > endMs};
+  }
+  function phStampNow(){
+    var p = manilaParts();
+    return ymd(p.year, p.month, p.day)+' '+pad2(p.hour)+':'+pad2(p.minute)+' PH';
+  }
+  function staffHandle(name, fallback){
+    var h = String(name||fallback||'staff').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    return h || 'staff';
+  }
+  function isTesterName(name){
+    return /\(test\)|\btester\b/i.test(String(name||''));
+  }
+  function readPaidStore(){
+    try{
+      var raw = localStorage.getItem(PAYROLL_STORE);
+      var data = raw ? JSON.parse(raw) : {};
+      return (data && typeof data === 'object') ? data : {};
+    }catch(e){ return {}; }
+  }
+  function writePaidStore(data){
+    try{ localStorage.setItem(PAYROLL_STORE, JSON.stringify(data||{})); }catch(e){}
+  }
+  function paidRecordsForCutoff(cutoffKey){
+    var store = readPaidStore();
+    var bucket = store[cutoffKey] && typeof store[cutoffKey] === 'object' ? store[cutoffKey] : {};
+    return Object.keys(bucket).map(function(id){ return bucket[id]; }).filter(Boolean);
+  }
+  function isPaidRecord(row, paidList){
+    return paidList.some(function(p){
+      return (p.staffId && row.staffId && p.staffId === row.staffId) || (p.handle && row.handle && p.handle === row.handle);
+    });
+  }
+  function persistPaidLocal(record){
+    var store = readPaidStore();
+    if(!store[record.cutoffKey] || typeof store[record.cutoffKey] !== 'object') store[record.cutoffKey] = {};
+    var id = record.staffId || record.handle;
+    store[record.cutoffKey][id] = {
+      staffId: record.staffId || '',
+      handle: record.handle,
+      name: record.name,
+      amountPhp: record.amountPhp,
+      paidAt: record.paidAt,
+      cutoffKey: record.cutoffKey,
+      cutoffRef: record.cutoffRef,
+      early: !!record.early
+    };
+    writePaidStore(store);
+  }
+  function persistPaidRemote(record, email){
+    try{
+      if(!email) return Promise.resolve({ok:false, fallback:true});
+      return api('markPaid', {
+        staffEmail: email,
+        cutoffKey: record.cutoffKey,
+        expectedAmount: record.amountPhp,
+        earlyMidCutoff: !!record.early,
+        paidAtPH: record.paidAt,
+        staffHandle: record.handle
+      }).then(function(r){
+        if(r && r.ok) return r;
+        return {ok:false, fallback:true, error:(r && r.error) || 'backend unavailable'};
+      }).catch(function(){
+        return {ok:false, fallback:true};
+      });
+    }catch(e){
+      return Promise.resolve({ok:false, fallback:true});
+    }
+  }
+  function hashEmail(email){
+    var clean = String(email||'').trim().toLowerCase();
+    if(!clean) return Promise.resolve('');
+    return sha256Hex(clean).catch(function(){ return ''; });
+  }
+  function excludedFromHumanPayroll(staff, emailHash){
+    if(!staff) return true;
+    if(staff.isTest || staff.isOwner) return true;
+    if(isTesterName(staff.name)) return true;
+    if(emailHash && (emailHash === OWNER_EMAIL_HASH || TESTER_EMAIL_HASHES[emailHash])) return true;
+    return false;
+  }
+  function snapshotPendingRows(){
+    return SNAPSHOT_PENDING.filter(function(s){ return Number(s.amountPhp) > 0; }).map(function(s){
+      return {
+        staffId: s.handle,
+        handle: s.handle,
+        name: s.name,
+        amountPhp: Number(s.amountPhp)||0,
+        note: s.note || '',
+        email: ''
+      };
+    });
+  }
+  function liveAmountPhp(staff){
+    var pay = staff.payroll || {};
+    var pending = staff.pendingPayment || pay.pendingPayment || {};
+    var usd = pending.amount != null ? Number(pending.amount) : (pay.amountDue != null ? Number(pay.amountDue) : (staff.payrollDue != null ? Number(staff.payrollDue) : null));
+    if(usd == null || isNaN(usd)) return null;
+    if(usd > 200) return Math.round(usd*100)/100;
+    return Math.round(usd * PHP_PER_USD * 100)/100;
+  }
+  function mergePayrollRows(liveStaff){
+    var byHandle = {};
+    snapshotPendingRows().forEach(function(row){ byHandle[row.handle] = row; });
+    (liveStaff||[]).forEach(function(s){
+      var name = s.name || s.holder || 'Staff';
+      var handle = staffHandle(name);
+      var amount = liveAmountPhp(s);
+      var existing = byHandle[handle];
+      if(existing){
+        if(amount != null && amount > 0 && existing.amountPhp <= 0) existing.amountPhp = amount;
+        existing.email = s.email || existing.email || '';
+        existing.name = name || existing.name;
+      } else if(amount != null && amount > 0){
+        byHandle[handle] = {staffId:handle, handle:handle, name:name, amountPhp:amount, note:'Live payroll', email:s.email||''};
+      } else if(SNAPSHOT_PENDING.some(function(x){ return x.handle===handle; })){
+        byHandle[handle] = {staffId:handle, handle:handle, name:name, amountPhp:0, note:'pending now 0', email:s.email||''};
+      }
+    });
+    return Object.keys(byHandle).map(function(k){ return byHandle[k]; });
+  }
+  function applyPaidFilter(rows, cutoff){
+    var paid = paidRecordsForCutoff(cutoff.key);
+    payrollPaid = paid.slice().sort(function(a,b){ return String(b.paidAt||'').localeCompare(String(a.paidAt||'')); });
+    payrollPending = rows.filter(function(row){
+      return Number(row.amountPhp) > 0 && !isPaidRecord(row, paid);
+    });
+  }
+  function renderPayroll(){
+    var cutoff = activeCutoff();
+    var hint = document.getElementById('payrollCutoffHint');
+    var pendingBody = document.getElementById('pendingPayrollBody');
+    var paidBody = document.getElementById('paidHistoryBody');
+    var totalEl = document.getElementById('kpiPendingPayroll');
+    var totalSub = document.getElementById('kpiPendingPayrollSub');
+    if(!pendingBody || !paidBody) return;
+    if(hint){
+      hint.textContent = 'Active cutoff: '+cutoff.ref+(cutoff.ended ? ' · cutoff ended' : ' · mid-cutoff, early Mark Paid allowed')+'. Manual Owner confirmation required.';
+    }
+    var total = payrollPending.reduce(function(sum, row){ return sum + (Number(row.amountPhp)||0); }, 0);
+    if(totalEl) totalEl.textContent = pesoPay(total);
+    if(totalSub) totalSub.textContent = payrollPending.length + ' staff pending · cutoff '+cutoff.key;
+    var julius = payrollPending.filter(function(r){ return r.handle==='julius'; })[0];
+    var irizze = payrollPending.filter(function(r){ return r.handle==='irizze'; })[0];
+    var jEl = document.getElementById('kpiJuliusPay');
+    var iEl = document.getElementById('kpiIrizzePay');
+    var jSub = document.getElementById('kpiJuliusPaySub');
+    var iSub = document.getElementById('kpiIrizzePaySub');
+    if(jEl) jEl.textContent = julius ? pesoPay(julius.amountPhp) : '₱0.00';
+    if(iEl) iEl.textContent = irizze ? pesoPay(irizze.amountPhp) : '₱0.00';
+    if(jSub) jSub.textContent = julius ? (julius.note || 'Pending this cutoff') : 'Paid or cleared this cutoff';
+    if(iSub) iSub.textContent = irizze ? (irizze.note || 'Pending this cutoff') : 'Paid or cleared this cutoff';
+    if(!payrollPending.length){
+      pendingBody.innerHTML = '<tr><td colspan="5" class="payrollEmpty">No pending human payroll for this cutoff.</td></tr>';
+    } else {
+      pendingBody.innerHTML = payrollPending.map(function(row){
+        return '<tr data-handle="'+esc(row.handle)+'">'+
+          '<td><b>'+esc(row.name)+'</b></td>'+
+          '<td>'+esc(row.handle)+'</td>'+
+          '<td>'+esc(pesoPay(row.amountPhp))+'</td>'+
+          '<td>'+esc(cutoff.ref)+'</td>'+
+          '<td><button class="btn pay" type="button" data-markpaid="'+esc(row.handle)+'">Mark Paid</button></td>'+
+        '</tr>';
+      }).join('');
+    }
+    if(!payrollPaid.length){
+      paidBody.innerHTML = '<tr><td colspan="5" class="payrollEmpty">No owner-confirmed payouts yet for this cutoff.</td></tr>';
+    } else {
+      paidBody.innerHTML = payrollPaid.map(function(row){
+        return '<tr>'+
+          '<td><b>'+esc(row.name)+'</b></td>'+
+          '<td>'+esc(pesoPay(row.amountPhp))+'</td>'+
+          '<td>'+esc(row.paidAt)+'</td>'+
+          '<td>'+esc(row.cutoffRef)+'</td>'+
+          '<td>'+(row.early ? '<span class="pill early">Early / Mid-Cutoff</span>' : '<span class="pill good">Paid</span>')+'</td>'+
+        '</tr>';
+      }).join('');
+    }
+    pendingBody.querySelectorAll('[data-markpaid]').forEach(function(btn){
+      btn.onclick = function(){ openMarkPaidModal(btn.getAttribute('data-markpaid')); };
+    });
+  }
+  function openMarkPaidModal(handle){
+    if(!signedIn() || payrollBusy) return;
+    var row = payrollPending.filter(function(r){ return r.handle === handle; })[0];
+    if(!row) return;
+    var cutoff = activeCutoff();
+    var early = !cutoff.ended;
+    var back = document.createElement('div');
+    back.className = 'modalback paymodal';
+    back.innerHTML = '<div class="modalbox" role="dialog" aria-modal="true" aria-labelledby="markPaidTitle">'+
+      '<h3 id="markPaidTitle">Confirm Mark Paid</h3>'+
+      '<p>This records one manual Owner payout. It is never automated.</p>'+
+      '<dl class="paygrid">'+
+        '<dt>Staff</dt><dd id="markPaidStaff">'+esc(row.name)+' · '+esc(row.handle)+'</dd>'+
+        '<dt>Payout amount</dt><dd id="markPaidAmount">'+esc(pesoPay(row.amountPhp))+'</dd>'+
+        '<dt>Cutoff reference</dt><dd id="markPaidCutoff">'+esc(cutoff.ref)+'</dd>'+
+      '</dl>'+
+      (early ? '<div class="earlynote" id="markPaidEarly">Early / Mid-Cutoff</div>' : '')+
+      '<div class="modalbtns">'+
+        '<button class="btn ghost" data-m="no" type="button">Cancel</button>'+
+        '<button class="btn blue" data-m="yes" type="button">Confirm Mark Paid</button>'+
+      '</div></div>';
+    document.body.appendChild(back);
+    function close(){ if(back.parentNode) back.remove(); }
+    back.addEventListener('click', function(e){ if(e.target===back) close(); });
+    back.querySelector('[data-m="no"]').onclick = close;
+    back.querySelector('[data-m="yes"]').onclick = function(){
+      close();
+      confirmMarkPaid(row, cutoff, early);
+    };
+  }
+  function confirmMarkPaid(row, cutoff, early){
+    if(!signedIn() || payrollBusy) return;
+    payrollBusy = true;
+    var record = {
+      staffId: row.staffId || row.handle,
+      handle: row.handle,
+      name: row.name,
+      amountPhp: Number(row.amountPhp)||0,
+      paidAt: phStampNow(),
+      cutoffKey: cutoff.key,
+      cutoffRef: cutoff.ref,
+      early: !!early
+    };
+    payrollSeq++;
+    persistPaidLocal(record);
+    payrollPending = payrollPending.filter(function(r){ return r.handle !== row.handle; });
+    payrollPaid = [record].concat(payrollPaid.filter(function(p){ return p.handle !== row.handle; }));
+    renderPayroll();
+    persistPaidRemote(record, row.email || payrollLiveEmails[row.handle] || '').then(function(remote){
+      payrollBusy = false;
+      if(remote && remote.ok) toast('Marked paid · '+record.name+' · '+pesoPay(record.amountPhp), true);
+      else toast('Marked paid locally · backend payroll action unavailable', true);
+    }).catch(function(){
+      payrollBusy = false;
+      toast('Marked paid locally · backend payroll action unavailable', true);
+    });
+  }
+  function loadPayroll(){
+    if(!signedIn()){
+      payrollPending = [];
+      payrollPaid = [];
+      renderPayroll();
+      return Promise.resolve();
+    }
+    var cutoff = activeCutoff();
+    var seq = ++payrollSeq;
+    return Promise.all([
+      api('ownerPayroll').catch(function(){ return null; }),
+      api('ownerView').catch(function(){ return null; })
+    ]).then(function(res){
+      var live = [];
+      if(res[0] && res[0].ok && Array.isArray(res[0].staff)) live = res[0].staff;
+      if(res[1] && res[1].ok && Array.isArray(res[1].staff)){
+        var names = {};
+        res[1].staff.forEach(function(s){ names[String(s.email||'').toLowerCase()] = s; });
+        live = (live.length ? live : res[1].staff).map(function(s){
+          var extra = names[String(s.email||'').toLowerCase()] || {};
+          return Object.assign({}, extra, s, {name: extra.name || s.name, email: s.email || extra.email});
+        });
+      }
+      return Promise.all(live.map(function(s){
+        return hashEmail(s.email).then(function(hex){
+          return {staff:s, hash:hex};
+        });
+      })).then(function(mapped){
+        payrollLiveEmails = {};
+        var kept = [];
+        mapped.forEach(function(item){
+          var s = item.staff;
+          if(item.hash && isTesterName(s.name)) TESTER_EMAIL_HASHES[item.hash] = 1;
+          if(excludedFromHumanPayroll(s, item.hash)) return;
+          var handle = staffHandle(s.name || s.holder);
+          if(s.email) payrollLiveEmails[handle] = s.email;
+          kept.push(s);
+        });
+        var rows = mergePayrollRows(kept);
+        return Promise.all(rows.map(function(row){
+          var email = row.email || payrollLiveEmails[row.handle] || '';
+          return hashEmail(email).then(function(hex){
+            row.staffId = hex || row.handle;
+            row.email = email;
+            return row;
+          });
+        })).then(function(hashed){
+          var visible = hashed.filter(function(row){
+            return !excludedFromHumanPayroll(row, row.staffId !== row.handle ? row.staffId : '');
+          });
+          if(seq !== payrollSeq) return;
+          applyPaidFilter(visible, cutoff);
+          payrollLoaded = true;
+          renderPayroll();
+        });
+      });
+    }).catch(function(){
+      if(seq !== payrollSeq) return;
+      applyPaidFilter(snapshotPendingRows(), cutoff);
+      payrollLoaded = true;
+      renderPayroll();
+    });
+  }
+
   function unlockOwner(){
     role = 'owner';
     saveSession();
     showDashboard();
     renderAll();
     if(currentView === 'stafflogs') loadLive();
+    if(currentView === 'payroll') loadPayroll();
+    else {
+      applyPaidFilter(snapshotPendingRows(), activeCutoff());
+      renderPayroll();
+    }
   }
   function restoreSession(){
     showGate(false);
@@ -1441,11 +1831,16 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   document.getElementById('logRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLogs(); });
   document.getElementById('logStaffFilter').addEventListener('change', renderLogs);
   document.getElementById('logTabFilter').addEventListener('change', function(){ editingRow = -1; loadLogs(); });
+  document.getElementById('payrollRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadPayroll(); });
   document.addEventListener('owner-view', function(e){
     currentView = e.detail || 'overview';
     if(currentView === 'stafflogs'){
       if(signedIn()) loadLive();
       else renderAll();
+    }
+    if(currentView === 'payroll'){
+      if(signedIn()) loadPayroll();
+      else renderPayroll();
     }
   });
 
