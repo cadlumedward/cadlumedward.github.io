@@ -202,6 +202,25 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 .refbadge{display:inline-flex;align-items:center;background:#EEF2FF;color:#3730A3;border:1px solid #C7D2FE;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800;margin-left:8px;vertical-align:middle}
 #workspaceApiPill.warn{background:#FFF7ED;border-color:#FED7AA;color:#9A3412}
 #workspaceApiPill.good{background:#E9F9EF;border-color:#BBF7D0;color:#15803D}
+#view-stafflogs,#view-staffroles{width:100%;max-width:100%}
+#view-stafflogs .card,#view-staffroles .card{width:100%;max-width:100%;min-width:0}
+#view-stafflogs .tablewrap,#view-staffroles .tablewrap{overflow-x:auto;width:100%;max-width:100%}
+#staffHoursTable{width:100%;min-width:860px}
+#staffRolesTable{width:100%;min-width:0}
+#staffRolesTable .roledrop{min-width:120px}
+#staffHoursTable th,#staffHoursTable td,#staffRolesTable th,#staffRolesTable td{white-space:nowrap}
+.staffdatebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.staffdatebar .lbl{color:var(--muted);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.staffdatepills{display:flex;flex-wrap:wrap;gap:8px}
+.staffdatepills button{background:#EEF2F8;color:var(--muted);border:0;border-radius:999px;padding:8px 12px;font-weight:700}
+.staffdatepills button.active{background:var(--blue);color:#fff}
+.staffdaterange{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.staffdatebar input[type=date]{height:38px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font:inherit;background:#fff}
+.staffdatebar .periodtot{color:var(--text);font-size:12.5px;font-weight:700;flex:1 1 220px}
+.liveApiDiagnostic{margin:0 0 12px;font-size:12.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.liveApiDiagnostic.err{color:#B91C1C;font-weight:700}
+.wsbadge{display:inline-flex;align-items:center;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:800;background:#E8F0FF;color:#1D4ED8}
+.wsbadge.rem{background:#FFF1E6;color:#C2410C}
 @media (max-width:860px){
   .aitable{display:none}
   .aicards{display:grid}
@@ -254,6 +273,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       <button data-view="accounts"><span class="ico">☺</span>Accounts (3 Muse / 3 Claude)</button>
       <button data-view="payroll"><span class="ico">₱</span>Payroll</button>
       <button data-view="stafflogs"><span class="ico">☷</span>Staff &amp; Work Logs</button>
+      <button data-view="staffroles"><span class="ico">☰</span>Staff Roles</button>
       <button data-view="links"><span class="ico">🔗</span>Product Links (Reference)</button>
       <button data-view="aioffice"><span class="ico">⌘</span>AI Office &amp; Triggers</button>
       <button data-view="reports"><span class="ico">▤</span>Reports &amp; EOD</button>
@@ -568,17 +588,33 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         <article class="card kpi"><div><div class="label">Total Approved</div><div class="val" id="kpiApproved">484</div><div class="sub" id="kpiApprovedSub">Julius 334 · Irizze 150 · Dec 25 unique upload snapshot</div></div><div class="iconbadge ib-green">✓</div></article>
       </div>
       <article class="card" style="margin-bottom:12px">
-        <h2>Staff roles, presence &amp; hours</h2>
+        <h2>Staff presence &amp; hours</h2>
         <p class="hint" id="staffTableHint">Signed out: verified Dec 25 names and approved unique counts only. Finished Tasks and Audited stay labeled unavailable until live owner data loads.</p>
+        <p class="liveApiDiagnostic" id="liveApiDiagnostic" hidden></p>
+        <div class="staffdatebar" id="staffDateFilter">
+          <span class="lbl">Weekly Date Filter</span>
+          <div class="staffdatepills" id="staffDatePills">
+            <button type="button" data-range="thisweek">This Week (Mon–Sun PH)</button>
+            <button type="button" data-range="lastweek">Last Week</button>
+            <button type="button" class="active" data-range="all">All Time</button>
+          </div>
+          <span class="staffdaterange">
+            <label class="lbl" for="staffDateFrom">From</label>
+            <input id="staffDateFrom" type="date">
+            <label class="lbl" for="staffDateTo">To</label>
+            <input id="staffDateTo" type="date">
+          </span>
+          <span class="periodtot" id="staffPeriodTotals">Period hours — · 0 rows</span>
+        </div>
         <div class="stafftools">
           <input id="staffSearch" type="search" placeholder="Filter staff">
           <button class="btn ghost" type="button" id="staffRefreshBtn">Refresh</button>
           <button class="btn ghost hidden" type="button" id="retryLiveDataBtn">Retry Live Data</button>
           <button class="btn blue hidden" type="button" id="reconnectLiveDataBtn">Reconnect Live Data</button>
         </div>
-        <div class="tablewrap">
-          <table>
-            <thead><tr><th>Staff</th><th>Role</th><th>Presence</th><th>Session</th><th>Today</th><th>Week</th><th>Total</th><th>Finished Tasks</th><th>Audited</th><th>Approved</th></tr></thead>
+        <div class="tablewrap" id="staffHoursWrap">
+          <table id="staffHoursTable">
+            <thead><tr><th>Staff</th><th>Presence</th><th>Session</th><th>Today</th><th>Week</th><th>Total</th><th>Finished</th><th>Audited</th><th>Approved</th></tr></thead>
             <tbody id="staffHoursBody"></tbody>
           </table>
         </div>
@@ -600,10 +636,22 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         </div>
         <div id="ownerLogsHost"><p class="note">Sign in as Owner to check and edit work logs.</p></div>
       </article>
-      <article class="card" style="margin-top:12px">
-        <h2>Staff output timestamps &amp; usage</h2>
-        <p class="hint">Exact PH time (UTC+8) from live submission records when available. Local staff telemetry is used only as a fallback. Missing times stay labeled Not yet recorded.</p>
-        <div id="staffActivityHost"><p class="note">Sign in as Owner to see per-staff submission times, most-used lane, and tab visits.</p></div>
+    </section>
+
+    <section class="view" id="view-staffroles">
+      <article class="card">
+        <h2>Staff Roles</h2>
+        <p class="hint">Staff name, workspace, and role. Changes save immediately.</p>
+        <p class="liveApiDiagnostic" id="staffRolesApiDiagnostic" data-live-diagnostic="staffroles" hidden></p>
+        <div class="stafftools">
+          <button class="btn ghost" type="button" id="staffRolesRefreshBtn">Refresh</button>
+        </div>
+        <div class="tablewrap" id="staffRolesWrap">
+          <table id="staffRolesTable">
+            <thead><tr><th>Staff Name</th><th>Workspace</th><th>Role</th></tr></thead>
+            <tbody id="staffRolesBody"></tbody>
+          </table>
+        </div>
       </article>
     </section>
 
@@ -949,8 +997,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       pill.classList.add('warn');
     } else if(window.OWNER_LIVE_LOADING || st.edward === 'pending' || st.rem === 'pending'){
       pill.textContent = 'Workspaces loading…';
-    } else {
+    } else if(st.edward === 'timeout' || st.rem === 'timeout'){
       pill.textContent = 'Live Timeout — Click Retry';
+      pill.classList.add('warn');
+    } else {
+      pill.textContent = 'Live Error — Click Retry';
       pill.classList.add('warn');
     }
   }
@@ -1520,7 +1571,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 (function(){
   var API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
   var REM_API = 'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec';
-  var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1, ownerStaffTelemetry:1, ownerPayroll:1, getQueue:1};
+  var IDEMPOTENT = {ownerView:1, ownerTotals:1, ownerLogs:1, ownerVideos:1, myStats:1, ownerPayroll:1, getQueue:1};
   var SNAPSHOT_STAFF = [
     {name:'Julius', approved:334},
     {name:'Irizze', approved:150},
@@ -1543,10 +1594,13 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   var videosByEmail = {};
   var videoMetrics = null;
   var logRows = [];
-  var insertionRows = [];
-  var videoRows = [];
-  var remoteTelemetry = {};
+  var staffRoleRows = [];
   var logTab = 'Sessions';
+  var staffDatePreset = 'all';
+  var staffDateFrom = '';
+  var staffDateTo = '';
+  var liveLoadPromise = null;
+  var liveApiNotes = [];
   var editingRow = -1;
   window.OWNER_EDITING_ROW = -1;
   function setEditingRow(n){ editingRow = n; window.OWNER_EDITING_ROW = n; }
@@ -1800,7 +1854,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     OWNER_LEGACY_SESSION_KEYS.forEach(function(k){ try{ sessionStorage.removeItem(k); }catch(e){} });
   }
   function wipeDashboardDom(){
-    ['staffHoursBody','ownerLogsHost','staffActivityHost','aiOfficeBody','aiOfficeCards','pendingPayrollBody','paidHistoryBody','ownerLinksBody'].forEach(function(id){
+    ['staffHoursBody','staffRolesBody','ownerLogsHost','aiOfficeBody','aiOfficeCards','pendingPayrollBody','paidHistoryBody','ownerLinksBody'].forEach(function(id){
       var el = document.getElementById(id);
       if(el) el.innerHTML = '';
     });
@@ -1808,7 +1862,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function clearSession(){
     try{ localStorage.removeItem(OWNER_SESSION_KEY); }catch(e){}
     clearLegacyOwnerKeys();
-    token=''; remToken=''; role=''; staffRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; insertionRows=[]; videoRows=[]; remoteTelemetry={}; ownerLinkRows=[]; ownerTagRows=[];
+    token=''; remToken=''; role=''; staffRows=[]; staffRoleRows=[]; totalsByEmail={}; videosByEmail={}; videoMetrics=null; logRows=[]; ownerLinkRows=[]; ownerTagRows=[]; liveApiNotes=[]; liveLoadPromise=null;
     try{ localStorage.removeItem('ownerDashRemTok'); }catch(e){}
     payrollPending=[]; payrollPaid=[]; payrollLiveEmails={};
     wipeDashboardDom();
@@ -1875,6 +1929,54 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function dash(v){ return v==null ? 'Unavailable' : String(v); }
   function hoursCell(v){ return v==null ? 'Unavailable' : fmtHMM(v); }
 
+  function roleSelectHtml(s){
+    if(signedIn() && s.email){
+      return '<select class="roledrop" data-email="'+esc(s.email)+'" data-workspace="'+esc(s.workspace||'edward')+'">'+
+          '<option value="qa_labeler"'+(roleDropdownValue(s.jobRole)==='qa_labeler'?' selected':'')+'>QA Labeler</option>'+
+          '<option value="capturer"'+(roleDropdownValue(s.jobRole)==='capturer'?' selected':'')+'>Capturer</option>'+
+          '<option value="qa_labeler,capturer"'+(roleDropdownValue(s.jobRole)==='qa_labeler,capturer'?' selected':'')+'>Both</option>'+
+          '<option value="none"'+(roleDropdownValue(s.jobRole)==='none'?' selected':'')+'>No Role</option>'+
+        '</select>';
+    }
+    if(signedIn()){
+      if(window.OWNER_ROLES_LOADING || window.OWNER_LIVE_LOADING) return '<span class="note">Loading live roles…</span>';
+      if(!hasLiveToken() || liveAuthRejected) return '<button class="btn ghost role-reconnect" type="button">Refresh live session</button>';
+      return '<button class="btn ghost role-retry" type="button">Retry live load</button>';
+    }
+    return '<span class="note">Sign in to change</span>';
+  }
+  function bindRoleControls(root){
+    if(!root) return;
+    root.querySelectorAll('.roledrop').forEach(function(sel){
+      sel.onchange = function(){ saveRole(sel.getAttribute('data-email'), sel); };
+    });
+    root.querySelectorAll('.role-reconnect').forEach(function(btn){
+      btn.onclick = function(){ openOwnerLoginModal(); };
+    });
+    root.querySelectorAll('.role-retry').forEach(function(btn){
+      btn.onclick = function(){ if(currentView === 'staffroles') loadStaffRoles(); else loadLive(); };
+    });
+  }
+  function workspaceBadge(ws){
+    var rem = (ws || 'edward') === 'rem';
+    return '<span class="wsbadge'+(rem?' rem':'')+'">'+(rem ? 'REM' : 'Edward')+'</span>';
+  }
+  function renderStaffRoles(){
+    var body = document.getElementById('staffRolesBody');
+    if(!body) return;
+    var sourceRows = (staffRoleRows && staffRoleRows.length) ? staffRoleRows : ((staffRows && staffRows.length) ? staffRows : snapshotRows());
+    var rows = sourceRows.filter(function(s){ return inWorkspace(s.workspace); });
+    if(!rows.length){ body.innerHTML = '<tr><td colspan="3">No staff in this workspace.</td></tr>'; return; }
+    body.innerHTML = rows.map(function(s){
+      return '<tr>'+
+        '<td><b>'+esc(s.name)+'</b></td>'+
+        '<td>'+workspaceBadge(s.workspace)+'</td>'+
+        '<td>'+roleSelectHtml(s)+'</td>'+
+      '</tr>';
+    }).join('');
+    bindRoleControls(body);
+  }
+
   function renderStaffTable(){
     var q = (document.getElementById('staffSearch').value || '').toLowerCase();
     var sourceRows = (staffRows && staffRows.length) ? staffRows : snapshotRows();
@@ -1882,27 +1984,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       return inWorkspace(s.workspace) && (!q || String(s.name).toLowerCase().indexOf(q) >= 0);
     });
     var body = document.getElementById('staffHoursBody');
-    if(!rows.length){ body.innerHTML = '<tr><td colspan="10">No staff match this filter.</td></tr>'; return; }
+    if(!rows.length){ body.innerHTML = '<tr><td colspan="9">No staff match this filter.</td></tr>'; return; }
     body.innerHTML = rows.map(function(s){
-      var roleCell;
-      if(signedIn() && s.email){
-        roleCell = '<select class="roledrop" data-email="'+esc(s.email)+'" data-workspace="'+esc(s.workspace||'edward')+'">'+
-            '<option value="qa_labeler"'+(roleDropdownValue(s.jobRole)==='qa_labeler'?' selected':'')+'>QA Labeler</option>'+
-            '<option value="capturer"'+(roleDropdownValue(s.jobRole)==='capturer'?' selected':'')+'>Capturer</option>'+
-            '<option value="qa_labeler,capturer"'+(roleDropdownValue(s.jobRole)==='qa_labeler,capturer'?' selected':'')+'>Both</option>'+
-            '<option value="none"'+(roleDropdownValue(s.jobRole)==='none'?' selected':'')+'>No Role</option>'+
-          '</select>';
-      } else if(signedIn()){
-        if(window.OWNER_LIVE_LOADING) roleCell = '<span class="note">Loading live roles…</span>';
-        else if(!hasLiveToken() || liveAuthRejected) roleCell = '<button class="btn ghost role-reconnect" type="button">Refresh live session</button>';
-        else roleCell = '<button class="btn ghost role-retry" type="button">Retry live load</button>';
-      } else {
-        roleCell = '<span class="note">Sign in to change</span>';
-      }
       var pcls = s.presence==='Online'?'on':s.presence==='Idle'?'idle':'off';
       return '<tr>'+
         '<td><b>'+esc(s.name)+'</b></td>'+
-        '<td>'+roleCell+'</td>'+
         '<td><span class="presence '+pcls+'">'+esc(s.presence)+'</span></td>'+
         '<td>'+esc(s.session)+'</td>'+
         '<td>'+hoursCell(s.hoursToday)+'</td>'+
@@ -1913,15 +1999,6 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         '<td>'+dash(s.approved)+'</td>'+
       '</tr>';
     }).join('');
-    body.querySelectorAll('.roledrop').forEach(function(sel){
-      sel.onchange = function(){ saveRole(sel.getAttribute('data-email'), sel); };
-    });
-    body.querySelectorAll('.role-reconnect').forEach(function(btn){
-      btn.onclick = function(){ openOwnerLoginModal(); };
-    });
-    body.querySelectorAll('.role-retry').forEach(function(btn){
-      btn.onclick = function(){ loadLive(); };
-    });
   }
 
   function sumField(rows, key){
@@ -1963,7 +2040,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       ? 'Verified Ready links + approved uploads'
       : 'Julius 334 · Irizze 150 · Dec 25 unique upload snapshot';
     document.getElementById('staffTableHint').textContent = signedIn()
-      ? 'Live ownerView + ownerTotals + ownerVideos. Role changes save immediately with setJobRole.'
+      ? 'Live ownerView + ownerTotals + ownerVideos. KPI cards stay live while the Weekly Date Filter applies to work logs and period totals.'
       : 'Signed out: verified Dec 25 names and approved unique counts only. Finished Tasks and Audited stay labeled unavailable until live owner data loads.';
   }
 
@@ -1984,16 +2061,109 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     return email ? 'Staff' : '—';
   }
 
-  function renderLogs(){
-    var host = document.getElementById('ownerLogsHost');
-    if(!signedIn()){ host.innerHTML = '<p class="note">Owner login required.</p>'; return; }
-    var filter = document.getElementById('logStaffFilter').value;
-    var rows = logRows.filter(function(r){
+  function ymdFromLogValue(v){
+    if(v == null || v === '') return '';
+    var t = String(v).trim();
+    var m = t.match(/^(\d{4}-\d{2}-\d{2})/);
+    if(m) return m[1];
+    var local = dtLocal(t);
+    if(local) return local.slice(0,10);
+    var d = new Date(t);
+    if(!isNaN(d.getTime())){
+      var p = manilaParts(d);
+      return ymd(p.year, p.month, p.day);
+    }
+    return '';
+  }
+  function logRowYmd(row){
+    return ymdFromLogValue(row.login || row.logout || row.time || row.last_seen || row.datetime || row.insertedAt || row.timestamp || row.date);
+  }
+  function weekRangePh(which){
+    var p = manilaParts();
+    var dow = weekdayIndex(p.weekday);
+    var daysSinceMon = (dow+6)%7;
+    var start = addDaysYmd(p.year, p.month, p.day, -daysSinceMon + (which === 'lastweek' ? -7 : 0));
+    var end = addDaysYmd(start.year, start.month, start.day, 6);
+    return {from: ymd(start.year, start.month, start.day), to: ymd(end.year, end.month, end.day)};
+  }
+  function activeStaffDateRange(){
+    if(staffDatePreset === 'thisweek') return weekRangePh('thisweek');
+    if(staffDatePreset === 'lastweek') return weekRangePh('lastweek');
+    if(staffDatePreset === 'custom') return {from: staffDateFrom || '', to: staffDateTo || ''};
+    return {from:'', to:''};
+  }
+  function logInDateRange(row){
+    var range = activeStaffDateRange();
+    if(!range.from && !range.to) return true;
+    var day = logRowYmd(row);
+    if(!day) return staffDatePreset === 'all';
+    if(range.from && day < range.from) return false;
+    if(range.to && day > range.to) return false;
+    return true;
+  }
+  function paidHoursFromLog(row){
+    if(row.paidHours != null && !isNaN(Number(row.paidHours))) return Number(row.paidHours);
+    if(row.hours != null && !isNaN(Number(row.hours))) return Number(row.hours);
+    var mins = parseDur(row.duration);
+    return mins == null ? 0 : mins / 60;
+  }
+  function filteredLogRows(){
+    var filterEl = document.getElementById('logStaffFilter');
+    var filter = filterEl ? filterEl.value : '';
+    return logRows.filter(function(r){
       if(!inWorkspace(r.workspace)) return false;
+      if(!logInDateRange(r)) return false;
       if(!filter) return true;
       var email = String(r.staff || r.email || r.staff_email || r.assignee_email || r.staffEmail || '').toLowerCase();
       return email === filter.toLowerCase();
     });
+  }
+  function renderStaffPeriodTotals(){
+    var el = document.getElementById('staffPeriodTotals');
+    if(!el) return;
+    var rows = signedIn() ? filteredLogRows() : [];
+    var hours = 0;
+    var sessionCount = 0;
+    rows.forEach(function(r){
+      if(logTab === 'Sessions' || r.login || r.duration || r.paidHours != null || r.hours != null){
+        hours += paidHoursFromLog(r);
+        sessionCount++;
+      }
+    });
+    var range = activeStaffDateRange();
+    var label = staffDatePreset === 'all' ? 'All Time' : ((range.from || '…') + ' – ' + (range.to || '…'));
+    el.textContent = label + ' · Period hours ' + (signedIn() ? fmtHMM(hours) : '—') + ' · ' + rows.length + ' rows';
+  }
+  function syncStaffDateInputs(){
+    var fromEl = document.getElementById('staffDateFrom');
+    var toEl = document.getElementById('staffDateTo');
+    var range = activeStaffDateRange();
+    if(fromEl && staffDatePreset !== 'custom') fromEl.value = range.from || '';
+    if(toEl && staffDatePreset !== 'custom') toEl.value = range.to || '';
+    document.querySelectorAll('#staffDatePills button').forEach(function(btn){
+      btn.classList.toggle('active', btn.getAttribute('data-range') === staffDatePreset);
+    });
+  }
+  function applyStaffDatePreset(preset){
+    staffDatePreset = preset || 'all';
+    if(staffDatePreset === 'thisweek' || staffDatePreset === 'lastweek'){
+      var range = weekRangePh(staffDatePreset);
+      staffDateFrom = range.from;
+      staffDateTo = range.to;
+    } else if(staffDatePreset === 'all'){
+      staffDateFrom = '';
+      staffDateTo = '';
+    }
+    syncStaffDateInputs();
+    renderLogs();
+    renderStaffPeriodTotals();
+  }
+
+  function renderLogs(){
+    var host = document.getElementById('ownerLogsHost');
+    if(!signedIn()){ host.innerHTML = '<p class="note">Owner login required.</p>'; renderStaffPeriodTotals(); return; }
+    var rows = filteredLogRows();
+    renderStaffPeriodTotals();
     if(!rows.length){ host.innerHTML = '<p class="note">No logs in this filter.</p>'; return; }
     if(logTab === 'Sessions'){
       host.innerHTML = '<div class="tablewrap"><table><thead><tr><th>Staff</th><th>Start</th><th>End</th><th>Paid H:MM</th><th></th></tr></thead><tbody>'+
@@ -2027,147 +2197,47 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     host.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){ deleteLog(+b.getAttribute('data-del')); }; });
   }
 
-  var ACTIVITY_TABS = [
-    {id:'capturer', label:'Upload Queue'},
-    {id:'queue', label:'Product Links (Reference)'},
-    {id:'shift', label:'My Shift & Earnings'},
-    {id:'sop', label:'SOP'}
-  ];
-  var ACTIVITY_LANES = ['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'];
-
-  function phStampFrom(v){
-    if(v == null || v === '') return '';
-    var t = String(v).trim();
-    if(/ PH$/.test(t) && /\d{4}-\d{2}-\d{2}/.test(t)) return t;
-    var d = new Date(t);
-    if(!isNaN(d.getTime()) && /T|Z|[+-]\d{2}:?\d{2}$/.test(t)){
-      return d.toLocaleString('en-CA',{timeZone:'Asia/Manila', hour12:false}).replace(',','') + ' PH';
+  function exactApiError(label, settled, payload){
+    var viewE = payload || (settled && settled.value) || null;
+    if(viewE && viewE.error) return label + ': ' + String(viewE.error);
+    if(settled && settled.error){
+      var err = settled.error;
+      var msg = (err && (err.message || err.error)) ? (err.message || err.error) : String(err);
+      if(settled.timeout) return label + ': ' + (msg || 'timeout');
+      return label + ': ' + msg;
     }
-    var m = t.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/);
-    if(m) return m[1] + ' ' + (m[2].length === 5 ? m[2] + ':00' : m[2]) + ' PH';
+    if(settled && settled.timeout) return label + ': timeout';
+    if(settled && settled.status === 'rejected' && settled.reason){
+      var reason = settled.reason;
+      return label + ': ' + ((reason && (reason.message || reason.error)) || String(reason));
+    }
+    if(viewE && viewE.ok === false) return label + ': backend returned ok:false';
     return '';
   }
-  function readLocalTelemetry(){
-    try{
-      var raw = localStorage.getItem('budolStaffTelemetry');
-      var data = raw ? JSON.parse(raw) : {};
-      return (data && data.staff && typeof data.staff === 'object') ? data.staff : {};
-    }catch(e){ return {}; }
-  }
-  function staffKeyEmail(row){
-    return String(row.staff || row.email || row.staff_email || row.assignee_email || row.staffEmail || '').toLowerCase();
-  }
-  function mostUsedLane(counts){
-    var best = '', n = 0;
-    ACTIVITY_LANES.forEach(function(lane){
-      var c = Number(counts && counts[lane]) || 0;
-      if(c > n){ n = c; best = lane; }
-    });
-    return n ? {lane:best, count:n} : null;
-  }
-  function tabVisitState(count, max){
-    if(!count) return 'never';
-    if(max > 0 && count <= Math.max(1, Math.floor(max * 0.25))) return 'rare';
-    return 'used';
-  }
-
-  function renderStaffActivity(){
-    var host = document.getElementById('staffActivityHost');
-    if(!host) return;
-    if(!signedIn()){
-      host.innerHTML = '<p class="note">Owner login required.</p>';
-      return;
-    }
-    var rows = (staffRows.length ? staffRows : []).filter(function(s){ return inWorkspace(s.workspace); });
-    if(!rows.length){
-      host.innerHTML = '<p class="note">No staff rows loaded yet.</p>';
-      return;
-    }
-    var local = readLocalTelemetry();
-    Promise.all(rows.map(function(s){
-      return sha256Hex(String(s.email||'').trim().toLowerCase()).then(function(id){
-        return {staff:s, id:id};
-      }).catch(function(){ return {staff:s, id:''}; });
-    })).then(function(mapped){
-      host.innerHTML = '<div class="activitygrid">' + mapped.map(function(item){
-        var s = item.staff;
-        var email = String(s.email||'').toLowerCase();
-        var stamps = [];
-        insertionRows.forEach(function(r){
-          if(staffKeyEmail(r) !== email) return;
-          var at = phStampFrom(r.time || r.datetime || r.insertedAt || r.timestamp);
-          if(at) stamps.push({at:at, kind:'Shopee link', lane:r.page || r.lane || '', source:'live logs'});
-        });
-        videoRows.forEach(function(v){
-          var vEmail = String(v.staffEmail || v.staff || v.email || '').toLowerCase();
-          if(vEmail !== email) return;
-          var at = phStampFrom(v.datetime || v.time || v.uploadedAt);
-          if(at) stamps.push({at:at, kind:'Upload', lane:v.lane || v.category || v.page || '', source:'live videos'});
-        });
-        var tel = (item.id && (remoteTelemetry[item.id] || local[item.id])) || null;
-        if(!stamps.length && tel && Array.isArray(tel.submissions)){
-          tel.submissions.forEach(function(sub){
-            var at = phStampFrom(sub.at);
-            if(at) stamps.push({at:at, kind: sub.kind === 'upload' ? 'Upload' : 'Shopee link', lane:sub.lane || '', source:'local telemetry'});
-          });
-        }
-        stamps.sort(function(a,b){ return String(b.at).localeCompare(String(a.at)); });
-        var stampHtml = stamps.length
-          ? '<ol class="stampList">'+stamps.slice(0,8).map(function(x){
-              return '<li><b>'+esc(x.at)+'</b> · '+esc(x.kind)+(x.lane ? ' · '+esc(x.lane) : '')+' · '+esc(x.source)+'</li>';
-            }).join('')+'</ol>'
-          : '<p class="note"><b>Not yet recorded</b></p>';
-        var laneCounts = {};
-        ACTIVITY_LANES.forEach(function(l){ laneCounts[l] = 0; });
-        if(tel && tel.lanes) ACTIVITY_LANES.forEach(function(l){ laneCounts[l] = Number(tel.lanes[l]) || 0; });
-        stamps.forEach(function(x){ if(laneCounts[x.lane] != null && !(tel && tel.lanes)) laneCounts[x.lane]++; });
-        var topLane = mostUsedLane(laneCounts);
-        var laneHtml = topLane
-          ? '<span class="usebadge lane">Most-used lane: '+esc(topLane.lane)+' · '+topLane.count+'</span>'
-          : '<span class="usebadge never">Most-used lane: Not yet recorded</span>';
-        var tabCounts = {};
-        ACTIVITY_TABS.forEach(function(t){ tabCounts[t.id] = tel && tel.tabs ? (Number(tel.tabs[t.id]) || 0) : 0; });
-        var maxTab = Math.max.apply(null, ACTIVITY_TABS.map(function(t){ return tabCounts[t.id]; }).concat([0]));
-        var tabHtml = ACTIVITY_TABS.map(function(t){
-          var c = tabCounts[t.id];
-          var state = tel ? tabVisitState(c, maxTab) : 'never';
-          var label = !tel ? 'Not yet recorded' : (c ? (state === 'rare' ? 'Rarely visited' : 'Visited') : 'Never visited');
-          return '<span class="usebadge '+(state === 'used' ? '' : state)+'">'+esc(t.label)+' · '+esc(label)+(tel ? ' · '+c : '')+'</span>';
-        }).join('');
-        return '<article class="activitycard"><h3>'+esc(s.name)+'</h3>'+
-          '<p class="note">Submission timestamps (PH time, UTC+8)</p>'+stampHtml+
-          '<div class="badgeRow">'+laneHtml+'</div>'+
-          '<p class="note">Tab usage</p><div class="badgeRow">'+tabHtml+'</div></article>';
-      }).join('') + '</div>';
-    }).catch(function(){
-      host.innerHTML = '<p class="note">Activity view unavailable right now.</p>';
+  function setLiveApiDiagnostic(notes){
+    liveApiNotes = (notes || []).filter(Boolean);
+    var text = liveApiNotes.join(' · ');
+    document.querySelectorAll('.liveApiDiagnostic').forEach(function(el){
+      if(!text){ el.hidden = true; el.textContent = ''; el.classList.remove('err'); return; }
+      el.hidden = false;
+      el.textContent = text;
+      el.classList.add('err');
     });
   }
-
-  function loadStaffActivity(){
-    if(!signedIn()){ renderStaffActivity(); return Promise.resolve(); }
-    return Promise.all([
-      api('ownerLogs', {tab:'Insertions', limit:500}).catch(function(){ return null; }),
-      api('ownerVideos').catch(function(){ return null; }),
-      api('ownerStaffTelemetry').catch(function(){ return null; })
-    ]).then(function(res){
-      insertionRows = (res[0] && res[0].ok && Array.isArray(res[0].rows)) ? res[0].rows : [];
-      videoRows = [];
-      if(res[1] && res[1].ok){
-        ['pending','approved','rejected','duplicates','videos','recent'].forEach(function(k){
-          if(Array.isArray(res[1][k])) videoRows = videoRows.concat(res[1][k]);
-        });
-      }
-      remoteTelemetry = {};
-      if(res[2] && res[2].ok && res[2].staff && typeof res[2].staff === 'object') remoteTelemetry = res[2].staff;
-      renderStaffActivity();
-    }).catch(function(){
-      insertionRows = [];
-      renderStaffActivity();
+  function collectLiveDiagnostics(){
+    var notes = [];
+    if(!liveBundle) return notes;
+    [['edward','Edward'],['rem','REM']].forEach(function(pair){
+      var ws = pair[0], label = pair[1];
+      var b = liveBundle[ws] || {};
+      notes.push(exactApiError(label + ' ownerView', b.viewSettled, b.view));
+      notes.push(exactApiError(label + ' ownerTotals', b.totSettled, b.tot));
+      notes.push(exactApiError(label + ' ownerVideos', b.vidSettled, b.vid));
     });
+    return notes.filter(Boolean);
   }
 
-  function renderAll(){ renderKpis(); renderStaffTable(); fillStaffFilter(); renderLogs(); renderStaffActivity(); }
+  function renderAll(){ renderKpis(); renderStaffTable(); renderStaffRoles(); fillStaffFilter(); renderLogs(); renderStaffPeriodTotals(); }
 
   function tagWorkspaceRows(rows, ws){
     return (rows || []).map(function(row){
@@ -2228,8 +2298,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   }
   function emptyLiveBundle(){
     return {
-      edward:{view:null, tot:null, vid:null, status:'pending'},
-      rem:{view:null, tot:null, vid:null, status:'pending'}
+      edward:{view:null, tot:null, vid:null, viewSettled:null, totSettled:null, vidSettled:null, status:'pending'},
+      rem:{view:null, tot:null, vid:null, viewSettled:null, totSettled:null, vidSettled:null, status:'pending'}
     };
   }
   function settleApi(promise){
@@ -2279,13 +2349,23 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     }
     if(rows.some(function(s){ return s && s.snapshot === false; })) staffRows = rows;
     else if(!liveStaffRowsPresent()) staffRows = rows.length ? rows : snapshotRows();
-    videoRows = collectVideoRows(vidE, 'edward').concat(collectVideoRows(vidR, 'rem'));
     syncLiveTokenFlag();
     if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
     renderAll();
     setLiveActionButtons();
   }
   function loadLive(){
+    if(liveLoadPromise) return liveLoadPromise;
+    liveLoadPromise = loadLiveNow().then(function(v){
+      liveLoadPromise = null;
+      return v;
+    }, function(err){
+      liveLoadPromise = null;
+      throw err;
+    });
+    return liveLoadPromise;
+  }
+  function loadLiveNow(){
     if(!signedIn()){ staffRows = []; renderAll(); setLiveActionButtons(); return Promise.resolve(); }
     var seq = ++liveSeq;
     liveAuthRejected = false;
@@ -2308,10 +2388,12 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     }
     function onWorkspaceView(ws, settled){
       if(seq !== liveSeq || !liveBundle) return;
+      liveBundle[ws].viewSettled = settled;
       liveBundle[ws].view = settled.value;
       liveBundle[ws].status = statusFromSettled(settled);
       markApiStatus(ws, liveBundle[ws].status);
       applyLiveBundle();
+      setLiveApiDiagnostic(collectLiveDiagnostics());
     }
     var eView = pull('edward', 'ownerView').then(function(s){ onWorkspaceView('edward', s); return s; });
     var rView = pull('rem', 'ownerView').then(function(s){ onWorkspaceView('rem', s); return s; });
@@ -2324,6 +2406,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       window.OWNER_EDWARD_VIEW_OK = !!(viewE && viewE.ok);
       window.OWNER_REM_VIEW_OK = !!(viewR && viewR.ok);
       syncLiveTokenFlag();
+      setLiveApiDiagnostic(collectLiveDiagnostics());
       if(!(viewE && viewE.ok) && !(viewR && viewR.ok)){
         window.OWNER_LIVE_LOADING = false;
         if(liveAuthRejected){
@@ -2339,6 +2422,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
             ? 'Staff live refresh timed out. Last live rows stay on screen.'
             : 'Staff live data unavailable. Showing the last available workspace snapshot.');
         }
+        setLiveApiDiagnostic(collectLiveDiagnostics());
         setLiveActionButtons();
         return;
       } else {
@@ -2351,10 +2435,14 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       var rVid = pull('rem', 'ownerVideos');
       return Promise.allSettled([eTot, rTot, eVid, rVid]).then(function(all){
         if(seq !== liveSeq || !liveBundle) return;
-        liveBundle.edward.tot = all[0].status === 'fulfilled' ? all[0].value.value : null;
-        liveBundle.rem.tot = all[1].status === 'fulfilled' ? all[1].value.value : null;
-        liveBundle.edward.vid = all[2].status === 'fulfilled' ? all[2].value.value : null;
-        liveBundle.rem.vid = all[3].status === 'fulfilled' ? all[3].value.value : null;
+        liveBundle.edward.totSettled = all[0].status === 'fulfilled' ? all[0].value : {ok:false, timeout:false, error: all[0].reason, status:'rejected', reason: all[0].reason};
+        liveBundle.rem.totSettled = all[1].status === 'fulfilled' ? all[1].value : {ok:false, timeout:false, error: all[1].reason, status:'rejected', reason: all[1].reason};
+        liveBundle.edward.vidSettled = all[2].status === 'fulfilled' ? all[2].value : {ok:false, timeout:false, error: all[2].reason, status:'rejected', reason: all[2].reason};
+        liveBundle.rem.vidSettled = all[3].status === 'fulfilled' ? all[3].value : {ok:false, timeout:false, error: all[3].reason, status:'rejected', reason: all[3].reason};
+        liveBundle.edward.tot = liveBundle.edward.totSettled && liveBundle.edward.totSettled.value;
+        liveBundle.rem.tot = liveBundle.rem.totSettled && liveBundle.rem.totSettled.value;
+        liveBundle.edward.vid = liveBundle.edward.vidSettled && liveBundle.edward.vidSettled.value;
+        liveBundle.rem.vid = liveBundle.rem.vidSettled && liveBundle.rem.vidSettled.value;
         [['edward', all[0], all[2]], ['rem', all[1], all[3]]].forEach(function(triple){
           var ws = triple[0];
           [triple[1], triple[2]].forEach(function(item){
@@ -2372,18 +2460,78 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         });
         window.OWNER_LIVE_LOADING = false;
         applyLiveBundle();
+        setLiveApiDiagnostic(collectLiveDiagnostics());
         if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
-        return Promise.all([loadLogs(), loadStaffActivity(), loadOwnerLinks()]).then(function(){
+        return Promise.all([loadLogs(), loadOwnerLinks()]).then(function(){
           if(typeof window.setOwnerWorkspacePill === 'function') window.setOwnerWorkspacePill();
         });
       });
-    }).catch(function(){
+    }).catch(function(err){
       if(seq !== liveSeq) return;
       window.OWNER_LIVE_LOADING = false;
       applySnapshotFallback();
       markApiStatus('edward', (window.OWNER_API_STATUS && window.OWNER_API_STATUS.edward === 'timeout') ? 'timeout' : 'error');
       markApiStatus('rem', (window.OWNER_API_STATUS && window.OWNER_API_STATUS.rem === 'timeout') ? 'timeout' : 'error');
+      setLiveApiDiagnostic([exactApiError('Live load', {error: err, timeout: isTimeoutErr(err)}, null)]);
       toast('Could not refresh staff data. Available workspace data stays on screen.');
+    });
+  }
+
+  var rolesLoadPromise = null;
+  function loadStaffRoles(){
+    if(rolesLoadPromise) return rolesLoadPromise;
+    rolesLoadPromise = loadStaffRolesNow().then(function(v){
+      rolesLoadPromise = null;
+      return v;
+    }, function(err){
+      rolesLoadPromise = null;
+      throw err;
+    });
+    return rolesLoadPromise;
+  }
+  function loadStaffRolesNow(){
+    if(!signedIn()){ staffRoleRows = snapshotRows(); renderStaffRoles(); setLiveApiDiagnostic([]); return Promise.resolve(); }
+    if(!hasLiveToken()){
+      staffRoleRows = snapshotRows();
+      renderStaffRoles();
+      setLiveApiDiagnostic(['Staff Roles: live token missing']);
+      return Promise.resolve();
+    }
+    window.OWNER_ROLES_LOADING = true;
+    renderStaffRoles();
+    return Promise.allSettled([
+      settleApi(api('ownerView')),
+      settleApi(apiRem('ownerView'))
+    ]).then(function(all){
+      window.OWNER_ROLES_LOADING = false;
+      var notes = [];
+      var rows = [];
+      [['edward','Edward', all[0]], ['rem','REM', all[1]]].forEach(function(item){
+        var ws = item[0], label = item[1], settledWrap = item[2];
+        var settled = settledWrap.status === 'fulfilled' ? settledWrap.value : {ok:false, timeout:false, error: settledWrap.reason, status:'rejected', reason: settledWrap.reason};
+        var viewE = settled && settled.value;
+        var note = exactApiError(label + ' ownerView', settled, viewE);
+        if(note) notes.push(note);
+        if(viewE && viewE.ok){
+          (viewE.staff || []).forEach(function(s){
+            rows.push({
+              name: s.name || 'Staff',
+              email: s.email || s.staffEmail || '',
+              jobRole: s.jobRole || 'qa_labeler',
+              workspace: ws,
+              snapshot: false
+            });
+          });
+        }
+      });
+      if(rows.length) staffRoleRows = rows;
+      else if(!staffRoleRows.length) staffRoleRows = snapshotRows();
+      setLiveApiDiagnostic(notes);
+      renderStaffRoles();
+    }).catch(function(err){
+      window.OWNER_ROLES_LOADING = false;
+      setLiveApiDiagnostic([exactApiError('Staff Roles ownerView', {error: err, timeout: isTimeoutErr(err)}, null)]);
+      renderStaffRoles();
     });
   }
 
@@ -2402,7 +2550,14 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       }
       logRows = rows;
       renderLogs();
-    }).catch(function(){ document.getElementById('ownerLogsHost').innerHTML = '<p class="note">Logs unavailable right now.</p>'; });
+      var logNotes = collectLiveDiagnostics();
+      if(!(e && e.ok)) logNotes.push(exactApiError('Edward ownerLogs', settled[0], e));
+      if(!(r && r.ok)) logNotes.push(exactApiError('REM ownerLogs', settled[1], r));
+      setLiveApiDiagnostic(logNotes);
+    }).catch(function(err){
+      document.getElementById('ownerLogsHost').innerHTML = '<p class="note">Logs unavailable right now.</p>';
+      setLiveApiDiagnostic(collectLiveDiagnostics().concat([exactApiError('ownerLogs', {error: err, timeout: isTimeoutErr(err)}, null)]));
+    });
   }
 
   function tagMatchLabel(v){
@@ -2469,11 +2624,22 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     sel.disabled = true;
     (workspace === 'rem' ? apiRem : api)('setJobRole', {staffEmail:email, jobRole:jr, roleIds:parseRoleIds(jr)}).then(function(r){
       sel.disabled = false;
-      if(!r || !r.ok){ toast((r && r.error) || 'Role not saved'); loadLive(); return; }
+      if(!r || !r.ok){
+        toast((r && r.error) || 'Role not saved');
+        if(r && r.error) setLiveApiDiagnostic(['setJobRole: ' + r.error]);
+        if(currentView === 'staffroles') loadStaffRoles(); else loadLive();
+        return;
+      }
       staffRows.forEach(function(s){ if(s.email===email) s.jobRole = jr; });
+      staffRoleRows.forEach(function(s){ if(s.email===email) s.jobRole = jr; });
       toast('Role saved', true);
-      renderStaffTable();
-    }).catch(function(){ sel.disabled = false; toast('Role save failed'); loadLive(); });
+      renderStaffRoles();
+    }).catch(function(err){
+      sel.disabled = false;
+      toast('Role save failed');
+      setLiveApiDiagnostic([exactApiError('setJobRole', {error: err, timeout: isTimeoutErr(err)}, null)]);
+      if(currentView === 'staffroles') loadStaffRoles(); else loadLive();
+    });
   }
 
   function saveLog(idx){
@@ -2899,6 +3065,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     renderAll();
       if(fromReconnect) loadLive();
       else if(currentView === 'stafflogs') loadLive();
+      else if(currentView === 'staffroles') loadStaffRoles();
     if(currentView === 'links') loadOwnerLinks();
     if(currentView === 'payroll') loadPayroll();
     else {
@@ -2933,6 +3100,10 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
       if(currentView === 'stafflogs'){
         if(hasLiveToken()) loadLive();
         else applySnapshotFallback();
+      }
+      if(currentView === 'staffroles'){
+        if(hasLiveToken()) loadStaffRoles();
+        else { staffRoleRows = snapshotRows(); renderStaffRoles(); }
       }
       if(currentView === 'links') loadOwnerLinks();
       if(currentView === 'payroll') loadPayroll();
@@ -2988,12 +3159,30 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   document.getElementById('ownerSidebarSignOut').addEventListener('click', signOut);
   document.getElementById('staffSearch').addEventListener('input', renderStaffTable);
   document.getElementById('staffRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLive(); else renderAll(); });
+  document.getElementById('staffRolesRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadStaffRoles(); else renderStaffRoles(); });
   document.getElementById('retryLiveDataBtn').addEventListener('click', function(){ if(signedIn()) loadLive(); });
   document.getElementById('reconnectLiveDataBtn').addEventListener('click', function(){ openOwnerLoginModal(); });
   document.getElementById('ownerLoginCancel').addEventListener('click', function(){ closeOwnerLoginModal(); });
   document.getElementById('logRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLogs(); });
   document.getElementById('logStaffFilter').addEventListener('change', renderLogs);
   document.getElementById('logTabFilter').addEventListener('change', function(){ setEditingRow(-1); loadLogs(); });
+  document.getElementById('staffDatePills').addEventListener('click', function(e){
+    var btn = e.target.closest('button[data-range]');
+    if(!btn) return;
+    applyStaffDatePreset(btn.getAttribute('data-range'));
+  });
+  document.getElementById('staffDateFrom').addEventListener('change', function(){
+    staffDateFrom = this.value || '';
+    staffDatePreset = (staffDateFrom || staffDateTo) ? 'custom' : 'all';
+    syncStaffDateInputs();
+    renderLogs();
+  });
+  document.getElementById('staffDateTo').addEventListener('change', function(){
+    staffDateTo = this.value || '';
+    staffDatePreset = (staffDateFrom || staffDateTo) ? 'custom' : 'all';
+    syncStaffDateInputs();
+    renderLogs();
+  });
   document.getElementById('payrollRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadPayroll(); });
   document.addEventListener('owner-view', function(e){
     currentView = e.detail || 'overview';
@@ -3001,6 +3190,10 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(currentView === 'stafflogs'){
       if(signedIn()) loadLive();
       else renderAll();
+    }
+    if(currentView === 'staffroles'){
+      if(signedIn()) loadStaffRoles();
+      else renderStaffRoles();
     }
     if(currentView === 'payroll'){
       if(signedIn()) loadPayroll();
@@ -3018,14 +3211,17 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     renderPayroll();
     renderOwnerLinks();
     if(signedIn() && currentView === 'stafflogs') renderLogs();
+    if(currentView === 'staffroles') renderStaffRoles();
   });
 
   currentView = (location.hash||'#overview').slice(1) || 'overview';
   syncLiveTokenFlag();
+  syncStaffDateInputs();
   restoreSession();
   liveTimer = setInterval(function(){
     if(typeof window.ownerQuietRefreshBlocked === 'function' && window.ownerQuietRefreshBlocked()) return;
     if(signedIn() && currentView === 'stafflogs' && editingRow < 0 && !liveAuthRejected) loadLive();
+    if(signedIn() && currentView === 'staffroles' && !liveAuthRejected) loadStaffRoles();
   }, 300000);
 })();
 </script>
