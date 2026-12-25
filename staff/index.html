@@ -207,7 +207,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
   </div>
 </aside>
 <div class="maincol">
-<div class="banner" id="returnBanner">Project maintenance until January 3, 2027. Contact the owner for questions · Earnings and records are preserved.</div>
+<div class="banner" id="returnBanner">Project maintenance until January 3, 2027 — tester logins only. Staff system reopens January 3, 2027 (PH). Earnings and records are preserved.</div>
 <header><button type="button" class="ghost menuBtn" id="staffMenuBtn">Menu</button><div class="headbrand"><h1>Budol <span>Staff Platform</span></h1><span class="wspill"><small>Staff workspace</small></span></div><div class="headtools"><span class="opsmodel" id="opsModelLabel">Ops.model</span><span class="headdot" aria-hidden="true">·</span><small id="staffLastUpdated">Last updated: --:-- PH</small><span class="headdot" aria-hidden="true">·</span><button type="button" class="ghost" id="staffRefreshBtn">Refresh</button><button type="button" class="ghost" id="staffHeaderSignOut">Sign Out</button></div></header>
 <div class="shiftbar hidden" id="staffShiftBar"><div id="who"></div></div>
 <main>
@@ -374,6 +374,38 @@ function applyCap(cap,capReached,message){ if(cap) capState.cap=cap; var was=cap
 var WORKSPACES={edward:{id:'edward',name:'Budol Staff Platform',label:'Edward workspace',ownerName:'Edward',api:'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec',lanes:['GadgetBudol PH','BahayBudol PH','TalyerBudol PH','RegaloBudol PH'],prefix:'',fallback:[{name:'Julius',jobRole:'qa_labeler,capturer'},{name:'Irizze',jobRole:'qa_labeler'},{name:'Jamaica',jobRole:'qa_labeler,capturer'},{name:'Edward (test)',jobRole:'qa_labeler,capturer'},{name:'Mimipot',jobRole:'capturer'}]},rem:{id:'rem',name:'REM Staff Platform',label:'REM workspace',ownerName:'REM Owner',api:'https://script.google.com/macros/s/AKfycbwVqmOtjYZXNP5dyp3yshn3qoBBCbjHE_xBGeFiYQpIZbhaXBaZTC80jwBPX3l0jNys/exec',lanes:['KusinaBudol PH','BeautyBudol PH','PetBudol PH'],prefix:'rem_',fallback:[{name:'REM Tester',jobRole:'capturer'},{name:'mimipotpot',jobRole:'capturer'},{name:'maicapot',jobRole:'capturer'}]}};
 var STAFF_SESSION_MS=48*60*60*1000;
 var STAFF_GLOBAL_SESSION_KEY='staffDashSession';
+
+/* Edward rule 2026-12-25: staff system down until Jan 3, 2027 00:00 PH;
+   only tester accounts may log in. Owner dashboard unaffected. Frontend gate
+   only — Apps Script direct-API bypass remains a backend blocker. */
+var STAFF_MAINTENANCE_UNTIL_MS=Date.UTC(2027,0,2,16,0,0); /* 2027-01-03 00:00 Asia/Manila */
+var STAFF_MAINTENANCE_MSG='Staff system is under maintenance until January 3, 2027. Tester logins only — please come back on January 3.';
+var currentStaffName='';
+function staffMaintenanceActive(nowMs){ return (typeof nowMs==='number'?nowMs:Date.now())<STAFF_MAINTENANCE_UNTIL_MS; }
+function staffIdentityText(values){
+  return (values||[]).map(function(v){return String(v||'').toLowerCase();}).join(' ')
+    .replace(/@[^\s]*/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+}
+function isTesterStaffIdentity(values){
+  var t=' '+staffIdentityText(values)+' ';
+  return /\b(test|tester|testing)\b/.test(t) || /\brem tester\b/.test(t) || /\bedward test\b/.test(t);
+}
+function isKnownNonTesterStaffIdentity(values){
+  var t=' '+staffIdentityText(values)+' ';
+  return /\b(julius|irizze|maica|maicapot|mimipot|mimipotpot|jamaica)\b/.test(t);
+}
+function staffMaintenanceBlocked(values, nowMs){
+  return staffMaintenanceActive(nowMs) && !isTesterStaffIdentity(values);
+}
+function enforceStaffMaintenance(values){
+  if(!staffMaintenanceBlocked(values)) return false;
+  clearSession();
+  var login=document.getElementById('loginCard'); if(login) login.classList.remove('hidden');
+  var app=document.getElementById('app'); if(app) app.classList.add('hidden');
+  var forgot=document.getElementById('forgotCard'); if(forgot) forgot.classList.add('hidden');
+  msg(STAFF_MAINTENANCE_MSG,false);
+  return true;
+}
 function readGlobalStaffSession(){
   try{
     var raw=localStorage.getItem(STAFF_GLOBAL_SESSION_KEY);
@@ -461,6 +493,7 @@ function pickLoginWorkspace(id){
   if(token && role && role!=='owner' && readStaffSession()) restoreSession();
 }
 document.title=WS.name;
+setInterval(function(){ if(token && staffMaintenanceBlocked([currentStaffName,bootSession&&bootSession.name,myEmail])){ enforceStaffMaintenance([currentStaffName,bootSession&&bootSession.name,myEmail]); } },60000);
 window.addEventListener('DOMContentLoaded',function(){
 applyWorkspaceChrome();
 var sw=document.getElementById('wsSwitcher');
@@ -851,7 +884,7 @@ function saveSession(refreshExp){
   var existing=readStaffSession();
   var exp=(refreshExp || !existing) ? (Date.now()+STAFF_SESSION_MS) : (existing.expiresAt || existing.exp);
   var hash=(existing && existing.hash) || '';
-  var payload={hash:hash||'', exp:exp, expiresAt:exp, token:token, workspace:WS_ID, email:myEmail, name:(bootSession&&bootSession.name)||myEmail, jobRole:jobRole||'', role:role||'staff'};
+  var payload={hash:hash||'', exp:exp, expiresAt:exp, token:token, workspace:WS_ID, email:myEmail, name:currentStaffName||(bootSession&&bootSession.name)||myEmail, jobRole:jobRole||'', role:role||'staff'};
   var write=function(nextHash){
     payload.hash=nextHash||payload.hash||'';
     try{ localStorage.setItem(staffSessionKey(), JSON.stringify(payload)); }catch(e){}
@@ -879,6 +912,7 @@ function clearSession(){
   token=''; role=''; myEmail='';
 }
 function enterApp(mustChange){
+  if(enforceStaffMaintenance([currentStaffName,bootSession&&bootSession.name,myEmail])) return;
   lastActivity=Date.now();
   renderClockBar();
   document.getElementById('loginCard').classList.add('hidden');
@@ -896,6 +930,8 @@ function restoreSession(){
   if(session && session.token && !token) token=session.token;
   if(session && session.email && !myEmail) myEmail=session.email;
   if(session && session.role && !role) role=session.role;
+  if(session && session.name) currentStaffName=session.name;
+  if(enforceStaffMaintenance([currentStaffName,session&&session.name,myEmail])) return;
   if(session && session.jobRole && !jobRole){
     jobRole=session.jobRole;
     myPerms=permsForRoleId(jobRole);
@@ -923,6 +959,8 @@ function restoreSession(){
     if (isAuthError(r)){ endStaffSessionIfInvalid('Session expired — please log in again.'); return; }
     if (!r.ok){ msg('Connection hiccup — you are still logged in. Data will refresh shortly.', false); return; }
     if (r.role==='owner'){ clearSession(); msg('Staff login only.', false); setTimeout(function(){ location.reload(); }, 800); return; }
+    if(r.name) currentStaffName=r.name;
+    if(enforceStaffMaintenance([currentStaffName,r.name,r.email||myEmail])) return;
     myEmail = r.email || myEmail; saveSession();
     if (!role){ role='staff'; saveSession(); enterApp(localStorage.getItem(wsKey('mustChange'))==='1'); }
   }).catch(function(){ msg('Connection hiccup — you are still logged in. Please wait a moment and refresh data.', false); });
@@ -978,6 +1016,11 @@ function login(){
     if(lb){lb.disabled=false;lb.textContent='Log in';}
     if(!r.ok) return msg(r.error);
     if(r.role==='owner'){ token=r.token; api('logout').catch(function(){}); clearSession(); return msg('Staff login only.'); }
+    currentStaffName=r.name||r.handle||'';
+    if(staffMaintenanceBlocked([currentStaffName,r.name,r.handle,r.email||document.getElementById('email').value])){
+      token=r.token||''; if(token) api('logout').catch(function(){});
+      clearSession(); return msg(STAFF_MAINTENANCE_MSG,false);
+    }
     adoptMatchedWorkspace(out.ws);
     token = r.token; role = r.role; myEmail = r.email;
     if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
@@ -2264,6 +2307,7 @@ async function reviewSkip(row,requeue){
 function toggleForgot(){ var c=document.getElementById('forgotCard'); c.classList.toggle('hidden'); var e=document.getElementById('email').value.trim().toLowerCase(); if(e&&!c.classList.contains('hidden')) document.getElementById('fpEmail').value=e; }
 function fpSay(t){ var e=document.getElementById('fpStatus'); if(e)e.textContent=t; msg(t,true); }
 function sendResetCode(){
+  if(staffMaintenanceActive() && isKnownNonTesterStaffIdentity([document.getElementById('fpEmail').value]) && !isTesterStaffIdentity([document.getElementById('fpEmail').value])){ fpSay(STAFF_MAINTENANCE_MSG); return; }
   var b=document.getElementById('sendCodeBtn'); if(b.disabled)return; b.disabled=true; b.textContent='Sending…';
   fpSay('Sending code… please wait, do not tap again.');
   authWithFailover('forgotPassword', {email:document.getElementById('fpEmail').value.trim().toLowerCase()}).then(function(out){
@@ -2275,6 +2319,7 @@ function sendResetCode(){
 }
 function sendCode(){ return sendResetCode(); }
 function doResetPassword(){
+  if(staffMaintenanceActive() && isKnownNonTesterStaffIdentity([document.getElementById('fpEmail').value]) && !isTesterStaffIdentity([document.getElementById('fpEmail').value])){ fpSay(STAFF_MAINTENANCE_MSG); return; }
   var b=document.getElementById('resetPwBtn'); if(b.disabled)return; b.disabled=true; b.textContent='Resetting…';
   authWithFailover('resetPassword', {email:document.getElementById('fpEmail').value.trim().toLowerCase(),
     code:document.getElementById('fpCode').value.trim(),
