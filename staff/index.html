@@ -773,10 +773,29 @@ function login(){
   }).catch(function(e){ msg('Connection error: '+e); });
 }
 
+function staffCanSeeQueue(){
+  return role==='owner' || !!(myPerms && myPerms.link_lane);
+}
+function staffCanSeeUpload(){
+  return role==='owner' || !!(myPerms && myPerms.upload_lane);
+}
+function syncStaffNavLanes(){
+  var loggedIn=!!token;
+  [['queue', staffCanSeeQueue],['capturer', staffCanSeeUpload]].forEach(function(pair){
+    var btn=document.querySelector('#staffNav [data-staff="'+pair[0]+'"]');
+    if(btn) btn.classList.toggle('hidden', loggedIn && !pair[1]());
+  });
+}
+function staffSafeTab(name){
+  if(name==='owner') name='shift';
+  if(token && name==='queue' && !staffCanSeeQueue()) return 'shift';
+  if(token && name==='capturer' && !staffCanSeeUpload()) return 'shift';
+  return name;
+}
 function buildTabs(){
   var tabs = [['shift','My Shift & Earnings']];
-  tabs.push(['queue','🔗 Product Links (Reference)']);
-  if (myPerms.upload_lane || role==='owner' || !myPerms.link_lane) tabs.push(['capturer','🎬 Upload Videos']);
+  if (staffCanSeeQueue()) tabs.push(['queue','🔗 Product Links (Reference)']);
+  if (staffCanSeeUpload()) tabs.push(['capturer','🎬 Upload Videos']);
   tabs.push(['sop','📋 SOP']);
   var nr=document.getElementById('noRoleMsg');
   if(nr) nr.innerHTML=(role!=='owner'&&!myPerms.upload_lane&&!myPerms.link_lane)
@@ -784,11 +803,12 @@ function buildTabs(){
   document.getElementById('tabbar').innerHTML = tabs.map(function(t){
     return '<button id="tab-'+t[0]+'" onclick="showTab(\''+t[0]+'\')">'+t[1]+'</button>';
   }).join('');
-  var keep = tabs.some(function(t){return t[0]===currentTab;}) ? currentTab : tabs[0][0];
+  syncStaffNavLanes();
+  var keep = tabs.some(function(t){return t[0]===currentTab;}) ? currentTab : 'shift';
   showTab(keep);
 }
 function showTab(name){
-  if(name==='owner') name='shift';
+  name=staffSafeTab(name);
   currentTab=name;
   ['owner','shift','sop','queue','capturer'].forEach(function(p){
     var panel=document.getElementById('panel-'+p); if(panel) panel.classList.toggle('hidden', p!==name);
@@ -3086,7 +3106,7 @@ function showStaffSurface(name){
     msg('Log in to open this staff lane.');
     return;
   }
-  showTab(name);
+  showTab(staffSafeTab(name));
 }
 document.getElementById('staffNav').addEventListener('click', function(e){
   var btn=e.target.closest('button[data-staff]');
