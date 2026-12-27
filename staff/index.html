@@ -195,7 +195,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
   <nav class="nav" id="staffNav">
     <button type="button" class="active" data-staff="login">Login / Home</button>
     <button type="button" data-staff="capturer">Upload Queue</button>
-    <button type="button" data-staff="queue">Product Links (Reference)</button>
+    <button type="button" data-staff="queue">Product Links (QA)</button>
     <button type="button" data-staff="shift">My Shift &amp; Earnings</button>
     <button type="button" data-staff="sop">SOP</button>
     <button type="button" id="staffSidebarSignOut">Sign Out</button>
@@ -220,7 +220,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 <input id="email" type="email" placeholder="Email" autocomplete="username">
 <div class="pwwrap"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('password',this)">👁</button></div>
 <button id="loginBtn" onclick="login()">Log in</button>
-<p><small>Staff upload videos only. Promotion uses native Shopee Product Tagging in the post. The Product Links tab is reference-only. Capturer upload: no clock, work anytime, paid per approved upload. Login lasts up to 48 hours.</small></p>
+<p><small>QA Labeler: reserve audited videos and add the Shopee link here in the dashboard only — never in captions or comments. Capturer upload: no clock, work anytime, paid per approved upload. Login lasts up to 48 hours.</small></p>
 <p><a href="#" onclick="toggleForgot();return false">Forgot password?</a></p></section>
 
 <section id="forgotCard" class="card hidden"><h2>Reset your password</h2>
@@ -268,7 +268,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
   <div class="sopchip"><b>Upload videos only</b><small>Staff upload product videos. No manual Shopee link tasks.</small></div>
   <div class="sopchip"><b>Native Shopee Product Tagging</b><small>Promotion is the product tag inside the post.</small></div>
   <div class="sopchip"><b>Tag must match the video</b><small>By image: 40% leniency close variant; Beauty strict 100% exact.</small></div>
-  <div class="sopchip"><b>Links tab is reference-only</b><small>View product links. Do not paste them into comments or captions.</small></div>
+  <div class="sopchip"><b>QA links in dashboard only</b><small>Reserve audited videos, add Shopee link here. Never paste links into comments or captions.</small></div>
   <div class="sopchip"><b>$0.075 / upload</b><small>Approved upload only. Uploaded is not output.</small></div>
   <div class="sopchip"><b>No clock for uploads</b><small>Upload anytime. No Clock In / Clock Out for video work.</small></div>
 </div>
@@ -289,7 +289,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
       <li>Promotion is via native Shopee Product Tagging directly in the post.</li>
       <li>Tag the matching Shopee product: 40% leniency by image for close variants; Beauty strict 100% exact.</li>
       <li>The tagged product must match the video content. Never guess.</li>
-      <li>Product Links (Reference) is view-only. Do not copy links into comments, videos, or captions.</li>
+      <li>QA: reserve audited videos and add the Shopee link in this dashboard only. Do not copy links into comments, videos, or captions.</li>
       <li>No posting, commenting, messaging, or group joining on any Page/account.</li>
     </ol>
   </article>
@@ -320,7 +320,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
       <li>Stay logged in until you Sign Out, or the owner signs you out. Login lasts up to 48 hours.</li>
       <li>No idle auto Sign Out. You may stay logged in.</li>
       <li>Forgot password: use the login page. A 6-digit code is sent. Never share or ask for a password.</li>
-      <li>Product Links (Reference) is view-only. Links listed there are for lookup, not for pasting.</li>
+      <li>QA: reserve audited videos and add the Shopee link in this dashboard only, not in comments or captions.</li>
       <li>No posting, commenting, messaging, or group joining on any Page/account.</li>
       <li>Rental Partner: status counts only. Never copy or contact owner/renter details.</li>
       <li>Presence: the owner sees Online / Idle / Offline and session time.</li>
@@ -331,8 +331,8 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 </div>
 
 <div id="panel-queue" class="tabpanel hidden">
-<section class="card reflist"><h2>Product Links (Reference) <span class="refbadge">Reference / View-Only</span></h2>
-<p><small>View-only product reference. Staff upload videos only. Promotion uses native Shopee Product Tagging in the post. Do not paste links into comments, videos, or captions.</small></p>
+<section class="card reflist"><h2>Product Links (QA)</h2>
+<p><small>Reserve audited approved videos needing a link, watch the video, paste the matching Shopee link here and Save. Dashboard only — never paste links into comments, videos, or captions.</small></p>
 <div id="linkEarningBox"></div><div id="reserveBar"></div><div id="queueLanes" class="lanes"></div>
 <div id="queue"></div><div id="queuePager"></div>
 <details class="more"><summary>Filter / search</summary>
@@ -1087,12 +1087,12 @@ function staffSafeTab(name){
 }
 function buildTabs(){
   var tabs = [['shift','My Shift & Earnings']];
-  if (staffCanSeeQueue()) tabs.push(['queue','🔗 Product Links (Reference)']);
+  if (staffCanSeeQueue()) tabs.push(['queue','🔗 Product Links (QA)']);
   if (staffCanSeeUpload()) tabs.push(['capturer','🎬 Upload Videos']);
   tabs.push(['sop','📋 SOP']);
   var nr=document.getElementById('noRoleMsg');
   if(nr) nr.innerHTML=(role!=='owner'&&!myPerms.upload_lane&&!myPerms.link_lane)
-    ? '<p><b>🚫 No upload access yet.</b> Ask the owner to assign the upload role. Product Links stays reference-only.</p>' : '';
+    ? '<p><b>🚫 No upload access yet.</b> Ask the owner to assign a role.</p>' : '';
   document.getElementById('tabbar').innerHTML = tabs.map(function(t){
     return '<button id="tab-'+t[0]+'" onclick="showTab(\''+t[0]+'\')">'+t[1]+'</button>';
   }).join('');
@@ -1547,7 +1547,7 @@ function mergeCorrectionsIntoQueue(r){
 }
 function loadQueue(preserve){
   var keep=preserve?typedLinks():{};
-  api('getQueue').then(function(r){ if(!r.ok){ var q=document.getElementById('queue'); if(q) q.innerHTML='<p><small>Reference list unavailable right now. Product Links stays view-only.</small></p>'; return; }
+  api('getQueue').then(function(r){ if(!r.ok){ var q=document.getElementById('queue'); if(q) q.innerHTML='<p><small>Queue unavailable right now. Refresh to retry.</small></p>'; return; }
     queueData=r.queue||[]; var returnedOpen=mergeCorrectionsIntoQueue(r); queueData=r.queue; queueMeta=r; applyClock(r); applyCap(r.cap,r.capReached,r.capMessage);
     var lanes={}; queueData.forEach(function(q){ if(q.page) lanes[q.page]=1; });
     var sel=document.getElementById('laneFilter'), keepLane=sel.value;
@@ -1598,8 +1598,6 @@ function incorrectReserveBlocked(corrFix){
 function renderReserveBar(){
   renderLaneEarningBoxes();
   var el=document.getElementById('reserveBar'); if(!el) return;
-  el.innerHTML='<p><small><b>Reference / View-Only.</b> Product names and Shopee links are listed for lookup. Staff upload videos only and tag the matching Shopee product in the post.</small></p>';
-  return;
   if(role==='owner'){ el.innerHTML='<p><small>Owner view: all unlinked products. Reserved items show who holds them; you can release or reassign. Unreserved pool: '+(queueMeta.availableCount||0)+'.</small></p>'; return; }
   // Count = unique visible reserved items in queueData (authoritative
   // getQueue), never a stale counter. Showing = after lane/search filter.
@@ -1675,7 +1673,7 @@ function typedLinks(){
     if(el && el.value) keep[x.row]=el.value; });
   return keep;
 }
-function reserveBatch(){ msg('Product Links is Reference / View-Only. Staff upload videos only; promotion is native Shopee Product Tagging.'); return;
+function reserveBatch(){
   var corr=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
   if(incorrectReserveBlocked(corr)){ msg('⛔ Fix incorrect first ('+corr+').'); loadQueue(true); return; }
   var pend=(queueMeta.myPendingFirst!==undefined?queueMeta.myPendingFirst:myPendingFirst);
@@ -1712,23 +1710,46 @@ function renderQueue(){
   if(pager) pager.innerHTML=allItems.length?'<div class="pager"><button class="ghost" '+(queuePage<=1?'disabled':'')+' onclick="queuePage--;renderQueue()">← Prev</button><small>Page '+queuePage+' / '+pages+' · showing '+items.length+' of '+allItems.length+' (10 per page)</small><button class="ghost" '+(queuePage>=pages?'disabled':'')+' onclick="queuePage++;renderQueue()">Next →</button></div>':'';
   renderReserveBar();
   document.getElementById('queue').innerHTML = items.length ? items.map(function(x){
+    var c=x.claim||null, mine=!!(c&&c.mine), taken=!!(c&&!c.mine);
     var corr=x.correction||null;
-    var link=x.shopeeLink||x.link||(corr&&corr.rejectedLink)||'';
+    var corrFreeze=(role!=='owner'&&(!clockState.clockedIn||(clockState.incorrectOpen>=1&&!(corr&&corr.status==='returned'))));
+    var canWork=(mine || (!c && role==='owner')) && !(role!=='owner'&&capState.capReached) && !corrFreeze;
+    var corrHtml=corr?'<div class="correction">↩ <b>Incorrect</b><br><b>Why:</b> '+esc(corr.reasonLabel)+(corr.advice?'<br><b>Find:</b> '+esc(corr.advice):'')+(corr.disputeNote?'<br><small>Contest sent — waiting.</small>':'')+((corr.reasonDetail||corr.rejectedLink)?'<details class="more"><summary>More</summary>'+(corr.reasonDetail?'<small>'+esc(corr.reasonDetail)+'</small>':'')+(corr.rejectedLink?'<small>Old link: <a href="'+esc(safeUrl(corr.rejectedLink))+'" target="_blank" rel="noopener">view</a></small>':'')+'</details>':'')+'</div>':'';
+    var claimHtml = corr ? ''
+      : taken ? '<p class="taken">🔒 Reserved by '+esc(c.holder)+'.</p>'
+      : mine ? '<p class="mine">✅ Yours — audited video, add its Shopee link.</p>'
+      : '<p><small>Pool — Reserve above to work on audited videos.</small></p>';
+    var reassignHtml = role==='owner' && queueMeta.staffEmails && queueMeta.staffEmails.length
+      ? ' <select id="reassign-'+x.row+'" style="width:auto;max-width:100%;display:inline-block;margin:6px 0">'+queueMeta.staffEmails.map(function(e){return '<option>'+esc(e)+'</option>';}).join('')+'</select> <button class="ghost" onclick="reassignReservation('+x.row+')">Reassign</button>' : '';
+    var claimBtns = corr
+      ? (role==='owner' ? (corr.status==='resubmitted_pending_verification'?'<button class="gold" onclick="verifyCorrection('+x.row+')">Verify → Ready</button> ':'')+'<button class="ghost" onclick="cancelCorrection('+x.row+')">Cancel</button>'+reassignHtml
+        : (corr.status==='returned'?'<button class="ghost" onclick="disputeCorrection('+x.row+')"'+(capState.capReached?' disabled':'')+'>Contest</button>'
+          :'<small>Waiting re-check.</small>'))
+      : taken
+      ? (role==='owner' ? '<button class="ghost" onclick="releaseClaim('+x.row+')">Release</button>'+reassignHtml : '')
+      : mine
+        ? '<button class="ghost" onclick="skipProduct('+x.row+')"'+(capState.capReached?' disabled':'')+'>⏭ Skip</button> <button class="ghost" onclick="releaseClaim('+x.row+')">Release</button>'+reassignHtml
+        : (role==='owner' ? reassignHtml : '');
     var pr=x.priority||null;
     var prioHtml=pr?'<div><span class="prio">🔥 Priority '+esc(pr.score)+((pr.reasons&&pr.reasons.length)?' <small>· '+esc(pr.reasons.join(' · '))+'</small>':'')+'</span></div>':'';
     return '<div class="qitem"><div class="lane">'+esc(x.page||'Unassigned')+'</div>'+prioHtml+'<b>'+esc(x.name)+'</b>'+
       videoHtml(videoOf(x)||videoOf(corr),'queue-'+x.row)+
-      '<p><small>Reference only'+(link?' · <a href="'+esc(safeUrl(link))+'" target="_blank" rel="noopener">Shopee product</a>':' · product link not listed')+'</small></p></div>';
-  }).join('') : '<p><small>No reference products in this filter.</small></p>';
+      corrHtml+claimHtml+'<div class="actions">'+claimBtns+'</div>'+
+      '<details class="more"><summary>More actions</summary><div class="remaprow"><label><small>Page:</small></label><select id="lane-'+x.row+'"'+(canWork?'':' disabled')+'>'+
+        LANES.map(function(l){ return '<option'+(l===x.page?' selected':'')+'>'+l+'</option>'; }).join('')+
+      '</select><button class="ghost" style="flex:0" onclick="remapLane('+x.row+')"'+(canWork?'':' disabled')+'>Remap</button></div></details>'+
+      '<div class="row"><input id="link-'+x.row+'" placeholder="'+(capState.capReached&&role!=='owner'?'Timer stopped':corrFreeze?(!clockState.clockedIn?'▶ Clock in first':'⛔ Finish corrections first ('+clockState.incorrectOpen+' incorrect open)'):corr&&mine?'Paste correct link':taken?'Locked':mine||canWork?'Paste Shopee link':'Reserve first')+'"'+(canWork?'':' disabled')+'>'+
+      '<button style="flex:0" onclick="saveLink('+x.row+')"'+(canWork?'':' disabled')+'>'+(corr?'Save fix':'Save')+'</button></div></div>';
+  }).join('') : (queueLane==='incorrect'?'<p>✅ No incorrect.</p>':role==='owner'?'<p>None here.</p>':'<p>None yet. Clock in, then Reserve above — audited approved videos needing a link will show here.</p>');
 }
-function saveLink(row){ msg('Product Links is Reference / View-Only. No manual link submission.'); return;
+function saveLink(row){
   var item=queueData.filter(function(x){return x.row===row;})[0];
   var isCorr=!!(item && item.correction && item.correction.status==='returned');
   var link=document.getElementById('link-'+row).value.trim();
-  if(!link){ msg('Product Links is reference-only. Staff upload videos and tag the matching Shopee product in the post.'); return; }
+  if(!link){ msg('Paste the Shopee link first.'); return; }
   if(isCorr && item.correction.rejectedLink &&
      link.toLowerCase().replace(/\/+$/,'')===String(item.correction.rejectedLink).trim().toLowerCase().replace(/\/+$/,'')){
-    msg('Product Links is reference-only.'); return; }
+    msg('Same wrong link. Paste a different correct link.'); return; }
   /* Correction = REPLACE own incorrect link, not a duplicate insert.
      Backend saveCorrectionReplacement_ handles it before duplicate check. */
   api('saveLink', {row:row, link:link, correction:isCorr, replace:isCorr,
