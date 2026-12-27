@@ -207,7 +207,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
   </div>
 </aside>
 <div class="maincol">
-<div class="banner" id="returnBanner">Project maintenance until January 3, 2027 — tester logins only. Staff system reopens January 3, 2027 (PH). Earnings and records are preserved.</div>
+<div class="banner" id="returnBanner">Project maintenance until January 3, 2027 — tester logins only (testers exempt, can work). Staff system reopens January 3, 2027 (PH). Earnings and records are preserved.</div>
 <header><button type="button" class="ghost menuBtn" id="staffMenuBtn">Menu</button><div class="headbrand"><h1>Budol <span>Staff Platform</span></h1><span class="wspill"><small>Staff workspace</small></span></div><div class="headtools"><span class="opsmodel" id="opsModelLabel">Ops.model</span><span class="headdot" aria-hidden="true">·</span><small id="staffLastUpdated">Last updated: --:-- PH</small><span class="headdot" aria-hidden="true">·</span><button type="button" class="ghost" id="staffRefreshBtn">Refresh</button><button type="button" class="ghost" id="staffHeaderSignOut">Sign Out</button></div></header>
 <div class="shiftbar hidden" id="staffShiftBar"><div id="who"></div></div>
 <main>
@@ -1017,20 +1017,38 @@ function login(){
     if(!r.ok) return msg(r.error);
     if(r.role==='owner'){ token=r.token; api('logout').catch(function(){}); clearSession(); return msg('Staff login only.'); }
     currentStaffName=r.name||r.handle||'';
-    if(staffMaintenanceBlocked([currentStaffName,r.name,r.handle,r.email||document.getElementById('email').value])){
-      token=r.token||''; if(token) api('logout').catch(function(){});
-      clearSession(); return msg(STAFF_MAINTENANCE_MSG,false);
+    var finishLogin=function(){
+      if(staffMaintenanceBlocked([currentStaffName,r.name,r.handle,r.email||document.getElementById('email').value])){
+        token=r.token||''; if(token) api('logout').catch(function(){});
+        clearSession(); return msg(STAFF_MAINTENANCE_MSG,false);
+      }
+      adoptMatchedWorkspace(out.ws);
+      token = r.token; role = r.role; myEmail = r.email;
+      if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
+      else if(r.permissions){ myPerms={link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}; }
+      bootSession={name:currentStaffName||r.name||r.email||myEmail, jobRole:jobRole, workspace:WS_ID};
+      saveSession(true);
+      if (r.mustChange) localStorage.setItem(wsKey('mustChange'),'1'); else localStorage.removeItem(wsKey('mustChange'));
+      applyCap(r.cap,r.capReached,r.message); applyClock(r);
+      enterApp(r.mustChange);
+      msg(r.message||(clockRequired()?'Logged in. Click Clock In to start your earnings timer.':'Logged in. Capturer: no clock needed — upload anytime.'), !r.capReached);
+    };
+    /* Backend login response carries no display name/handle, so the
+       maintenance gate would see only the email and block tester accounts
+       whose email has no test/tester token (Edward 2026-12-27: both
+       testers must work during maintenance). Resolve the profile display
+       name first, then apply the gate to that identity. Real staff names
+       still block; no staff email is allowlisted in code. */
+    if(staffMaintenanceBlocked([currentStaffName,r.name,r.handle,r.email||document.getElementById('email').value]) && r.token){
+      token=r.token;
+      api('myProfile').then(function(p){
+        if(p&&p.ok&&p.name) currentStaffName=p.name;
+        if(p&&p.ok&&p.jobRole&&!r.jobRole) r.jobRole=p.jobRole;
+        finishLogin();
+      }).catch(function(){ finishLogin(); });
+      return;
     }
-    adoptMatchedWorkspace(out.ws);
-    token = r.token; role = r.role; myEmail = r.email;
-    if(r.jobRole){jobRole=r.jobRole; myPerms=r.permissions?{link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}:permsForRoleId(jobRole); profileLoaded=true;}
-    else if(r.permissions){ myPerms={link_lane:!!r.permissions.link_lane,upload_lane:!!r.permissions.upload_lane}; }
-    bootSession={name:r.name||r.email||myEmail, jobRole:jobRole, workspace:WS_ID};
-    saveSession(true);
-    if (r.mustChange) localStorage.setItem(wsKey('mustChange'),'1'); else localStorage.removeItem(wsKey('mustChange'));
-    applyCap(r.cap,r.capReached,r.message); applyClock(r);
-    enterApp(r.mustChange);
-    msg(r.message||(clockRequired()?'Logged in. Click Clock In to start your earnings timer.':'Logged in. Capturer: no clock needed — upload anytime.'), !r.capReached);
+    finishLogin();
   }).catch(function(e){ if(lb){lb.disabled=false;lb.textContent='Log in';} msg('Connection error: '+e); });
 }
 
