@@ -2,7 +2,7 @@
   var Rec = root.SpeechRecognition || root.webkitSpeechRecognition;
   var rec = null;
   var mode = "idle"; // idle | listening | thinking | speaking
-  var locale = "en-US";
+  var locale = "fil-PH";
   var onFinal = null;
   var onInterim = null;
   var onError = null;
