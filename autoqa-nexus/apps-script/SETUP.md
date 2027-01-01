@@ -40,7 +40,7 @@ Do **not** paste guideline text, staff emails, or API keys into GitHub.
 7. Copy the web app URL.
 8. Open `autoqa-nexus/config.js` in this repository and set `backendUrl` to that URL. Commit and wait for GitHub Pages to refresh.
 
-When you later change `Code.gs`, do **not** create a second deployment. Open **Deploy → Manage deployments**, click the pencil on the existing web app, choose **New version**, and deploy. The URL stays the same, so `config.js` does not need a new link.
+When you later change `Code.gs`, do **not** create a second deployment. Open **Deploy → Manage deployments**, click the pencil on the existing web app, choose **New version**, and deploy. The URL stays the same, so `config.js` does not need a new link. This update also logs each conversation turn and uses follow-up history, so redeploy the existing web app after merging.
 
 Until step 8, the page stays in labelled **DEMO MODE** with sample answers.
 

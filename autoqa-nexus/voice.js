@@ -9,8 +9,11 @@
   var restartTimer = 0;
   var watchdog = 0;
   var backoff = 250;
-  var lastFinal = "";
+  var held = "";
+  var interimNow = "";
   var finalizeTimer = 0;
+  var lastSpeechAt = 0;
+  var SILENCE_MS = 2800;
   var utterHold = [];
   var speakLang = "en";
   var voicesReady = false;
@@ -29,13 +32,50 @@
   }
 
   function abortRec() {
-    clearTimers();
-    lastFinal = "";
+    if (restartTimer) { clearTimeout(restartTimer); restartTimer = 0; }
+    if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = 0; }
     if (!rec) return;
     try { rec.onresult = null; rec.onend = null; rec.onerror = null; rec.abort(); } catch (e) {
       try { rec.stop(); } catch (e2) {}
     }
     rec = null;
+  }
+
+  function resetUtterance() {
+    held = "";
+    interimNow = "";
+    if (finalizeTimer) { clearTimeout(finalizeTimer); finalizeTimer = 0; }
+  }
+
+  function liveText() {
+    return (held + " " + interimNow).replace(/\s+/g, " ").trim();
+  }
+
+  function wordCount(text) {
+    return String(text || "").trim().split(/\s+/).filter(Boolean).length;
+  }
+
+  function isEndPhrase(text) {
+    return /\b(tapos|yun lang|that's it|thats it|go ahead)\b/i.test(text);
+  }
+
+  function stripEndPhrase(text) {
+    return String(text || "").replace(/\b(tapos|yun lang|that's it|thats it|go ahead)\b/ig, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function isShortAllowed(text) {
+    var t = String(text || "").trim();
+    if (!t) return false;
+    if (/@/.test(t) || /^\d[\d\s]{4,}$/.test(t)) return true;
+    if (/\?$/.test(t)) return true;
+    if (/^(yes|yeah|yep|oo|sige|no|nope|hindi|huwag|bakit|why|next|ulitin|repeat|pause|tuloy|continue|resume)\b/i.test(t)) return true;
+    if (/\b(new scene|next scene|that's it|thats it|tapos|yun lang|go ahead)\b/i.test(t)) return true;
+    if (root.AutoQAParse && AutoQAParse.detectCommand(t)) return true;
+    return false;
+  }
+
+  function showLive() {
+    if (onInterim) onInterim(liveText());
   }
 
   function fatal(err) {
@@ -44,19 +84,27 @@
 
   function flushFinal() {
     if (mode !== "listening") return;
-    var said = lastFinal;
-    lastFinal = "";
     finalizeTimer = 0;
-    if (said && onFinal) onFinal(said);
+    var said = liveText();
+    if (!said) return;
+    if (isEndPhrase(said)) said = stripEndPhrase(said) || said;
+    if (wordCount(said) < 4 && !isShortAllowed(said) && !isShortAllowed(liveText())) {
+      resetUtterance();
+      if (onInterim) onInterim(said);
+      return;
+    }
+    resetUtterance();
+    if (onFinal) onFinal(said);
   }
 
   function bumpSilence() {
+    lastSpeechAt = Date.now();
     if (finalizeTimer) clearTimeout(finalizeTimer);
-    if (/\b(tapos|that's it|thats it)\b/i.test(lastFinal)) {
+    if (isEndPhrase(liveText())) {
       finalizeTimer = setTimeout(flushFinal, 80);
       return;
     }
-    finalizeTimer = setTimeout(flushFinal, 1600);
+    finalizeTimer = setTimeout(flushFinal, SILENCE_MS);
   }
 
   function scheduleRestart() {
@@ -70,7 +118,7 @@
     if (!Rec || mode !== "listening" || !wantListen) return;
     abortRec();
     rec = new Rec();
-    rec.continuous = false;
+    rec.continuous = true;
     rec.interimResults = true;
     rec.lang = locale;
     rec.onresult = function (ev) {
@@ -81,8 +129,15 @@
         if (ev.results[i].isFinal) fin += txt;
         else interim += txt;
       }
-      if (interim && onInterim) onInterim(interim);
-      if (fin) lastFinal = (lastFinal + " " + fin).trim();
+      if (fin) {
+        var piece = fin.replace(/\s+/g, " ").trim();
+        if (piece && held.toLowerCase().slice(-piece.toLowerCase().length) !== piece.toLowerCase()) {
+          held = (held + " " + piece).replace(/\s+/g, " ").trim();
+        }
+        interimNow = "";
+      }
+      if (interim) interimNow = interim.replace(/\s+/g, " ").trim();
+      showLive();
       if (interim || fin) bumpSilence();
     };
     rec.onerror = function (ev) {
@@ -103,12 +158,17 @@
       scheduleRestart();
     };
     rec.onend = function () {
-      if (mode !== "listening") return;
-      if (lastFinal) {
+      if (mode !== "listening" || !wantListen) return;
+      if (interimNow) {
+        var tail = interimNow;
+        if (held.toLowerCase().slice(-tail.toLowerCase().length) !== tail.toLowerCase()) {
+          held = (held + " " + tail).replace(/\s+/g, " ").trim();
+        }
+        interimNow = "";
+        showLive();
         bumpSilence();
-        return;
       }
-      if (finalizeTimer) return;
+      rec = null;
       scheduleRestart();
     };
     try {
@@ -298,6 +358,7 @@
   function speak(text, lang, done) {
     wantListen = false;
     abortRec();
+    resetUtterance();
     setMode("speaking");
     speakLang = lang || "en";
     speakGrok(text, speakLang, done).catch(function () {
@@ -323,13 +384,16 @@
     stop: function () {
       wantListen = false;
       abortRec();
+      resetUtterance();
       if (mode === "listening") setMode("idle");
     },
     think: function () {
       wantListen = false;
       abortRec();
+      resetUtterance();
       setMode("thinking");
     },
+    silenceMs: SILENCE_MS,
     speak: speak,
     setLocale: setLocale,
     getLocale: function () { return locale; },

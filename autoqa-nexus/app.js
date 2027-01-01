@@ -30,6 +30,8 @@
   var TEST = /(?:\?|&)test=1(?:&|$)/.test(location.search);
   var micDenied = false;
   var lastAnswerEn = "";
+  var followUpSpoken = false;
+  if (!session.turns) session.turns = [];
 
   function loadSession() {
     try { return JSON.parse(sessionStorage.getItem(NS + "session") || "{}"); } catch (e) { return {}; }
@@ -180,6 +182,7 @@
     }
     if (TEST || micDenied || !AutoQAVoice.hasRecognizer) {
       showTypeFallback(true);
+      armSilence();
       return;
     }
     AutoQAVoice.start(onUtterance, function (t) { interimEl.textContent = t; }, onVoiceError);
@@ -196,10 +199,8 @@
     if (silenceTimer) clearTimeout(silenceTimer);
     silenceTimer = setTimeout(function () {
       if (state === "SPEAKING" || state === "THINKING" || state === "PAUSED" || state === "ENDED") return;
-      silentCycles += 1;
-      if (silentCycles >= 2) goIdle();
-      else listen();
-    }, 18000);
+      goIdle();
+    }, 30000);
   }
 
   function goIdle() {
@@ -208,7 +209,7 @@
     orb("idle");
     setStatus("Idle");
     setMic("wake");
-    showCaption("Idle. Click the mic, tap, or speak to continue.");
+    showCaption("");
     if (!TEST && !micDenied && AutoQAVoice.hasRecognizer) {
       AutoQAVoice.start(onUtterance, function (t) { interimEl.textContent = t; }, onVoiceError);
     } else {
@@ -262,7 +263,20 @@
       return;
     }
     if (next === "FOLLOW_UP") {
-      speakThen("Describe the next scene, or say that's it.", "FOLLOW_UP", function () { state = "FOLLOW_UP"; setStatus("Listening"); listen(); });
+      state = "FOLLOW_UP";
+      inputState = "FOLLOW_UP";
+      if (!followUpSpoken) {
+        followUpSpoken = true;
+        speakThen(speakLang === "tl" ? "May follow-up ka ba, o next scene?" : "Any follow-up, or say next scene.", "FOLLOW_UP", function () {
+          state = "FOLLOW_UP";
+          inputState = "FOLLOW_UP";
+          setStatus("Listening");
+          listen();
+        }, "Any follow-up, or say next scene.");
+      } else {
+        setStatus("Listening");
+        listen();
+      }
       return;
     }
     if (next === "PAUSED") {
@@ -313,6 +327,10 @@
     orb("thinking");
     showCaption(question);
     AutoQAVoice.think();
+    var followUp = !!(session.scene && session.turns && session.turns.length);
+    if (!followUp) session.scene = question;
+    session.turns = (session.turns || []).concat([{ role: "user", text: question }]).slice(-8);
+    saveSession();
     api("ask", {
       project: "AutoQA Dispute",
       dispute_type: session.dispute_type === "home" ? "Home External Partner Dispute (Bakugo)" : "Business AutoQA Dispute",
@@ -321,6 +339,11 @@
       p0_reason: session.p0_lane || AutoQAParse.ALL_REASONS,
       p0_lane: session.p0_lane || AutoQAParse.ALL_REASONS,
       question: question,
+      scene: session.scene || question,
+      follow_up: followUp,
+      history: session.turns,
+      prior_answer: session.last_answer || "",
+      prior_citations: session.last_citations || [],
       recognition_locale: AutoQAVoice.getLocale(),
       original_language: AutoQAParse.detectLanguage(question, AutoQAVoice.getLocale())
     }).then(function (res) {
@@ -330,7 +353,10 @@
       }
       session.last_question_id = res.data.question_id;
       session.last_answer = res.data.answer_spoken || res.data.answer_en;
+      session.last_citations = res.data.citations || [];
       lastAnswerEn = res.data.answer_en || spokenSafe(res.data);
+      session.turns = (session.turns || []).concat([{ role: "assistant", text: lastAnswerEn }]).slice(-8);
+      followUpSpoken = false;
       saveSession();
       orb("success");
       var spoken = res.data.answer_spoken || res.data.answer_en;
@@ -410,10 +436,21 @@
     return false;
   }
 
+  function samePrompt(text) {
+    var a = String(text || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+    var b = String(lastSpoken || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+    if (!a || !b) return false;
+    return a === b || b.indexOf(a) >= 0 && a.split(" ").length >= 4;
+  }
+
   function onUtterance(text) {
     silentCycles = 0;
     lastActivity = Date.now();
     interimEl.textContent = "";
+    if (samePrompt(text)) {
+      listen();
+      return;
+    }
     AutoQAVoice.stop();
     if (idle) {
       wakeFromIdle();
@@ -561,12 +598,24 @@
       return;
     }
 
-    if (state === "FOLLOW_UP" && /^(yes|yeah|oo)$/i.test(raw)) {
-      enter("READY");
+    if (/\b(new scene|next scene)\b/i.test(raw) || /^(next)$/i.test(raw.trim())) {
+      session.scene = "";
+      session.turns = [];
+      session.last_answer = "";
+      session.last_citations = [];
+      followUpSpoken = false;
+      saveSession();
+      goDescribeScene();
       return;
     }
-    if (state === "FOLLOW_UP" && /^(no|nope|hindi)$/i.test(raw)) {
-      enter("PAUSED");
+    if ((inputState === "FOLLOW_UP" || state === "FOLLOW_UP") && /^(that's it|thats it|tapos|yun lang|go ahead)$/i.test(raw.trim())) {
+      followUpSpoken = true;
+      setStatus("Listening");
+      listen();
+      return;
+    }
+    if (state === "FOLLOW_UP" && /^(yes|yeah|oo)$/i.test(raw) && !session.scene) {
+      enter("READY");
       return;
     }
 
