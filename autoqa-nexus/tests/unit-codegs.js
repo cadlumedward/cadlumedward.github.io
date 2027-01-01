@@ -43,7 +43,7 @@ const chunks = [
 const mono = t.filterChunks(chunks, "Mono", "timestamp?");
 ok("mono isolation", mono.every((c) => c.tab !== "Home" && c.tab !== "Workspace Dispute"));
 ok("workspace excluded", t.filterChunks(chunks, "Mono", "timestamp").every((c) => c.scope !== "workspace"));
-ok("workspace included when asked", t.filterChunks(chunks, "Mono", "workspace queue").some((c) => c.scope === "workspace"));
+ok("workspace stays unavailable", t.filterChunks(chunks, "Mono", "workspace queue").every((c) => c.scope !== "workspace"));
 
 eq("router autoqa", t.classifyInstruction("Please update AutoQA children in frame notes").project_id, "autoqa-dispute");
 eq("router budol", t.classifyInstruction("Update Budol pricing").routing_status, "Routed externally");
@@ -71,7 +71,10 @@ const ask = ctx.dispatch_({
   action: "ask",
   session_token: token,
   request_id: "req-1",
+  dispute_type: "Business AutoQA Dispute",
+  lane: "Mono",
   project_lane: "Mono",
+  p0_reason: "Children in Frame",
   p0_lane: "Children in Frame",
   question: "kailangan ba ng timestamp?",
   recognition_locale: "fil-PH",
@@ -148,6 +151,8 @@ const ego = ctx.dispatch_({
   question: "What is the inactivity rule?"
 });
 ok("ego caveat", /do not review/i.test(ego.data.answer_en));
+ok("guideline citation logged", Array.isArray(ask.data.citations));
+ok("questions row stores citation field", gas.sheets.Questions.rows[0].indexOf("source_citations") >= 0);
 
 const failGas = createMockGas({ failTranslate: true });
 const ctx2 = Object.assign({ console }, failGas);

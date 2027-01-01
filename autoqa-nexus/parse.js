@@ -8,14 +8,38 @@
     { id: "Multicam", aliases: ["business multicam", "multicam", "multi cam", "mc"] }
   ];
 
-  var P0_BY_LANE = {
-    "Multicam": ["Children in Frame", "Illegal Substance/Activity", "NSFW", "Other", "Violent / Gory Imagery", "Image Quality", "Excessive Shaking", "Bad Lighting", "Camera Broken", "Camera Covered", "Tripod / Non Headmount", "Screen recording", "AI Generated", "Device Usage", "Fake Task", "Inactivity / Test Video", "PII", "General"],
-    "Business CWC": ["Children in Frame", "Illegal Substance/Activity", "NSFW", "Other", "Violent / Gory Imagery", "Image Quality", "Excessive Shaking", "Bad Lighting", "Camera Broken", "Camera Covered", "Tripod / Non Headmount", "Screen recording", "AI Generated", "Device Usage", "Fake Task", "Inactivity / Test Video", "PII", "General"],
-    "Mono": ["Children in Frame", "Illegal Substance/Activity", "NSFW", "Other", "Violent / Gory Imagery", "Image Quality", "Excessive Shaking", "Bad Lighting", "Camera Broken", "Camera Covered", "Tripod / Non Headmount", "Screen recording", "AI Generated", "Device Usage", "Fake Task", "Inactivity / Test Video", "PII", "General"],
-    "Ego Exo": ["Bad Task / No Movement", "Repetitive Task", "Non Sensical", "Unethical Behavior", "Device Usage", "Image Quality", "No animals allowed", "Camera not set properly", "Inactivity", "Camera Covered", "Fake Task", "Going outside the box or scene area", "Hitting a tripod or any exo camera shaking", "Broken Hardware", "General"],
-    "Home External": ["Fake Task", "Wrong Task", "Inactivity/Test Video", "Low efficiency/Productivity", "Oversaturated Task", "Not Home", "PII", "Children in Frame", "No goal progress", "Device usage", "NSFW", "Hands not in frame", "Violent Gory/ Imagery", "Animal Interaction", "Illegal Substance/Activity", "Camera Covered/Obstructed", "Tripod/non-headmount", "Wrong Camera Orientation", "Dirty Lens", "General"],
-    "Bakugo": ["Task Match", "Quality Bar", "Fake Task", "Wrong Task", "Inactivity/Test Video", "PII", "Children in Frame", "Device usage", "NSFW", "General"]
+  var DISPUTE_TYPES = [
+    { id: "business", label: "Business AutoQA Dispute" },
+    { id: "home", label: "Home External Partner Dispute (Bakugo)" },
+    { id: "workspace", label: "Workspace Dispute (not available yet)", disabled: true }
+  ];
+  var LANES_BY_DISPUTE = {
+    business: ["Multicam", "Multicam + CWC", "Ego Exo", "Mono"],
+    home: ["Mono"]
   };
+  var P0_BUSINESS = ["Wrist Camera Palm Not Visible", "Bad Angle", "Blurry Lens / Defocus", "Oversaturated Task", "Fake Task", "Violent/Gory Imagery", "Camera Dark", "Device Usage", "Children in Frame", "Bad Lighting", "Inactivity and Test Video", "Side Camera Unusable", "Umi Gripper Tags Not Visible", "NSFW", "Unethical"];
+  var P0_HOME = ["Fake Task", "Wrong Task", "Low Efficiency Or Productivity", "Inactivity and Test Video", "Not Home", "Oversaturated Task", "No Goal Progress", "Children in Frame"];
+  var ALL_REASONS = "All reasons / not sure";
+
+  var P0_BY_LANE = {
+    "Multicam": P0_BUSINESS.concat([ALL_REASONS]),
+    "Business CWC": P0_BUSINESS.concat([ALL_REASONS]),
+    "Multicam + CWC": P0_BUSINESS.concat([ALL_REASONS]),
+    "Mono": P0_BUSINESS.concat([ALL_REASONS]),
+    "Ego Exo": P0_BUSINESS.concat([ALL_REASONS]),
+    "Home External": P0_HOME.concat([ALL_REASONS]),
+    "Bakugo": P0_HOME.concat([ALL_REASONS])
+  };
+
+  function p0For(disputeType) {
+    return (disputeType === "home" ? P0_HOME : P0_BUSINESS).concat([ALL_REASONS]);
+  }
+
+  function laneKey(disputeType, lane) {
+    if (disputeType === "home") return "Bakugo";
+    if (lane === "Multicam + CWC") return "Business CWC";
+    return lane;
+  }
 
   var COMMANDS = [
     { id: "change_project", re: /\b(change project|ibang project|switch project|different project)\b/i },
@@ -68,8 +92,8 @@
   function matchP0(text, lane) {
     var t = norm(text);
     if (!t) return null;
-    if (/\bgeneral\b/.test(t)) return "General";
-    var list = P0_BY_LANE[lane] || [];
+    if (/\ball reasons\b|\bnot sure\b/.test(t)) return ALL_REASONS;
+    var list = P0_BY_LANE[lane] || P0_BUSINESS.concat([ALL_REASONS]);
     var best = null, bestLen = 0;
     for (var i = 0; i < list.length; i++) {
       var name = list[i];
@@ -84,7 +108,10 @@
       ["children in frame", "Children in Frame"],
       ["child in frame", "Children in Frame"],
       ["device usage", "Device Usage"],
-      ["inactivity", lane === "Ego Exo" ? "Inactivity" : (lane === "Home External" || lane === "Bakugo" ? "Inactivity/Test Video" : "Inactivity / Test Video")],
+      ["inactivity", "Inactivity and Test Video"],
+      ["bad angle", "Bad Angle"],
+      ["blurry", "Blurry Lens / Defocus"],
+      ["wrist", "Wrist Camera Palm Not Visible"],
       ["dirty lens", "Dirty Lens"],
       ["camera covered", lane === "Home External" ? "Camera Covered/Obstructed" : "Camera Covered"],
       ["pii", "PII"]
@@ -134,7 +161,14 @@
 
   root.AutoQAParse = {
     PROJECTS: PROJECTS,
+    DISPUTE_TYPES: DISPUTE_TYPES,
+    LANES_BY_DISPUTE: LANES_BY_DISPUTE,
+    P0_BUSINESS: P0_BUSINESS,
+    P0_HOME: P0_HOME,
+    ALL_REASONS: ALL_REASONS,
     P0_BY_LANE: P0_BY_LANE,
+    p0For: p0For,
+    laneKey: laneKey,
     parseSlots: parseSlots,
     matchProject: matchProject,
     matchP0: matchP0,

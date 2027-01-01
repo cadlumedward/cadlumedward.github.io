@@ -90,10 +90,10 @@
       cx += Math.sin(t * (Math.PI * 2) / 4.2) * (cur.floatAmp * 0.4);
     }
 
-    if (talking) {
+    if (talking && envelope < 0.04) {
       var elapsed = (now - talkStarted) / 1000;
-      envelope = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(elapsed * 7.2));
-    } else {
+      envelope = 0.28 + 0.22 * (0.5 + 0.5 * Math.sin(elapsed * 7.2));
+    } else if (!talking) {
       envelope *= 0.82;
     }
     var speak = state === "talking" ? Math.min(1, envelope + pulseBoost) : 0;
@@ -156,13 +156,15 @@
   }
 
   function pulse() { pulseBoost = 1; }
+  function setLevel(v) { envelope = Math.max(0, Math.min(1, Number(v) || 0)); }
   function talkStart() { talking = true; talkStarted = performance.now(); setState("talking"); }
-  function talkEnd() { talking = false; }
+  function talkEnd() { talking = false; envelope = 0; }
 
   root.AutoQAOrb = {
     start: start,
     setState: setState,
     pulse: pulse,
+    setLevel: setLevel,
     talkStart: talkStart,
     talkEnd: talkEnd,
     stats: stats,

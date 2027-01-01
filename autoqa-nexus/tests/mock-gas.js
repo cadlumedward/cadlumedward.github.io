@@ -46,8 +46,8 @@ function createMockGas(opts) {
     };
   }
 
-  const Q = ["question_id","timestamp_ph","session_id","request_id","asker","project","project_lane","p0_lane","original_language","original_question","question_en","answer_en","answer_spoken","spoken_language","confidence","confidence_score","answer_mode","source_citations","guidelines_version","audit_status","related_ticket_id","episode_id","dispute_submitted_at","dispute_due_at","cutoff_date","is_test"];
-  const T = ["ticket_id","timestamp_ph","updated_at_ph","session_id","request_id","asker","project","project_lane","p0_lane","ticket_type","severity","original_language","original_description","description_en","suggested_improvement_en","episode_id","related_question_id","status","assignee","resolution_en","resolved_at_ph","is_test"];
+  const Q = ["question_id","timestamp_ph","session_id","request_id","asker","project","project_lane","p0_lane","original_language","original_question","question_en","answer_en","answer_spoken","spoken_language","confidence","confidence_score","answer_mode","source_citations","guidelines_version","audit_status","related_ticket_id","episode_id","dispute_submitted_at","dispute_due_at","cutoff_date","is_test","dispute_type","lane","p0_reason"];
+  const T = ["ticket_id","timestamp_ph","updated_at_ph","session_id","request_id","asker","project","project_lane","p0_lane","ticket_type","severity","original_language","original_description","description_en","suggested_improvement_en","episode_id","related_question_id","status","assignee","resolution_en","resolved_at_ph","is_test","dispute_type","lane","p0_reason"];
   const A = ["audit_id","timestamp_ph","question_id","auditor","verdict","grounding_score","lane_correct","translation_correct","findings_en","corrected_answer_en","guidelines_version","action_taken","is_test"];
   const I = ["instruction_id","timestamp_ph","session_id","request_id","author","project_id","scope","original_language","original_instruction","instruction_en","brain_sources","routing_status","result_en","is_test"];
   sheets.Questions = makeSheet("Questions", Q);

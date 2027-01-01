@@ -64,3 +64,7 @@ If you later add a free Gemini key, first decide whether Atlas Capture guideline
 - `setup` says a header is missing: do not rename the sheet columns. The backend matches columns by header name.
 - Codes never arrive: confirm the email is in `TEAM_ALLOWLIST` and that MailApp was authorized.
 - The website still says DEMO MODE: `config.js` still has a blank `backendUrl`, or Pages has not refreshed.
+
+## Grok voice
+
+The live page uses Edward’s existing Worker at `https://cadlum-grok-voice.cadlume.workers.dev/tts`. The GitHub Pages origin is already allowed. No Worker change is required for AutoQA Cad Nexus unless that allowlist is later narrowed. If Grok voice fails, the page falls back to the browser voice.

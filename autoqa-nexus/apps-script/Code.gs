@@ -7,12 +7,12 @@ var TZ = "Asia/Manila";
 var SERVICE = "AutoQA Cad Nexus";
 var VERSION = "1.0.0";
 var PROJECT = "AutoQA Dispute";
-var Q_HEADERS = ["question_id","timestamp_ph","session_id","request_id","asker","project","project_lane","p0_lane","original_language","original_question","question_en","answer_en","answer_spoken","spoken_language","confidence","confidence_score","answer_mode","source_citations","guidelines_version","audit_status","related_ticket_id","episode_id","dispute_submitted_at","dispute_due_at","cutoff_date","is_test"];
-var T_HEADERS = ["ticket_id","timestamp_ph","updated_at_ph","session_id","request_id","asker","project","project_lane","p0_lane","ticket_type","severity","original_language","original_description","description_en","suggested_improvement_en","episode_id","related_question_id","status","assignee","resolution_en","resolved_at_ph","is_test"];
+var Q_HEADERS = ["question_id","timestamp_ph","session_id","request_id","asker","project","project_lane","p0_lane","original_language","original_question","question_en","answer_en","answer_spoken","spoken_language","confidence","confidence_score","answer_mode","source_citations","guidelines_version","audit_status","related_ticket_id","episode_id","dispute_submitted_at","dispute_due_at","cutoff_date","is_test","dispute_type","lane","p0_reason"];
+var T_HEADERS = ["ticket_id","timestamp_ph","updated_at_ph","session_id","request_id","asker","project","project_lane","p0_lane","ticket_type","severity","original_language","original_description","description_en","suggested_improvement_en","episode_id","related_question_id","status","assignee","resolution_en","resolved_at_ph","is_test","dispute_type","lane","p0_reason"];
 var A_HEADERS = ["audit_id","timestamp_ph","question_id","auditor","verdict","grounding_score","lane_correct","translation_correct","findings_en","corrected_answer_en","guidelines_version","action_taken","is_test"];
 var I_HEADERS = ["instruction_id","timestamp_ph","session_id","request_id","author","project_id","scope","original_language","original_instruction","instruction_en","brain_sources","routing_status","result_en","is_test"];
-var C_HEADERS = ["event_id","timestamp_ph","session_id","request_id","asker","project","project_lane","p0_lane","event_type","original_language","original_text","text_en","assistant_reply_en","is_test"];
-var LANES = ["Business CWC","Mono","Ego Exo","Multicam","Home External","Bakugo"];
+var C_HEADERS = ["event_id","timestamp_ph","session_id","request_id","asker","project","project_lane","p0_lane","event_type","original_language","original_text","text_en","assistant_reply_en","is_test","dispute_type","lane","p0_reason"];
+var LANES = ["Business CWC","Mono","Ego Exo","Multicam","Multicam + CWC","Home External","Bakugo"];
 var GLOSSARY = ["AutoQA","P0","P1","CWC","Mono","Multicam","Ego Exo","Bakugo"];
 
 function props_() { return PropertiesService.getScriptProperties(); }
@@ -100,6 +100,12 @@ function ensureSheet_(ss, name, headers) {
   var empty = true;
   for (var i = 0; i < existing.length; i++) if (String(existing[i] || "").trim()) empty = false;
   if (empty) sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+  else {
+    var have = {};
+    existing.forEach(function (h) { if (String(h || "").trim()) have[String(h).trim()] = true; });
+    var missing = headers.filter(function (h) { return !have[h]; });
+    if (missing.length) sh.getRange(1, sh.getLastColumn() + 1, 1, missing.length).setValues([missing]);
+  }
   return sh;
 }
 
@@ -270,6 +276,7 @@ function getConfig_(sess) {
   return ok_({
     lanes: LANES,
     p0: guide.p0,
+    dispute_types: ["Business AutoQA Dispute", "Home External Partner Dispute (Bakugo)"],
     version: guide.version,
     role: sess.role
   });
@@ -298,9 +305,14 @@ function ask_(sess, req) {
   if (question.length > 2000) return err_("input", "Question is too long.");
   question = question.slice(0, 2000);
   if (!question) return err_("input", "Question is empty.");
-  var lane = LANES.indexOf(req.project_lane) >= 0 ? req.project_lane : "";
+  var disputeType = String(req.dispute_type || "");
+  if (/workspace/i.test(disputeType) || /workspace dispute/i.test(question)) return err_("input", "Workspace Dispute is not available yet.");
+  var laneName = String(req.lane || req.project_lane || "");
+  var lane = LANES.indexOf(req.project_lane) >= 0 ? req.project_lane : (LANES.indexOf(laneName) >= 0 ? laneName : "");
+  if (lane === "Multicam + CWC") lane = "Business CWC";
+  if (/home external/i.test(disputeType)) lane = "Bakugo";
   if (!lane) return err_("input", "Unknown project lane.");
-  var p0 = String(req.p0_lane || "General");
+  var p0 = String(req.p0_reason || req.p0_lane || "All reasons / not sure");
   var lang = detectLang_(question, req.recognition_locale);
   var translated = translateToEn_(question);
   var qid, rowIndex;
@@ -318,6 +330,9 @@ function ask_(sess, req) {
       project: PROJECT,
       project_lane: lane,
       p0_lane: p0,
+      dispute_type: disputeType || (/bakugo|home/i.test(lane) ? "Home External Partner Dispute (Bakugo)" : "Business AutoQA Dispute"),
+      lane: laneName || lane,
+      p0_reason: p0,
       original_language: lang,
       original_question: question,
       question_en: translated.en,
@@ -346,7 +361,7 @@ function ask_(sess, req) {
 
   var answer;
   try {
-    answer = generateAnswer_(translated.pending ? question : translated.en, lane, p0, req);
+    answer = generateAnswer_(translated.pending ? question : translated.en, lane, p0, req, disputeType);
   } catch (ex) {
     answer = {
       answer_en: "I saved the question, but I could not finish the guideline lookup. Please try again or escalate to the team leader.",
@@ -357,7 +372,7 @@ function ask_(sess, req) {
       version: ""
     };
   }
-  if (lane === "Ego Exo") {
+  if (lane === "Ego Exo" && answer.answer_en.indexOf("do not review Ego Exo") < 0) {
     answer.answer_en = "The guideline says do not review Ego Exo yet. " + answer.answer_en;
   }
   var spokenLang = lang === "tl" || lang === "tl-en" ? "tl" : "en";
@@ -821,13 +836,14 @@ function tokenize_(text) {
   return String(text || "").toLowerCase().replace(/[^a-z0-9+\.]+/g, " ").split(/\s+/).filter(function (w) { return w.length > 1; });
 }
 
-function filterChunks_(chunks, lane, question) {
+function filterChunks_(chunks, lane, question, disputeType) {
   var q = String(question || "").toLowerCase();
-  var wantsWorkspace = q.indexOf("workspace") >= 0;
+  var home = /home/i.test(disputeType || "") || lane === "Bakugo" || lane === "Home External";
   return (chunks || []).filter(function (ch) {
     if (ch.status === "Needs Review") return false;
-    if (ch.scope === "workspace") return wantsWorkspace;
+    if (ch.scope === "workspace") return false;
     if (ch.scope === "shared") return true;
+    if (home) return (ch.lanes || []).indexOf("Bakugo") >= 0 || (ch.lanes || []).indexOf("Home External") >= 0;
     return (ch.lanes || []).indexOf(lane) >= 0;
   });
 }
@@ -863,47 +879,55 @@ function bm25_(chunks, query, p0) {
   return scored;
 }
 
-function generateAnswer_(questionEn, lane, p0, req) {
+function verdictFrom_(text) {
+  var t = String(text || "").toLowerCase();
+  if (/submitter right|submitter is right/.test(t)) return "Submitter Right";
+  if (/autoqa correct|autoqa is right|autoqa right/.test(t)) return "AutoQA Correct";
+  return "Guideline match";
+}
+
+function generateAnswer_(questionEn, lane, p0, req, disputeType) {
   var guide = loadGuidelines_(false);
-  var filtered = filterChunks_(guide.chunks, lane, questionEn);
-  var ranked = bm25_(filtered, questionEn, p0).filter(function (r) { return r.score > 0.4; });
-  var top = ranked.slice(0, 2);
-  if (aiEnabled_()) {
+  var filtered = filterChunks_(guide.chunks, lane, questionEn, disputeType);
+  var query = questionEn + " " + (p0 && p0.indexOf("All reasons") < 0 ? p0 : "");
+  var ranked = bm25_(filtered, query, p0 && p0.indexOf("All reasons") < 0 ? p0 : "");
+  if (p0 && p0.indexOf("All reasons") < 0) {
+    ranked.forEach(function (r) {
+      if (String(r.chunk.text + " " + r.chunk.tab).toLowerCase().indexOf(String(p0).toLowerCase()) >= 0) r.score += 3;
+    });
+    ranked.sort(function (a, b) { return b.score - a.score; });
+  }
+  var top = ranked.filter(function (r) { return r.score > 0.4; }).slice(0, 2);
+  if (aiEnabled_() && top.length) {
     var gem = callGemini_(questionEn, lane, p0, top, req);
     if (gem) return gem;
   }
-  if (!top.length) {
+  var best = ranked[0];
+  var closest = best && best.chunk ? best.chunk : null;
+  if (!best || best.score < 1.5) {
+    var closeText = closest ? closest.text.replace(/\s+/g, " ").slice(0, 240) : "";
     return {
-      answer_en: "The draft guidelines do not settle this. Please escalate to the team leader. Do you want me to create a ticket?",
+      answer_en: "No exact rule in the guidelines for this scene." + (closeText ? " Closest rule: " + closeText + " (" + closest.tab + " · " + closest.section + ")." : "") + " Do you want me to log a ticket?",
       confidence: "Low",
       confidence_score: 0.15,
       answer_mode: guide.cached ? "fallback" : "unresolved",
-      citations: [],
+      citations: closest ? [closest.tab + " · " + closest.section] : [],
       version: guide.version
     };
   }
-  var passages = top.map(function (r) {
-    var excerpt = r.chunk.text.replace(/\s+/g, " ").slice(0, 280);
-    return excerpt + " (" + r.chunk.tab + ")";
-  });
-  var conf = top[0].score > 4 ? "High" : (top[0].score > 1.5 ? "Medium" : "Low");
-  if (conf === "Low") {
-    return {
-      answer_en: "The draft guidelines do not settle this clearly. Please escalate to the team leader. Related notes: " + passages.join(" "),
-      confidence: "Low",
-      confidence_score: 0.3,
-      answer_mode: "retrieval",
-      citations: top.map(function (r) { return r.chunk.tab; }),
-      version: guide.version
-    };
-  }
+  var excerpt = best.chunk.text.replace(/\s+/g, " ").slice(0, 280);
+  var conf = best.score > 4 ? "High" : (best.score > 1.5 ? "Medium" : "Low");
   var prefix = guide.cached ? "Using a cached guideline version. " : "";
+  var policy = "";
+  if (lane === "Ego Exo") policy = "The guideline says do not review Ego Exo yet. ";
+  else if (/home/i.test(disputeType || "") || lane === "Bakugo" || lane === "Home External") policy = "Home External reviews only the disputed P0 and ignores other violations. ";
+  else policy = "Business review adds every other applicable P0. ";
   return {
-    answer_en: prefix + "From the " + lane + " guidelines: " + passages.join(" ") + " I cannot see the video, so this is not a verdict for a specific episode.",
+    answer_en: prefix + policy + verdictFrom_(best.chunk.text) + ". " + excerpt + " Source: " + best.chunk.tab + " · " + best.chunk.section + ". Confidence: " + conf + ".",
     confidence: conf,
-    confidence_score: Math.min(0.95, top[0].score / 8),
+    confidence_score: Math.min(0.95, best.score / 8),
     answer_mode: "retrieval",
-    citations: top.map(function (r) { return r.chunk.tab + " · " + r.chunk.section; }),
+    citations: [best.chunk.tab + " · " + best.chunk.section],
     version: guide.version
   };
 }
@@ -916,7 +940,7 @@ function callGemini_(questionEn, lane, p0, top, req) {
     contents: [{
       role: "user",
       parts: [{
-        text: "Answer only from the supplied guideline chunks. If they do not settle the question, say so. Return JSON only with keys answer_en, citations, confidence, needs_clarification, clarifying_question. Limit answer_en to 180 words. Lane: " + lane + ". P0: " + p0 + ". Question: " + questionEn + ". Chunks: " + JSON.stringify(chunks)
+        text: "Answer only by quoting or closely paraphrasing the supplied guideline chunks. Do not invent a rule. If nothing matches, say No exact rule in the guidelines for this scene and give the closest chunk. Include verdict direction only when the chunk states it. Return JSON only with keys answer_en, citations, confidence, needs_clarification, clarifying_question. citations must be tab names from the chunks. Limit answer_en to 180 words. Lane: " + lane + ". P0: " + p0 + ". Question: " + questionEn + ". Chunks: " + JSON.stringify(chunks)
       }]
     }]
   };
