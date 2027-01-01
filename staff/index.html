@@ -1763,19 +1763,53 @@ function typedLinks(){
     if(el && el.value) keep[x.row]=el.value; });
   return keep;
 }
+var reserveRequestBusy=false;
 function reserveBatch(){
+  if(reserveRequestBusy)return;
   var corr=(queueMeta.myCorrections||[]).filter(function(c){return c.status==='returned';}).length;
   if(incorrectReserveBlocked(corr)){ msg('⛔ Fix incorrect first ('+corr+').'); loadQueue(true); return; }
   var pend=(queueMeta.myPendingFirst!==undefined?queueMeta.myPendingFirst:myPendingFirst);
   var btn=document.getElementById('reserveBtn');
   if(btn){ if(btn.disabled) return; btn.disabled=true; btn.textContent='⏳ Reserving your 10 products…'; }
+  reserveRequestBusy=true;
   api('reserveBatch').then(function(r){
+    reserveRequestBusy=false;
     if(!r.ok){ msg(/unknown action/i.test(r.error||'')?'Reservation system is being activated — please wait a few minutes and try Reserve again.':r.error); loadQueue(true); return; }
     msg(r.message,true);
+    // Show only reservations confirmed by the server, without waiting for
+    // another round trip. getQueue still reconciles the view in the background.
+    if(role!=='owner' && Array.isArray(r.queue)){
+      try{
+        var keep=typedLinks();
+        var confirmed=JSON.parse(JSON.stringify(r));
+        confirmed.myCorrections=confirmed.myCorrections||confirmed.corrections||[];
+        mergeCorrectionsIntoQueue(confirmed);
+        var previous={}; (queueData||[]).forEach(function(q){previous[String(q.row)]=q;});
+        confirmed.queue.forEach(function(q){
+          var prev=previous[String(q.row)];
+          if(prev){
+            if(!q.video) q.video=videoOf(prev);
+            if(!q.page) q.page=prev.page||'';
+          }
+        });
+        queueData=confirmed.queue;
+        queueMeta=Object.assign({},queueMeta||{},confirmed);
+        applyClock(confirmed);
+        renderQueue();
+        var lanes={}; queueData.forEach(function(q){if(q.page)lanes[q.page]=1;});
+        var sel=document.getElementById('laneFilter');
+        if(sel){
+          var keepLane=sel.value;
+          sel.innerHTML='<option value="">All Pages</option>'+Object.keys(lanes).map(function(l){return '<option value="'+esc(l)+'">'+esc(l)+'</option>';}).join('');
+          sel.value=lanes[keepLane]?keepLane:'';
+        }
+        Object.keys(keep).forEach(function(row){var el=document.getElementById('link-'+row);if(el)el.value=keep[row];});
+      }catch(e){ /* The authoritative reload below restores the queue. */ }
+    }
     // Always reload authoritative getQueue: corrections (kept link, not in
     // unlinked pool) must show with page/reason, count = visible queue.
     loadQueue(true);
-  }).catch(function(e){ msg('Connection error: '+e); loadQueue(true); });
+   }).catch(function(e){ reserveRequestBusy=false; msg('Connection error: '+e); loadQueue(true); });
 }
 async function reassignReservation(row){
   var sel=document.getElementById('reassign-'+row); if(!sel||!sel.value) return;
