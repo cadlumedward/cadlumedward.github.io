@@ -52,17 +52,18 @@ body { overflow: hidden; }
   display: block;
 }
 .mic {
-  position: absolute;
-  left: 50%;
-  top: 58%;
+  position: relative;
+  left: auto;
+  top: auto;
   width: 54px;
   height: 54px;
-  margin: -27px 0 0 -27px;
+  margin: 18px 0 2px;
   display: grid;
   place-items: center;
   border-radius: 50%;
   background: radial-gradient(circle at 50% 40%, rgba(255,255,255,0.18), rgba(122,215,255,0.08) 55%, rgba(7,11,20,0.2));
   box-shadow: 0 0 18px rgba(122, 215, 255, 0.45), 0 0 36px rgba(122, 108, 255, 0.22);
+  flex: 0 0 auto;
 }
 .mic svg { width: 30px; height: 30px; display: block; }
 .mic.wake-mic {
@@ -72,7 +73,7 @@ body { overflow: hidden; }
 .mic.status-mic {
   width: 28px;
   height: 28px;
-  margin: -14px 0 0 -14px;
+  margin: 16px 0 2px;
   opacity: 0.55;
   pointer-events: none;
   box-shadow: 0 0 10px rgba(122, 215, 255, 0.28);
@@ -142,6 +143,18 @@ body { overflow: hidden; }
   font-size: 12px;
 }
 .perm-hint { color: #f2c14e; }
+@media (max-height: 820px) {
+  .stage { padding-top: 36px; padding-bottom: 16px; gap: 6px; }
+  .orb-wrap, #orb { width: min(360px, 78vw); height: min(360px, 78vw); }
+  .mic { margin-top: 14px; }
+  .mic.status-mic { margin-top: 12px; }
+  .captions { min-height: 3.4em; font-size: 1.05rem; }
+}
+@media (max-width: 480px) {
+  .stage { padding: 40px 12px 16px; }
+  .orb-wrap, #orb { width: min(300px, 84vw); height: min(300px, 84vw); }
+  .captions { font-size: 1rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   .status { letter-spacing: 0.04em; }
   .mic.wake-mic { animation: none; }
