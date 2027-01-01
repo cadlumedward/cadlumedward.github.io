@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <meta name="color-scheme" content="dark"/>
+  <meta name="robots" content="noindex,nofollow"/>
+  <title>AutoQA Cad Nexus</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23070b14'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%237ad7ff' stroke-width='3'/%3E%3C/svg%3E"/>
+  <link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+  <div id="demoBanner" class="demo-banner hidden" role="status">DEMO MODE — sample answers only. Live guidelines stay offline until the Apps Script URL is set.</div>
+  <main class="stage">
+    <p class="brand">AutoQA Cad Nexus</p>
+    <div class="orb-wrap">
+      <canvas id="orb" width="480" height="480" aria-hidden="true"></canvas>
+      <div id="mic" class="mic wake-mic" role="button" tabindex="0" aria-label="Start microphone and sound">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <radialGradient id="micGlow" cx="50%" cy="40%" r="60%">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="45%" stop-color="#7ad7ff"/>
+              <stop offset="100%" stop-color="#7a6cff"/>
+            </radialGradient>
+          </defs>
+          <rect x="25" y="10" width="14" height="26" rx="7" fill="url(#micGlow)"/>
+          <path d="M18 30c0 8 6.5 14 14 14s14-6 14-14" fill="none" stroke="#9fe7ff" stroke-width="3" stroke-linecap="round"/>
+          <path d="M32 44v8" stroke="#9fe7ff" stroke-width="3" stroke-linecap="round"/>
+          <path d="M24 54h16" stroke="#c9b6ff" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+      </div>
+    </div>
+    <p id="status" class="status" aria-live="polite">Starting</p>
+    <p id="laneLine" class="lane-line"></p>
+    <div id="captions" class="captions" aria-live="assertive"></div>
+    <p id="interim" class="interim" aria-live="polite"></p>
+    <p id="speechNote" class="speech-note">Browser speech recognition uses an online service.</p>
+    <p id="permHint" class="perm-hint hidden"></p>
+    <label class="sr-only" for="typeField">Type a reply if you cannot use the microphone</label>
+    <input id="typeField" class="type-field hidden" type="text" autocomplete="off" spellcheck="false" maxlength="2000"/>
+    <p id="typeHint" class="type-hint hidden">Microphone unavailable. Type your reply and press Enter.</p>
+  </main>
+  <script src="config.js"></script>
+  <script src="parse.js"></script>
+  <script src="demo-backend.js"></script>
+  <script src="api.js"></script>
+  <script src="orb.js"></script>
+  <script src="voice.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
