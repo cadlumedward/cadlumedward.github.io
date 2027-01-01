@@ -27,7 +27,7 @@
     { id: "end", re: /\b(end session|next user|salamat[, ]+tapos na|tapos na|goodbye|that's all)\b/i },
     { id: "ticket", re: /\b(create a ticket|create ticket|gumawa ng ticket|suggestion|i'?m blocked|i am blocked|blocker)\b/i },
     { id: "english", re: /\b(speak english|english please|in english|^english$)\b/i },
-    { id: "tagalog", re: /\b(speak tagalog|tagalog please|filipino|^tagalog$|^filipino$)\b/i },
+    { id: "tagalog", re: /\b(speak tagalog|tagalog please|tagalog tayo|filipino|^tagalog$|^filipino$)\b/i },
     { id: "instruction", re: /\b(nexus[, ]+new instruction|new instruction|owner instruction)\b/i },
     { id: "yes", re: /^(yes|yeah|yep|oo|sige|confirm|please do)\b/i },
     { id: "no", re: /^(no|nope|hindi|huwag|cancel)\b/i }

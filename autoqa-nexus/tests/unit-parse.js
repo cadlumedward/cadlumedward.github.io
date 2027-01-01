@@ -27,6 +27,8 @@ eq("p0 general", P.matchP0("general", "Mono"), "General");
 eq("cmd repeat", P.detectCommand("ulitin"), "repeat");
 eq("cmd ticket", P.detectCommand("gumawa ng ticket"), "ticket");
 eq("cmd end", P.detectCommand("salamat, tapos na"), "end");
+eq("cmd tagalog tayo", P.detectCommand("Tagalog tayo"), "tagalog");
+eq("cmd english please", P.detectCommand("English please"), "english");
 eq("lang tl", P.detectLanguage("kailangan ba ng timestamp"), "tl-en");
 eq("lang tl only", P.detectLanguage("kailangan ba"), "tl");
 eq("slots both", P.parseSlots("Mono, children in frame, do I need a timestamp?", "").project, "Mono");

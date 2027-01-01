@@ -31,7 +31,7 @@ Do **not** paste guideline text, staff emails, or API keys into GitHub.
    | `AI_ENABLED` | `false` |
    | `BRAIN_FOLDER_ID` | optional private Drive folder for dated guideline snapshots |
    | `GEMINI_API_KEY` | optional. Create a free key in Google AI Studio. Do **not** turn on billing. Paste it only here, never in chat or GitHub. |
-   | `GEMINI_MODEL` | optional, for example a current free Flash model name |
+   | `GEMINI_MODEL` | optional. Default is `gemini-2.0-flash-lite`. |
 
 5. In the editor, choose the function `setup` and click Run. Approve Sheets, Docs, Drive, and email when Google asks. This creates the Conversation tab if it is missing and checks the existing headers.
 6. Click **Deploy → New deployment → Web app**.
@@ -39,6 +39,8 @@ Do **not** paste guideline text, staff emails, or API keys into GitHub.
    - Who has access: **Anyone**
 7. Copy the web app URL.
 8. Open `autoqa-nexus/config.js` in this repository and set `backendUrl` to that URL. Commit and wait for GitHub Pages to refresh.
+
+When you later change `Code.gs`, do **not** create a second deployment. Open **Deploy → Manage deployments**, click the pencil on the existing web app, choose **New version**, and deploy. The URL stays the same, so `config.js` does not need a new link.
 
 Until step 8, the page stays in labelled **DEMO MODE** with sample answers.
 
@@ -51,7 +53,9 @@ If you later add a free Gemini key, first decide whether Atlas Capture guideline
 ## After deploy
 
 - Team members open https://cadlumedward.github.io/autoqa-nexus/
-- First visit: allow the microphone if the browser asks. If speech is blocked, tap anywhere once to wake.
+- First visit: click the glowing mic once. That unlocks microphone and sound. After that the mic becomes a small status light and the assistant runs on its own.
+- If permission is lost or the session goes idle, the glowing mic returns. Click it again.
+- If the microphone is blocked, type in the text field and press Enter.
 - Type the work email, then the 6-digit code. The session lasts 48 hours.
 - Each Chrome or Edge computer needs that first microphone permission.
 

@@ -22,7 +22,10 @@ function ok(name, cond, detail) {
 const t = ctx._test();
 eq("sanitize formula", t.literal("=1+1"), "'=1+1");
 eq("sanitize plus", t.literal("+cmd"), "'+cmd");
+eq("sanitize minus", t.literal("-1"), "'-1");
+eq("sanitize at", t.literal("@sum"), "'@sum");
 eq("plain stays", t.literal("hello"), "hello");
+eq("gemini default lite", t.geminiDefault(), "gemini-2.0-flash-lite");
 ok("cutoff looks like date", /^\d{4}-\d{2}-\d{2}$/.test(t.cutoffDate()));
 eq("12h due blank", t.disputeDue(""), "");
 ok("12h due set", /T/.test(t.disputeDue("2027-01-01T00:00:00+08:00")));
@@ -46,6 +49,7 @@ eq("router autoqa", t.classifyInstruction("Please update AutoQA children in fram
 eq("router budol", t.classifyInstruction("Update Budol pricing").routing_status, "Routed externally");
 eq("router unknown", t.classifyInstruction("Please update the team").routing_status, "Needs Clarification");
 eq("lang tl", t.detectLang("kailangan ba ng timestamp"), "tl-en");
+eq("english skips locale force", t.detectLang("Do I need a timestamp?", "fil-PH"), "en");
 
 ctx.setup();
 ok("conversation tab created", !!gas.sheets.Conversation);
@@ -123,6 +127,17 @@ const ext = ctx.dispatch_({
   instruction: "Update Budol catalog"
 });
 eq("external route", ext.data.routing_status, "Routed externally");
+
+const callsBefore = gas.LanguageApp.calls;
+ctx.dispatch_({
+  action: "ask",
+  session_token: token,
+  request_id: "req-en",
+  project_lane: "Mono",
+  p0_lane: "General",
+  question: "Do I need a timestamp for this P0?"
+});
+eq("english question skips translate", gas.LanguageApp.calls, callsBefore);
 
 const ego = ctx.dispatch_({
   action: "ask",

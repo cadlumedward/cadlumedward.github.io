@@ -8,7 +8,8 @@ Until `config.js` has a backend URL, the page runs in labelled **DEMO MODE**. Sa
 
 ## What the team sees
 
-- A circle of stardust, captions, and spoken prompts. No robot and no action buttons.
+- A circle of stardust, a glowing mic, captions, and spoken prompts. No robot.
+- Click the mic once to allow microphone and sound. After that the mic is only a small status light.
 - First it asks for a work email and a one-time code, then the project, then the P0 lane, then the question.
 - It listens again after each answer.
 

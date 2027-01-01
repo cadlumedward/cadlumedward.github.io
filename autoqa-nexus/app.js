@@ -9,7 +9,8 @@
   var laneLine = document.getElementById("laneLine");
   var typeField = document.getElementById("typeField");
   var typeHint = document.getElementById("typeHint");
-  var wake = document.getElementById("wake");
+  var mic = document.getElementById("mic");
+  var permHint = document.getElementById("permHint");
   var demoBanner = document.getElementById("demoBanner");
   var lastSpoken = "";
   var speakLang = "en";
@@ -21,8 +22,10 @@
   var lastActivity = Date.now();
   var authEmail = "";
   var woken = false;
+  var idle = false;
   var TEST = /(?:\?|&)test=1(?:&|$)/.test(location.search);
   var micDenied = false;
+  var lastAnswerEn = "";
 
   function loadSession() {
     try { return JSON.parse(sessionStorage.getItem(NS + "session") || "{}"); } catch (e) { return {}; }
@@ -57,13 +60,46 @@
 
   function orb(s) { if (window.AutoQAOrb) AutoQAOrb.setState(s); }
 
-  function speakThen(text, nextState, after) {
+  function hasFilipinoVoice() {
+    var voices = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+    for (var i = 0; i < voices.length; i++) {
+      var lang = String(voices[i].lang || "").toLowerCase();
+      if (lang.indexOf("fil") === 0 || lang.indexOf("tl") === 0) return true;
+    }
+    return false;
+  }
+
+  function setMic(mode) {
+    if (!mic) return;
+    mic.classList.remove("hidden", "wake-mic", "status-mic");
+    if (mode === "hidden") {
+      mic.classList.add("hidden");
+      mic.removeAttribute("role");
+      mic.tabIndex = -1;
+      return;
+    }
+    if (mode === "status") {
+      mic.classList.add("status-mic");
+      mic.removeAttribute("role");
+      mic.tabIndex = -1;
+      mic.setAttribute("aria-hidden", "true");
+      return;
+    }
+    mic.classList.add("wake-mic");
+    mic.setAttribute("role", "button");
+    mic.tabIndex = 0;
+    mic.removeAttribute("aria-hidden");
+  }
+
+  function speakThen(text, nextState, after, englishAlt) {
     lastSpoken = text;
     showCaption(text);
     setStatus("Speaking");
     orb("talking");
+    setMic(woken ? "status" : "wake");
     state = "SPEAKING";
-    var finish = function () {
+    var finish = function (info) {
+      if (info && info.fallbackEnglish && speakLang === "tl") showCaption(text);
       if (after) after();
       else enter(nextState);
     };
@@ -71,13 +107,22 @@
       setTimeout(finish, 40);
       return;
     }
-    AutoQAVoice.speak(text, speakLang, finish);
+    var spoken = text;
+    if (speakLang === "tl" && englishAlt && !hasFilipinoVoice()) spoken = englishAlt;
+    AutoQAVoice.speak(spoken, speakLang, finish);
   }
 
   function listen() {
     interimEl.textContent = "";
-    orb(state === "PAUSED" ? "paused" : "listening");
-    setStatus(state === "PAUSED" ? "Paused" : "Listening");
+    if (idle) {
+      orb("idle");
+      setStatus("Idle");
+      setMic("wake");
+    } else {
+      orb(state === "PAUSED" ? "paused" : "listening");
+      setStatus(state === "PAUSED" ? "Paused" : "Listening");
+      setMic(micDenied ? "wake" : "status");
+    }
     if (TEST || micDenied || !AutoQAVoice.hasRecognizer) {
       showTypeFallback(true);
       return;
@@ -97,21 +142,43 @@
     silenceTimer = setTimeout(function () {
       if (state === "SPEAKING" || state === "THINKING" || state === "PAUSED" || state === "ENDED") return;
       silentCycles += 1;
-      if (silentCycles === 2) speakThen("I am still here. You can ask a question, or say pause.", state);
-      else if (silentCycles >= 3) enter("PAUSED");
+      if (silentCycles >= 2) goIdle();
       else listen();
-    }, silentCycles >= 2 ? 75000 : 18000);
+    }, 18000);
+  }
+
+  function goIdle() {
+    idle = true;
+    AutoQAVoice.stop();
+    orb("idle");
+    setStatus("Idle");
+    setMic("wake");
+    showCaption("Idle. Click the mic, tap, or speak to continue.");
+    if (!TEST && !micDenied && AutoQAVoice.hasRecognizer) {
+      AutoQAVoice.start(onUtterance, function (t) { interimEl.textContent = t; }, onVoiceError);
+    } else {
+      showTypeFallback(true);
+    }
+  }
+
+  function wakeFromIdle() {
+    if (!idle) return;
+    idle = false;
+    silentCycles = 0;
+    setMic("status");
   }
 
   function onVoiceError(err) {
-    if (err === "mic-denied") {
-      micDenied = true;
-      showTypeFallback(true);
-      showCaption("Microphone permission is needed for voice. You can type instead and press Enter.");
-      return;
-    }
+    micDenied = err === "not-allowed" || err === "service-not-allowed" || err === "audio-capture" || err === "mic-denied";
+    setMic("wake");
     showTypeFallback(true);
-    showCaption("Listening paused. You can type and press Enter.");
+    var hint = "Allow microphone and sound for this site in the browser lock icon, then click the mic again. You can also type and press Enter.";
+    if (err === "audio-capture") hint = "The microphone is busy or missing. Close other apps using it, then click the mic again. You can also type and press Enter.";
+    if (err === "language-not-supported") hint = "This browser cannot hear that language. Click the mic to try English recognition, or type and press Enter.";
+    if (err === "service-not-allowed") hint = "Speech recognition is blocked. Allow it for this site, then click the mic again. You can also type and press Enter.";
+    permHint.textContent = hint;
+    permHint.classList.remove("hidden");
+    showCaption(hint);
   }
 
   function enter(next) {
@@ -190,7 +257,7 @@
     setStatus("Thinking");
     orb("thinking");
     showCaption(question);
-    AutoQAVoice.stop();
+    AutoQAVoice.think();
     api("ask", {
       project: "AutoQA Dispute",
       project_lane: session.project_lane,
@@ -205,14 +272,19 @@
       }
       session.last_question_id = res.data.question_id;
       session.last_answer = res.data.answer_spoken || res.data.answer_en;
+      lastAnswerEn = res.data.answer_en || spokenSafe(res.data);
       saveSession();
       orb("success");
       var spoken = res.data.answer_spoken || res.data.answer_en;
       if (!res.data.saved) spoken = "I could not confirm the save. " + spoken;
-      speakThen(spoken, "FOLLOW_UP");
+      speakThen(spoken, "FOLLOW_UP", null, lastAnswerEn);
     }).catch(function () {
       speakThen("The network failed. I kept your question and you can try again.", "FOLLOW_UP");
     });
+  }
+
+  function spokenSafe(data) {
+    return (data && (data.answer_en || data.answer_spoken)) || "";
   }
 
   function startTicket(kind, text) {
@@ -278,6 +350,13 @@
     lastActivity = Date.now();
     interimEl.textContent = "";
     AutoQAVoice.stop();
+    if (idle) {
+      wakeFromIdle();
+      if (!/\b(nexus[, ]+continue|tuloy|continue|resume)\b/i.test(text) && inputState === "FOLLOW_UP") {
+        handleText(text);
+        return;
+      }
+    }
     handleText(text);
   }
 
@@ -326,7 +405,7 @@
     if (slots.command === "repeat") { speakThen(lastSpoken || "I have nothing to repeat yet.", state === "FOLLOW_UP" ? "FOLLOW_UP" : state); return; }
     if (slots.command === "stop_talking") { AutoQAVoice.cancelSpeak(); listen(); return; }
     if (slots.command === "english") { speakLang = "en"; AutoQAVoice.setLocale("en-US"); speakThen("I will speak English.", session.p0_lane ? "FOLLOW_UP" : state); return; }
-    if (slots.command === "tagalog") { speakLang = "tl"; AutoQAVoice.setLocale("fil-PH"); speakThen("Magsasalita ako sa Tagalog.", session.p0_lane ? "FOLLOW_UP" : state); return; }
+    if (slots.command === "tagalog") { speakLang = "tl"; AutoQAVoice.setLocale("fil-PH"); speakThen("Magsasalita ako sa Tagalog.", session.p0_lane ? "FOLLOW_UP" : state, null, "I will speak Tagalog."); return; }
     if (slots.command === "change_project") { session.p0_lane = ""; session.project_lane = ""; saveSession(); enter("ASK_PROJECT"); return; }
     if (slots.command === "change_p0") { session.p0_lane = ""; saveSession(); enter("ASK_P0"); return; }
     if (slots.command === "instruction" || /^nexus[, ]+new instruction/i.test(raw)) { routeInstruction(raw); return; }
@@ -440,37 +519,77 @@
       }
     });
 
-    function wakeUp() {
-      if (woken) return;
-      woken = true;
-      wake.classList.add("hidden");
+    function unlockMedia(done) {
       try {
         var u = new SpeechSynthesisUtterance(" ");
         u.volume = 0;
         speechSynthesis.speak(u);
       } catch (e) {}
-      begin();
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          done(true);
+        }).catch(function () { done(false); });
+      } else done(true);
     }
-    wake.addEventListener("click", wakeUp);
-    wake.addEventListener("keydown", wakeUp);
+
+    function wakeUp() {
+      if (woken && !idle && !micDenied) return;
+      unlockMedia(function (ok) {
+        if (!ok) {
+          micDenied = true;
+          onVoiceError("not-allowed");
+          if (!woken) {
+            woken = true;
+            begin();
+          }
+          return;
+        }
+        micDenied = false;
+        permHint.classList.add("hidden");
+        if (idle) {
+          wakeFromIdle();
+          listen();
+          return;
+        }
+        woken = true;
+        setMic("status");
+        begin();
+      });
+    }
+    mic.addEventListener("click", wakeUp);
+    mic.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        wakeUp();
+      }
+    });
+    document.addEventListener("pointerdown", function () {
+      if (idle) {
+        wakeFromIdle();
+        listen();
+      }
+    });
+    document.addEventListener("keydown", function () {
+      if (idle) {
+        wakeFromIdle();
+        listen();
+      }
+    });
 
     AutoQAApi.health().then(function () {
-      var needWake = true;
-      try {
-        speechSynthesis.speak(new SpeechSynthesisUtterance(""));
-        needWake = false;
-      } catch (e) { needWake = true; }
-      if (!AutoQAVoice.hasRecognizer) needWake = false;
-      if (needWake && !TEST && !/Headless|Playwright/i.test(navigator.userAgent) && !sessionStorage.getItem(NS + "woke")) {
-        wake.classList.remove("hidden");
-        showCaption("Tap anywhere to wake.");
-        setStatus("Waiting");
+      if (!TEST && !sessionStorage.getItem(NS + "woke")) {
+        setMic("wake");
+        showCaption("");
+        setStatus("Ready");
       } else {
         woken = true;
+        setMic("status");
         begin();
       }
     }).catch(function () {
       woken = true;
+      setMic("status");
       begin();
     });
   }

@@ -51,12 +51,6 @@ function dispatch_(req) {
   if (action === "verifyCode") return verifyCode_(req);
   var sess = auth_(req);
   if (!sess) return err_("auth", "Please verify again.");
-  if (req.request_id) {
-    var cached = CacheService.getScriptCache().get("idemp:" + req.request_id);
-    if (cached) {
-      try { return JSON.parse(cached); } catch (e) {}
-    }
-  }
   var result;
   if (action === "getConfig") result = getConfig_(sess);
   else if (action === "ask") result = ask_(sess, req);
@@ -65,9 +59,6 @@ function dispatch_(req) {
   else if (action === "logEvent") result = logEvent_(sess, req);
   else if (action === "routeInstruction") result = routeInstruction_(sess, req);
   else result = err_("unknown", "Unknown action.");
-  if (req.request_id && result && result.ok) {
-    CacheService.getScriptCache().put("idemp:" + req.request_id, JSON.stringify(result), 21600);
-  }
   return result;
 }
 
@@ -181,8 +172,25 @@ function findRowBy_(sh, header, value) {
 
 function withLock_(fn) {
   var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try { return fn(); } finally { lock.releaseLock(); }
+  if (!lock.tryLock(5000)) return { __lockFail: true };
+  try {
+    var out = fn();
+    SpreadsheetApp.flush();
+    return out;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function dedupeGet_(id) {
+  if (!id) return null;
+  var cached = CacheService.getScriptCache().get("idemp:" + id);
+  if (!cached) return null;
+  try { return JSON.parse(cached); } catch (e) { return null; }
+}
+
+function dedupePut_(id, result) {
+  if (id && result && result.ok) CacheService.getScriptCache().put("idemp:" + id, JSON.stringify(result), 21600);
 }
 
 function hash_(text) {
@@ -267,18 +275,28 @@ function getConfig_(sess) {
   });
 }
 
-function rateOk_(email) {
+function rateOk_(sess, req) {
   var cache = CacheService.getScriptCache();
-  var key = "qrate:" + email + ":" + Utilities.formatDate(new Date(), TZ, "yyyyMMddHH");
-  var n = Number(cache.get(key) || 0);
-  if (n >= 30) return false;
-  cache.put(key, String(n + 1), 3600);
+  var hour = Utilities.formatDate(new Date(), TZ, "yyyyMMddHH");
+  var keys = [
+    "qrate:sess:" + sess.session_id + ":" + hour,
+    "qrate:user:" + sess.email + ":" + hour,
+    "qrate:cli:" + String((req && req.client_key) || "none") + ":" + hour
+  ];
+  for (var i = 0; i < keys.length; i++) {
+    if (Number(cache.get(keys[i]) || 0) >= 30) return false;
+  }
+  for (var j = 0; j < keys.length; j++) {
+    cache.put(keys[j], String(Number(cache.get(keys[j]) || 0) + 1), 3600);
+  }
   return true;
 }
 
 function ask_(sess, req) {
-  if (!rateOk_(sess.email)) return err_("rate", "Question limit reached for this hour.");
-  var question = String(req.question || "").slice(0, 2000);
+  if (!rateOk_(sess, req)) return err_("rate", "Question limit reached for this hour.");
+  var question = String(req.question || "");
+  if (question.length > 2000) return err_("input", "Question is too long.");
+  question = question.slice(0, 2000);
   if (!question) return err_("input", "Question is empty.");
   var lane = LANES.indexOf(req.project_lane) >= 0 ? req.project_lane : "";
   if (!lane) return err_("input", "Unknown project lane.");
@@ -286,7 +304,9 @@ function ask_(sess, req) {
   var lang = detectLang_(question, req.recognition_locale);
   var translated = translateToEn_(question);
   var qid, rowIndex;
-  withLock_(function () {
+  var locked = withLock_(function () {
+    var dup = dedupeGet_(req.request_id);
+    if (dup) return dup;
     var sh = book_().getSheetByName("Questions");
     qid = nextId_(sh, "question_id", "AD-Q-");
     rowIndex = appendMapped_(sh, {
@@ -317,7 +337,12 @@ function ask_(sess, req) {
       cutoff_date: cutoffDate_(),
       is_test: req.is_test ? "true" : ""
     });
+    return { qid: qid, rowIndex: rowIndex };
   });
+  if (locked && locked.__lockFail) return err_("busy", "The sheet is busy. Please try again.");
+  if (locked && locked.ok && locked.data) return locked;
+  qid = locked.qid;
+  rowIndex = locked.rowIndex;
 
   var answer;
   try {
@@ -341,7 +366,7 @@ function ask_(sess, req) {
     var back = translateFromEn_(answer.answer_en, "tl");
     if (back) spoken = back;
   }
-  withLock_(function () {
+  var updated = withLock_(function () {
     updateMapped_(book_().getSheetByName("Questions"), rowIndex, {
       question_en: translated.en,
       answer_en: answer.answer_en,
@@ -354,23 +379,29 @@ function ask_(sess, req) {
       guidelines_version: answer.version || "",
       audit_status: translated.pending ? "Needs Review" : "Pending"
     });
+    var result = ok_({
+      question_id: qid,
+      question_en: translated.en,
+      answer_en: answer.answer_en,
+      answer_spoken: spoken,
+      spoken_language: spokenLang,
+      confidence: answer.confidence,
+      citations: answer.citations || [],
+      guideline_version: answer.version || "",
+      saved: true,
+      offer_ticket: answer.confidence === "Low"
+    });
+    dedupePut_(req.request_id, result);
+    return result;
   });
-  return ok_({
-    question_id: qid,
-    question_en: translated.en,
-    answer_en: answer.answer_en,
-    answer_spoken: spoken,
-    spoken_language: spokenLang,
-    confidence: answer.confidence,
-    citations: answer.citations || [],
-    guideline_version: answer.version || "",
-    saved: true,
-    offer_ticket: answer.confidence === "Low"
-  });
+  if (updated && updated.__lockFail) return err_("busy", "The sheet is busy. Please try again.");
+  return updated;
 }
 
 function createTicket_(sess, req) {
-  var desc = String(req.description || "").slice(0, 4000);
+  var desc = String(req.description || "");
+  if (desc.length > 4000) return err_("input", "Ticket description is too long.");
+  desc = desc.slice(0, 4000);
   if (!desc) return err_("input", "Ticket description is empty.");
   var type = String(req.ticket_type || "Issue");
   if (["Issue", "Improvement", "Blocker"].indexOf(type) < 0) type = "Issue";
@@ -378,7 +409,9 @@ function createTicket_(sess, req) {
   var tr = translateToEn_(desc);
   var severity = type === "Blocker" ? "High" : (/urgent|asap|cannot work|blocked/i.test(desc) ? "High" : "Normal");
   var tid;
-  withLock_(function () {
+  var locked = withLock_(function () {
+    var dup = dedupeGet_(req.request_id);
+    if (dup) return dup;
     var sh = book_().getSheetByName("Tickets");
     tid = nextId_(sh, "ticket_id", "AD-T-");
     appendMapped_(sh, {
@@ -405,8 +438,12 @@ function createTicket_(sess, req) {
       resolved_at_ph: "",
       is_test: req.is_test ? "true" : ""
     });
+    var result = ok_({ ticket_id: tid, saved: true, status: "Open" });
+    dedupePut_(req.request_id, result);
+    return result;
   });
-  return ok_({ ticket_id: tid, saved: true, status: "Open" });
+  if (locked && locked.__lockFail) return err_("busy", "The sheet is busy. Please try again.");
+  return locked;
 }
 
 function myTickets_(sess) {
@@ -432,7 +469,9 @@ function myTickets_(sess) {
 }
 
 function logEvent_(sess, req) {
-  withLock_(function () {
+  var original = String(req.original_text || "").slice(0, 2000);
+  var textEn = translateToEn_(original).en;
+  var locked = withLock_(function () {
     var ss = book_();
     var sh = ensureSheet_(ss, "Conversation", C_HEADERS);
     appendMapped_(sh, {
@@ -445,23 +484,29 @@ function logEvent_(sess, req) {
       project_lane: req.project_lane || "",
       p0_lane: req.p0_lane || "",
       event_type: req.event_type || "note",
-      original_language: detectLang_(req.original_text || "", req.recognition_locale),
-      original_text: String(req.original_text || "").slice(0, 2000),
-      text_en: translateToEn_(req.original_text || "").en,
+      original_language: detectLang_(original, req.recognition_locale),
+      original_text: original,
+      text_en: textEn,
       assistant_reply_en: req.assistant_reply_en || "",
       is_test: req.is_test ? "true" : ""
     });
+    return ok_({ saved: true });
   });
-  return ok_({ saved: true });
+  if (locked && locked.__lockFail) return err_("busy", "The sheet is busy. Please try again.");
+  return locked;
 }
 
 function routeInstruction_(sess, req) {
   if (sess.role !== "owner") return err_("forbidden", "Only the owner can send instructions.");
-  var original = String(req.instruction || "").slice(0, 4000);
+  var original = String(req.instruction || "");
+  if (original.length > 4000) return err_("input", "Instruction is too long.");
+  original = original.slice(0, 4000);
   var tr = translateToEn_(original);
   var classified = classifyInstruction_(tr.pending ? original : tr.en, req.project);
   var iid;
-  withLock_(function () {
+  var locked = withLock_(function () {
+    var dup = dedupeGet_(req.request_id);
+    if (dup) return dup;
     var sh = book_().getSheetByName("Instructions");
     iid = nextId_(sh, "instruction_id", "AD-I-");
     appendMapped_(sh, {
@@ -480,14 +525,18 @@ function routeInstruction_(sess, req) {
       result_en: classified.result_en,
       is_test: req.is_test ? "true" : ""
     });
+    var result = ok_({
+      instruction_id: iid,
+      saved: true,
+      project_id: classified.project_id,
+      routing_status: classified.routing_status,
+      result_en: classified.result_en
+    });
+    dedupePut_(req.request_id, result);
+    return result;
   });
-  return ok_({
-    instruction_id: iid,
-    saved: true,
-    project_id: classified.project_id,
-    routing_status: classified.routing_status,
-    result_en: classified.result_en
-  });
+  if (locked && locked.__lockFail) return err_("busy", "The sheet is busy. Please try again.");
+  return locked;
 }
 
 function classifyInstruction_(text, explicit) {
@@ -541,7 +590,6 @@ function detectLang_(text, locale) {
   var hasEn = /\b(the|what|when|should|need|timestamp)\b/i.test(text);
   if (hits && hasEn) return "tl-en";
   if (hits) return "tl";
-  if (locale && String(locale).indexOf("fil") === 0) return "tl";
   return "en";
 }
 
@@ -862,7 +910,7 @@ function generateAnswer_(questionEn, lane, p0, req) {
 
 function callGemini_(questionEn, lane, p0, top, req) {
   var key = prop_("GEMINI_API_KEY", "");
-  var model = prop_("GEMINI_MODEL", "gemini-2.0-flash");
+  var model = prop_("GEMINI_MODEL", "gemini-2.0-flash-lite");
   var chunks = top.map(function (r, i) { return { id: i + 1, tab: r.chunk.tab, text: r.chunk.text.slice(0, 900) }; });
   var prompt = {
     contents: [{
@@ -885,7 +933,7 @@ function callGemini_(questionEn, lane, p0, top, req) {
       console.error("Gemini auth failed");
       return null;
     }
-    if (code === 429) {
+    if (code === 429 || code === 503) {
       CacheService.getScriptCache().put("ai-pause", "1", 900);
       return null;
     }
@@ -937,6 +985,8 @@ function _test() {
     classifyInstruction: classifyInstruction_,
     filterChunks: filterChunks_,
     detectLang: detectLang_,
-    bm25: bm25_
+    bm25: bm25_,
+    translateToEn: translateToEn_,
+    geminiDefault: function () { return prop_("GEMINI_MODEL", "gemini-2.0-flash-lite"); }
   };
 }

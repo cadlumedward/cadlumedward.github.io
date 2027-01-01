@@ -1,8 +1,8 @@
 (function (root) {
-  var canvas, ctx, sprites = [];
+  var canvas, ctx, sprite;
   var MAX = 300, MIN = 80;
   var count = 180;
-  var ang, rad, size, col, tw, spin;
+  var ang, rad, size, tw, spin;
   var state = "idle";
   var target = { rot: 0.12, pulse: 0, glow: 0.7, floatAmp: 3, inward: 0 };
   var cur = { rot: 0.12, pulse: 0, glow: 0.7, floatAmp: 3, inward: 0 };
@@ -13,18 +13,21 @@
   var reduced = false;
   var hidden = false;
   var pulseBoost = 0;
-  var stats = { fps: 0, particles: 180, frames: 0, state: "idle" };
+  var envelope = 0;
+  var talking = false;
+  var talkStarted = 0;
+  var stats = { fps: 0, particles: 180, frames: 0, state: "idle", workMs: 0 };
   var fpsWindow = [];
 
-  function makeSprite(r, g, b) {
+  function makeSprite() {
     var c = document.createElement("canvas");
     c.width = 32; c.height = 32;
     var gtx = c.getContext("2d");
     var grd = gtx.createRadialGradient(16, 16, 0, 16, 16, 16);
     grd.addColorStop(0, "rgba(255,255,255,0.95)");
-    grd.addColorStop(0.25, "rgba(" + r + "," + g + "," + b + ",0.9)");
-    grd.addColorStop(0.6, "rgba(" + r + "," + g + "," + b + ",0.28)");
-    grd.addColorStop(1, "rgba(" + r + "," + g + "," + b + ",0)");
+    grd.addColorStop(0.28, "rgba(140,200,255,0.9)");
+    grd.addColorStop(0.62, "rgba(120,140,255,0.28)");
+    grd.addColorStop(1, "rgba(120,140,255,0)");
     gtx.fillStyle = grd;
     gtx.fillRect(0, 0, 32, 32);
     return c;
@@ -35,14 +38,12 @@
     ang = new Float32Array(MAX);
     rad = new Float32Array(MAX);
     size = new Float32Array(MAX);
-    col = new Uint8Array(MAX);
     tw = new Float32Array(MAX);
     spin = new Float32Array(MAX);
     for (var i = 0; i < MAX; i++) {
       ang[i] = (i / count) * Math.PI * 2 + (i % 7) * 0.012;
       rad[i] = 150 + (i % 9) * 1.8;
       size[i] = 7 + (i % 5);
-      col[i] = i % 4;
       tw[i] = (i % 13) / 13;
       spin[i] = 0.15 + (i % 9) * 0.02;
     }
@@ -57,7 +58,7 @@
     else if (state === "thinking") target = { rot: -0.28, pulse: 0.08, glow: 0.75, floatAmp: 2, inward: 1 };
     else if (state === "paused" || state === "error") target = { rot: 0.06, pulse: 0, glow: 0.35, floatAmp: 2, inward: 0 };
     else if (state === "success") target = { rot: 0.2, pulse: 0.2, glow: 1, floatAmp: 3, inward: 0 };
-    else target = { rot: 0.1, pulse: 0.02, glow: 0.6, floatAmp: 3, inward: 0 };
+    else target = { rot: 0.1, pulse: 0.02, glow: 0.6, floatAmp: 4, inward: 0 };
     fpsCap = (state === "listening" || state === "talking") ? 30 : 22;
     if (reduced) fpsCap = 8;
   }
@@ -89,9 +90,14 @@
       cx += Math.sin(t * (Math.PI * 2) / 4.2) * (cur.floatAmp * 0.4);
     }
 
-    var speak = state === "talking" ? (0.5 + 0.5 * Math.sin(t * 8)) : 0;
-    speak = Math.min(1, speak + pulseBoost);
-    pulseBoost *= 0.86;
+    if (talking) {
+      var elapsed = (now - talkStarted) / 1000;
+      envelope = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(elapsed * 7.2));
+    } else {
+      envelope *= 0.82;
+    }
+    var speak = state === "talking" ? Math.min(1, envelope + pulseBoost) : 0;
+    pulseBoost *= 0.84;
     var ring = 1 + (state === "talking" ? (0.04 + 0.04 * speak) * cur.pulse : 0);
     if (reduced) ring = 1;
 
@@ -106,13 +112,14 @@
       var twinkle = reduced ? 0.85 : (0.65 + 0.35 * Math.sin(t * 2 + tw[i] * 12));
       var s = size[i] * (0.85 + 0.3 * twinkle) * cur.glow;
       ctx.globalAlpha = Math.min(1, 0.35 + 0.65 * cur.glow * twinkle);
-      ctx.drawImage(sprites[col[i]], x - s, y - s, s * 2, s * 2);
+      ctx.drawImage(sprite, x - s, y - s, s * 2, s * 2);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
 
     var work = performance.now() - workStart;
     workMs = workMs * 0.9 + work * 0.1;
+    stats.workMs = workMs;
     frames++;
     stats.frames = frames;
     if (dt > minDelta * 1.6) late++;
@@ -134,12 +141,7 @@
     canvas.width = 480;
     canvas.height = 480;
     ctx = canvas.getContext("2d", { alpha: true });
-    sprites = [
-      makeSprite(122, 215, 255),
-      makeSprite(90, 140, 255),
-      makeSprite(176, 132, 255),
-      makeSprite(255, 255, 255)
-    ];
+    sprite = makeSprite();
     reduced = !!(root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches);
     alloc(reduced ? 80 : 180);
     document.addEventListener("visibilitychange", function () {
@@ -154,11 +156,15 @@
   }
 
   function pulse() { pulseBoost = 1; }
+  function talkStart() { talking = true; talkStarted = performance.now(); setState("talking"); }
+  function talkEnd() { talking = false; }
 
   root.AutoQAOrb = {
     start: start,
     setState: setState,
     pulse: pulse,
+    talkStart: talkStart,
+    talkEnd: talkEnd,
     stats: stats,
     getParticleCount: function () { return count; }
   };

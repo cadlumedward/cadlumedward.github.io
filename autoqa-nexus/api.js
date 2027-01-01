@@ -10,6 +10,16 @@
   function rid() {
     return "r-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   }
+  function clientKey() {
+    try {
+      var k = localStorage.getItem("autoqa.nexus.client");
+      if (!k) {
+        k = "c-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        localStorage.setItem("autoqa.nexus.client", k);
+      }
+      return k;
+    } catch (e) { return "anon"; }
+  }
   function parseJsonSafe(text) {
     try { return JSON.parse(text); } catch (e) { return null; }
   }
@@ -39,7 +49,7 @@
 
   function call(action, payload, requestId) {
     payload = payload || {};
-    var body = Object.assign({ action: action, request_id: requestId || rid() }, payload);
+    var body = Object.assign({ action: action, request_id: requestId || rid(), client_key: clientKey() }, payload);
     if (isDemo()) return Promise.resolve(root.AutoQADemo.handle(action, body));
     var run = function () {
       return postLive(body).catch(function () { return postLive(body); });

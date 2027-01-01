@@ -93,6 +93,7 @@ function createMockGas(opts) {
       }
     },
     SpreadsheetApp: {
+      flush() {},
       openById() {
         return {
           getSheetByName(n) { return sheets[n] || null; },
@@ -134,7 +135,7 @@ function createMockGas(opts) {
     },
     LockService: {
       getScriptLock() {
-        return { waitLock() {}, releaseLock() {} };
+        return { tryLock() { return !opts.lockBusy; }, waitLock() {}, releaseLock() {} };
       }
     },
     Utilities: {
@@ -164,7 +165,9 @@ function createMockGas(opts) {
       getUuid() { return "uuid-" + Math.random().toString(16).slice(2); }
     },
     LanguageApp: {
+      calls: 0,
       translate(text, from, to) {
+        gas.LanguageApp.calls += 1;
         if (opts.failTranslate) throw new Error("translate fail");
         const map = {
           "kailangan ba ng timestamp?": "do I need a timestamp?",

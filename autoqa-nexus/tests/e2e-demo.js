@@ -64,6 +64,8 @@ async function waitCaption(page, re, timeout) {
   await page.waitForSelector("#demoBanner:not(.hidden)");
   check("demo banner", await page.locator("#demoBanner").isVisible());
   check("no action buttons", (await page.locator("button").count()) === 0);
+  check("status mic present", await page.locator("#mic").count() === 1);
+  check("speech note", /online service/i.test(await page.locator("#speechNote").textContent()));
 
   await waitCaption(page, /type your work email/i, 15000);
   await typeLine(page, "reviewer@example.com");
@@ -119,6 +121,13 @@ async function waitCaption(page, re, timeout) {
   const instructions = await page.evaluate(() => window.AutoQADemo.store.instructions);
   check("router autoqa", instructions[0] && instructions[0].routed.project_id === "autoqa-dispute");
   check("router external", instructions[1] && instructions[1].routed.routing_status === "Routed externally");
+
+  const wakePage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await wakePage.goto("http://127.0.0.1:" + port + "/index.html");
+  await wakePage.waitForSelector("#mic.wake-mic", { timeout: 8000 });
+  check("wake mic visible", await wakePage.locator("#mic.wake-mic").isVisible());
+  check("wake has no tap text", !(await wakePage.locator("text=Tap anywhere to wake").count()));
+  await wakePage.close();
 
   const reduced = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   await reduced.goto("http://127.0.0.1:" + port + "/index.html?test=1");
