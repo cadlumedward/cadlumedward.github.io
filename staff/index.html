@@ -693,6 +693,28 @@ function renderOwnerStaffRoles(){
     return '<div class="staffcard"><h3>'+esc(s.name||s.email)+'</h3><small>'+esc(s.email)+'</small><br>'+roleDropdownHtml(s,'stafftop')+'</div>';
   }).join('')+'</div><p><small>Showing staff list — live data loading/refreshing…</small></p>';
 }
+var GB37_TESTER_EMAILS={edward:['emcadlum@gmail.com'],rem:['remilynganado06@gmail.com']};
+function ownerHourLimitsHtml(s){
+  /* GB37: owner-only QA Labeler hour limits. Server enforces owner role. */
+  var e=String(s.email||'').toLowerCase(), jr=String(s.jobRole||'').toLowerCase();
+  if((GB37_TESTER_EMAILS[WS_ID]||[]).indexOf(e)>=0 || (s.cap&&s.cap.testerNoLimit)) return '<p class="hourlimits-owner"><small>Tester — no hour limits</small></p>';
+  if(jr.indexOf('qa_labeler')<0) return '';
+  var id=e.replace(/[^a-z0-9]/g,'_'), d=Number(s.hrsDay)||2, w=Number(s.hrsWeek)||10;
+  return '<div class="hourlimits-owner" style="margin:6px 0"><b>⏱ QA hour limits</b> '+
+    '<label>Day <input id="ohl-d-'+id+'" type="number" min="2" max="24" step="0.5" value="'+d+'" style="width:4.5em"></label> '+
+    '<label>Week <input id="ohl-w-'+id+'" type="number" min="10" max="168" step="0.5" value="'+w+'" style="width:4.5em"></label> '+
+    '<button class="gold" type="button" onclick="ownerSaveHourLimits(\''+e+'\',\''+id+'\')">Save limits</button> '+
+    '<small>Default 2h/day · 10h/week. Raise only.</small> <small id="ohl-m-'+id+'"></small></div>';
+}
+function ownerSaveHourLimits(email,id){
+  var d=Number((document.getElementById('ohl-d-'+id)||{}).value), w=Number((document.getElementById('ohl-w-'+id)||{}).value);
+  var m=document.getElementById('ohl-m-'+id);
+  if(!(d>=2&&d<=24)||!(w>=10&&w<=168)){ if(m) m.textContent='Day 2–24h, week 10–168h.'; return; }
+  if(m) m.textContent='Saving…';
+  api('ownerSetHourLimits',{staffEmail:email,hrsDay:d,hrsWeek:w}).then(function(r){
+    if(m) m.textContent=r&&r.ok?('Saved: '+r.hrsDay+'h/day · '+r.hrsWeek+'h/week'):((r&&r.error)||'Not saved');
+  }).catch(function(){ if(m) m.textContent='Connection error'; });
+}
 function roleChangeHtml(s,scope){
   return '<div class="rolechange"><h4>🔀 Change Role / Lane — '+esc(s.name||s.email)+'</h4>'+roleDropdownHtml(s,scope)+'</div>';
 }
@@ -1231,7 +1253,7 @@ async function logout(){
   clearSession();
   location.reload();
 }
-function loadAll(){ document.querySelectorAll('.payoutDate').forEach(function(el){ el.textContent=nextPayoutLabel(); }); loadQueue(); setTimeout(loadStats,600); setTimeout(function(){ loadMyVideos(true); },800); setTimeout(loadStatus,1200); }
+function loadAll(){ document.querySelectorAll('.payoutDate').forEach(function(el){ el.textContent=nextPayoutLabel(); }); loadQueue(); loadStats(); loadMyVideos(true); loadStatus(); }
 function fmtDurH(h){ var m=Math.round((Number(h)||0)*60); return Math.floor(m/60)+':'+('0'+(m%60)).slice(-2); }
 function pad2(n){ return (n<10?'0':'')+n; }
 var PH_MONTHS={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
@@ -1448,6 +1470,14 @@ function loadArchive(paymentId){
     el.innerHTML=archiveLogsHtml(r);
   }).catch(function(e){ el.dataset.loading=''; el.innerHTML='<p><small>Connection error: '+esc(e)+'</small></p>'; });
 }
+function myHourLimitsHtml(r){
+  /* GB37: staff see their own hour limits in My Shift & Earnings. */
+  var cap=r&&r.cap; if(!cap) return '';
+  if(cap.testerNoLimit) return '<p class="hourlimits-mine"><b>⏱ Hour limits:</b> Tester account — no daily, weekly or shift limits.</p>';
+  if(!myPerms.link_lane) return '';
+  var d=Number(cap.hrsDay)||Number(r.hrsDay)||2, w=Number(cap.hrsWeek)||Number(r.hrsWeek)||10;
+  return '<p class="hourlimits-mine"><b>⏱ My hour limits:</b> '+d+'h per day · '+w+'h per week <small>(default 2h/day · 10h/week; only the owner can raise them)</small></p>';
+}
 function loadStats(){
   api('myStats', {range:'all', limit:5000}).then(function(r){ if(!r.ok) return; r=mergeAllTimeStats(lastMyStats,r); lastMyStats=r; rememberCutoffPayload(r); myEarningsCache={payroll:r.payroll,rate:r.rate}; applyClock(r); renderEarningsBar();
     if(r.cap) applyCap(r.cap,r.cap.capReached,'');
@@ -1460,6 +1490,7 @@ function loadStats(){
     document.getElementById('mystats').innerHTML =
       '<div class="correction">'+(capOnly?'🎬 <b>Capturer</b> · $0.075/approved · no clock':clockState.clockedIn?'🟢 <b>Clocked in</b>'+(clockState.sessionType==='correction-only'?' · <b>fix '+clockState.incorrectOpen+' incorrect first</b>':''):'⚪ <b>Clocked out</b> — Clock In beside your email')+(myPerms.link_lane?' · Pending <b>'+(clockState.pendingFirst===null?'—':clockState.pendingFirst)+'/10</b>':'')+'</div>'
       + latestCutoffEarningsHtml(r.payroll,r.rate)
+      + myHourLimitsHtml(r)
       + (capOnly?'':
         stat(s.correctionsReturned+' / 5','↩ incorrect open — fix first')+stat(pendFirst+(s.correctionsResubmitted||0),'⏳ waiting check')+stat(s.linksToday,'✅ verified today')+stat(s.hoursToday+'h'+(r.cap&&r.cap.isWeekend?'':' / '+capTodayHours(r.cap,r.hrsDay)+'h'),'earnings today'))
       + '<details class="more"><summary>More details</summary>'
@@ -2310,6 +2341,7 @@ function loadOwner(){
         '<span class="rolebadge">'+jobRoleLabel(s.jobRole||'none')+'</span></div>'+
         '<div id="'+presenceId(s.email)+'" style="text-align:right"><span class="presence-main presence '+(online?'on':'off')+'">'+(online?'● ':'○ ')+esc(presence||'Offline')+'</span><br><small class="presence-detail">'+esc(presenceDetailHtml(s.presence))+'</small></div></div>'+
         roleChangeHtml({email:s.email,name:name,jobRole:s.jobRole||'none',roleLock:s.roleLock||null},'staff')+
+        ownerHourLimitsHtml(s)+
                 '<div class="bigstats">'+
           big(totalDone,'Total done','gold')+big(doneToday,'Done today')+
           big(verifiedTotal,'Ready','good')+big(pendingTotal+resubWaiting,'Pending')+

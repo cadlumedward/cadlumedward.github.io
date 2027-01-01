@@ -723,7 +723,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         </div>
         <div class="tablewrap" id="staffRolesWrap">
           <table id="staffRolesTable">
-            <thead><tr><th>Staff Name</th><th>Workspace</th><th>Role</th></tr></thead>
+            <thead><tr><th>Staff Name</th><th>Workspace</th><th>Role</th><th>QA hour limits (owner only)</th></tr></thead>
             <tbody id="staffRolesBody"></tbody>
           </table>
         </div>
@@ -2194,20 +2194,62 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var rem = (ws || 'edward') === 'rem';
     return '<span class="wsbadge'+(rem?' rem':'')+'">'+(rem ? 'REM' : 'Edward')+'</span>';
   }
+  /* GB37: owner-only per-staff QA Labeler hour limits (defaults 2h/day, 10h/week; owner may raise). */
+  var GB37_TESTER_EMAILS = {edward: ['emcadlum@gmail.com'], rem: ['remilynganado06@gmail.com']};
+  function isQaLabelerRow(s){ var j = String(s.jobRole || '').toLowerCase(); return j.indexOf('qa_labeler') >= 0; }
+  function isTesterRow(s){
+    var ws = s.workspace || 'edward', e = String(s.email || '').toLowerCase();
+    return !!s.testerNoLimit || (GB37_TESTER_EMAILS[ws] || []).indexOf(e) >= 0;
+  }
+  function hourLimitsHtml(s){
+    if(!signedIn()) return '<span class="note">Sign in to view</span>';
+    if(!s.email || s.snapshot) return '<span class="note">—</span>';
+    if(isTesterRow(s)) return '<span class="note">Tester — no hour limits</span>';
+    if(!isQaLabelerRow(s)) return '<span class="note">QA Labeler only</span>';
+    var hd = Number(s.hrsDay) || 2, hw = Number(s.hrsWeek) || 10;
+    var id = esc(s.email).replace(/[^a-z0-9]/g, '_');
+    return '<div class="hourlimits" data-email="'+esc(s.email)+'">'+
+      '<label>Day <input type="number" min="2" max="24" step="0.5" id="hl-d-'+id+'" value="'+hd+'" style="width:4.5em"></label> '+
+      '<label>Week <input type="number" min="10" max="168" step="0.5" id="hl-w-'+id+'" value="'+hw+'" style="width:4.5em"></label> '+
+      '<button class="btn hourlimit-save" type="button" data-email="'+esc(s.email)+'" data-workspace="'+esc(s.workspace||'edward')+'" data-id="'+id+'">Save</button>'+
+      '<br><small>Default 2h/day · 10h/week. Raise only.</small> <small class="hourlimit-msg" id="hl-m-'+id+'"></small></div>';
+  }
+  function bindHourLimitControls(root){
+    if(!root) return;
+    root.querySelectorAll('.hourlimit-save').forEach(function(btn){
+      btn.onclick = function(){
+        var id = btn.getAttribute('data-id'), email = btn.getAttribute('data-email'), ws = btn.getAttribute('data-workspace') || 'edward';
+        var d = Number((document.getElementById('hl-d-'+id) || {}).value), w = Number((document.getElementById('hl-w-'+id) || {}).value);
+        var m = document.getElementById('hl-m-'+id);
+        if(!(d >= 2 && d <= 24) || !(w >= 10 && w <= 168)){ if(m) m.textContent = 'Day 2–24h, week 10–168h.'; return; }
+        btn.disabled = true; if(m) m.textContent = 'Saving…';
+        workspaceApi(ws)('ownerSetHourLimits', {staffEmail: email, hrsDay: d, hrsWeek: w}).then(function(r){
+          btn.disabled = false;
+          if(m) m.textContent = r && r.ok ? ('Saved: '+r.hrsDay+'h/day · '+r.hrsWeek+'h/week') : ((r && r.error) || 'Not saved');
+          if(r && r.ok){
+            [staffRoleRows, staffRows].forEach(function(list){ (list || []).forEach(function(x){ if(String(x.email||'').toLowerCase() === String(email).toLowerCase() && (x.workspace||'edward') === ws){ if(r.hrsDay) x.hrsDay = r.hrsDay; if(r.hrsWeek) x.hrsWeek = r.hrsWeek; } }); });
+          }
+        }).catch(function(e){ btn.disabled = false; if(m) m.textContent = 'Connection error'; });
+      };
+    });
+  }
+
   function renderStaffRoles(){
     var body = document.getElementById('staffRolesBody');
     if(!body) return;
     var sourceRows = mergeKnownStaff((staffRoleRows && staffRoleRows.length) ? staffRoleRows : ((staffRows && staffRows.length) ? staffRows : snapshotRows()));
     var rows = sourceRows.filter(function(s){ return inWorkspace(s.workspace); });
-    if(!rows.length){ body.innerHTML = '<tr><td colspan="3">No staff in this workspace.</td></tr>'; return; }
+    if(!rows.length){ body.innerHTML = '<tr><td colspan="4">No staff in this workspace.</td></tr>'; return; }
     body.innerHTML = rows.map(function(s){
       return '<tr>'+
         '<td><b>'+esc(s.name)+'</b></td>'+
         '<td>'+workspaceBadge(s.workspace)+'</td>'+
         '<td>'+roleSelectHtml(s)+'</td>'+
+        '<td>'+hourLimitsHtml(s)+'</td>'+
       '</tr>';
     }).join('');
     bindRoleControls(body);
+    bindHourLimitControls(body);
   }
 
   function renderStaffTable(){
@@ -2601,6 +2643,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           name: s.name || 'Staff',
           email: s.email || s.staffEmail || '',
           jobRole: (s.jobRole == null ? '' : s.jobRole),
+          hrsDay: s.hrsDay, hrsWeek: s.hrsWeek,
+          testerNoLimit: !!(s.cap && s.cap.testerNoLimit),
           workspace: item.ws || s.workspace || 'edward',
           snapshot: false
         });
