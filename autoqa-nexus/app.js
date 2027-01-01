@@ -354,7 +354,7 @@
     if (!followUp) session.scene = question;
     session.turns = (session.turns || []).concat([{ role: "user", text: question }]).slice(-8);
     saveSession();
-    api("ask", {
+    var payload = {
       project: "AutoQA Dispute",
       dispute_type: session.dispute_type === "home" ? "Home External Partner Dispute (Bakugo)" : "Business AutoQA Dispute",
       lane: session.lane || "",
@@ -369,7 +369,20 @@
       prior_citations: session.last_citations || [],
       recognition_locale: AutoQAVoice.getLocale(),
       original_language: AutoQAParse.detectLanguage(question, AutoQAVoice.getLocale())
-    }).then(function (res) {
+    };
+    var note = document.getElementById("offlineNote");
+    var useRealtime = window.AutoQARealtime && (!TEST || /(?:\?|&)realtime=1(?:&|$)/.test(location.search));
+    var realtimeAsk = useRealtime ? AutoQARealtime.ask(question, payload, token()).then(function (live) {
+      if (!live.lookup) throw new Error("no lookup");
+      payload.client_answer = live.answer;
+      payload.client_citations = live.citations || [];
+      if (note) note.classList.add("hidden");
+      return api("ask", payload);
+    }).catch(function () {
+      if (note) note.classList.remove("hidden");
+      return api("ask", payload);
+    }) : api("ask", payload);
+    realtimeAsk.then(function (res) {
       if (res && res.recovered) return;
       if (!res || !res.ok) {
         speakThen((res && res.error && res.error.message) || "I could not save that question. Please try again.", "FOLLOW_UP");

@@ -54,6 +54,7 @@ function dispatch_(req) {
   var result;
   if (action === "getConfig") result = getConfig_(sess);
   else if (action === "ask") result = ask_(sess, req);
+  else if (action === "retrieve") result = retrieve_(sess, req);
   else if (action === "createTicket") result = createTicket_(sess, req);
   else if (action === "myTickets") result = myTickets_(sess);
   else if (action === "logEvent") result = logEvent_(sess, req);
@@ -299,6 +300,26 @@ function rateOk_(sess, req) {
   return true;
 }
 
+function retrieve_(sess, req) {
+  var laneName = String(req.lane || req.project_lane || "");
+  var lane = LANES.indexOf(req.project_lane) >= 0 ? req.project_lane : (LANES.indexOf(laneName) >= 0 ? laneName : "");
+  if (lane === "Multicam + CWC") lane = "Business CWC";
+  if (/home external/i.test(String(req.dispute_type || ""))) lane = "Bakugo";
+  if (!lane) return err_("input", "Unknown project lane.");
+  var p0 = String(req.p0_reason || req.p0_lane || "");
+  var query = String(req.query || req.question || "").slice(0, 500);
+  var gloss = normalizeQa_(query);
+  if (gloss.matched) query = gloss.en;
+  var guide = loadGuidelines_(false);
+  var filtered = filterChunks_(guide.chunks, lane, query, req.dispute_type);
+  var ranked = bm25_(filtered, query + " " + p0, p0 && p0.indexOf("All reasons") < 0 ? p0 : "");
+  var limit = Math.max(1, Math.min(5, Number(req.limit) || 4));
+  var chunks = ranked.filter(function (r) { return r.score > 0; }).slice(0, limit).map(function (r) {
+    return { tab: r.chunk.tab, section: r.chunk.section, text: String(r.chunk.text || "").slice(0, 700), score: Math.round(r.score * 100) / 100 };
+  });
+  return ok_({ chunks: chunks, version: guide.version || "", lane: lane, p0_reason: p0 });
+}
+
 function ask_(sess, req) {
   if (!rateOk_(sess, req)) return err_("rate", "Question limit reached for this hour.");
   var question = String(req.question || "");
@@ -361,7 +382,16 @@ function ask_(sess, req) {
 
   var answer;
   try {
-    answer = generateAnswer_(translated.pending ? question : translated.en, lane, p0, req, disputeType);
+    if (req.client_answer) {
+      answer = {
+        answer_en: String(req.client_answer).slice(0, 2000),
+        confidence: req.client_confidence || "Medium",
+        confidence_score: 0.7,
+        answer_mode: "realtime",
+        citations: Array.isArray(req.client_citations) ? req.client_citations.slice(0, 6) : [],
+        version: ""
+      };
+    } else answer = generateAnswer_(translated.pending ? question : translated.en, lane, p0, req, disputeType);
   } catch (ex) {
     answer = {
       answer_en: "I saved the question, but I could not finish the guideline lookup. Please try again or escalate to the team leader.",

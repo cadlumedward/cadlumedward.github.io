@@ -178,6 +178,14 @@ const bad = ctx.dispatch_({
   question: "hindi kita yung kamay sa pangalawang camera, bad angle ba yun?"
 });
 ok("live bad angle rule", bad.ok && /main camera only/i.test(bad.data.answer_en) && /Main Cam Bad Angle/i.test(bad.data.answer_en) && /Business P0 dropdown/i.test((bad.data.citations || []).join(" ")), bad.data && bad.data.answer_en);
+const retrieved = ctx.dispatch_({
+  action: "retrieve",
+  session_token: token,
+  project_lane: "Multicam",
+  p0_lane: "Bad Angle",
+  query: "hindi kita yung kamay sa pangalawang camera, bad angle ba yun?"
+});
+ok("retrieve returns chunks", retrieved.ok && retrieved.data.chunks.length > 0 && /Main Cam Bad Angle|Bad Angle/i.test(retrieved.data.chunks[0].text), retrieved.ok && retrieved.data.chunks[0] && retrieved.data.chunks[0].text);
 const diag = ctx.diagnose();
 ok("diagnose counts tabs", diag.tabCount > 0 && diag.chunkCount > 0, JSON.stringify({ tabCount: diag.tabCount, chunkCount: diag.chunkCount }));
 

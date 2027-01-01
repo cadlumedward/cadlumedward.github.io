@@ -276,6 +276,20 @@
         }
       };
     }
+    if (action === "retrieve") {
+      var laneR = req.project_lane || req.lane;
+      if (/home/i.test(req.dispute_type || "")) laneR = "Bakugo";
+      var qR = String(req.query || "");
+      var normR = normalizeQa(qR);
+      if (normR.matched) qR = normR.en;
+      var rankedR = DEMO_RULES.map(function (rule) {
+        return { rule: rule, score: scoreRule(rule, laneR, req.p0_reason || req.p0_lane || "", qR) };
+      }).sort(function (a, b) { return b.score - a.score; });
+      if (/bad angle/i.test(req.p0_reason || req.p0_lane || "") && /secondary camera|side cam/i.test(qR)) {
+        rankedR.unshift({ rule: { tab: "Business P0 dropdown table", section: "Bad Angle", text: "P0 Bad Angle maps to QA tag Main Cam Bad Angle only. Side Camera Unusable is a separate P0. Wrist Palm Not Visible maps to Wrist Cam Obstructed/Missing/Bad Angle. Name the affected camera in notes." }, score: 9 });
+      }
+      return { ok: true, data: { chunks: rankedR.slice(0, 4).map(function (r) { return { tab: r.rule.tab, section: r.rule.section, text: r.rule.text, score: r.score }; }) } };
+    }
     if (action === "ask") {
       var q = String(req.question || "").slice(0, 2000);
       var lang = req.original_language || root.AutoQAParse.detectLanguage(q, req.recognition_locale);
@@ -285,7 +299,7 @@
       }
       var lane = req.project_lane || req.lane;
       if (/home/i.test(req.dispute_type || "")) lane = "Bakugo";
-      var ans = demoAnswer(lane, req.p0_reason || req.p0_lane || "All reasons / not sure", tr.pending ? q : tr.en, req.dispute_type, req);
+      var ans = req.client_answer ? { answer_en: String(req.client_answer), confidence: "Medium", confidence_score: 0.7, answer_mode: "realtime", citations: req.client_citations || [], offer_ticket: false } : demoAnswer(lane, req.p0_reason || req.p0_lane || "All reasons / not sure", tr.pending ? q : tr.en, req.dispute_type, req);
       var qid = id("q", "AD-Q-");
       var row = {
         question_id: qid,
