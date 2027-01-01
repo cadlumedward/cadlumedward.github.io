@@ -139,8 +139,9 @@ body { overflow: hidden; }
   min-height: 1.4em;
   margin: 0;
   text-align: center;
-  color: var(--muted);
+  color: #d7f3ff;
   font-style: italic;
+  font-size: 1.02rem;
 }
 .type-field {
   width: min(36rem, 92vw);

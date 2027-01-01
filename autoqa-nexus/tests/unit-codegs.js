@@ -153,6 +153,20 @@ const ego = ctx.dispatch_({
 ok("ego caveat", /do not review/i.test(ego.data.answer_en));
 ok("guideline citation logged", Array.isArray(ask.data.citations));
 ok("questions row stores citation field", gas.sheets.Questions.rows[0].indexOf("source_citations") >= 0);
+ok("conversation logged", gas.sheets.Conversation && gas.sheets.Conversation.rows.length >= 2);
+const follow = ctx.dispatch_({
+  action: "ask",
+  session_token: token,
+  request_id: "req-follow",
+  project_lane: "Mono",
+  p0_lane: "Children in Frame",
+  question: "are you sure?",
+  scene: "A child is visible in the frame. Do I need a timestamp?",
+  follow_up: true,
+  prior_answer: ask.data.answer_en,
+  history: [{ role: "user", text: "A child is visible" }, { role: "assistant", text: ask.data.answer_en }]
+});
+ok("follow-up stays on the same rule", follow.ok && /same guideline|timestamp|child/i.test(follow.data.answer_en));
 
 const failGas = createMockGas({ failTranslate: true });
 const ctx2 = Object.assign({ console }, failGas);

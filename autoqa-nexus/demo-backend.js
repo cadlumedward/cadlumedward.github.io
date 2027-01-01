@@ -82,19 +82,43 @@
     return score;
   }
 
-  function demoAnswer(lane, p0, qEn, disputeType) {
+  function demoAnswer(lane, p0, qEn, disputeType, req) {
+    req = req || {};
     var caveat = "";
     if (lane === "Ego Exo") caveat = "The guideline says do not review Ego Exo yet. ";
     else if (/home/i.test(disputeType || "") || lane === "Bakugo") caveat = "Home External reviews only the disputed P0 and ignores other violations. ";
     else caveat = "Business review adds every other applicable P0. ";
+    var scene = String(req.scene || "");
+    var follow = !!req.follow_up;
+    var query = ((follow && scene) ? scene + " " : "") + qEn;
+    if (/wrist|palm/i.test(p0) && !/(palm|wrist|hand|kamay)/i.test(follow ? scene : qEn)) {
+      return {
+        answer_en: "Was the palm visible at all in the wrist cam?",
+        confidence: "Low",
+        confidence_score: 0.3,
+        answer_mode: "clarify",
+        citations: [],
+        offer_ticket: false
+      };
+    }
+    if (follow && /\b(are you sure|bakit|why)\b/i.test(qEn) && req.prior_answer) {
+      return {
+        answer_en: "Yes, based on the same sample rule. " + String(req.prior_answer).slice(0, 220),
+        confidence: "Medium",
+        confidence_score: 0.7,
+        answer_mode: "retrieval",
+        citations: req.prior_citations || [],
+        offer_ticket: false
+      };
+    }
     var ranked = DEMO_RULES.map(function (rule) {
-      return { rule: rule, score: scoreRule(rule, lane, p0, qEn) };
+      return { rule: rule, score: scoreRule(rule, lane, p0, query) };
     }).sort(function (a, b) { return b.score - a.score; });
     var best = ranked[0];
     if (!best || best.score < 2.4) {
       var closest = best && best.rule ? best.rule : DEMO_RULES.filter(function (r) { return r.lane === lane; })[0];
       return {
-        answer_en: caveat + "No exact rule in the guidelines for this scene." + (closest ? " Closest sample rule: " + closest.text + " (" + closest.tab + " · " + closest.section + ")." : "") + " Do you want me to log a ticket?",
+        answer_en: caveat + "No exact rule in the guidelines for this scene." + (closest ? " Closest sample rule: " + closest.text + " (" + closest.tab + " · " + closest.section + ")." : "") + " Want me to log a ticket?",
         confidence: "Low",
         confidence_score: 0.2,
         answer_mode: "unresolved",
@@ -104,7 +128,7 @@
     }
     var conf = best.score >= 4.5 ? "High" : "Medium";
     return {
-      answer_en: caveat + best.rule.verdict + ". " + best.rule.text + " Source: " + best.rule.tab + " · " + best.rule.section + ". Confidence: " + conf + ".",
+      answer_en: (follow ? "Same scene. " : "") + caveat + best.rule.verdict + ". " + best.rule.text + " Source: " + best.rule.tab + " · " + best.rule.section + ". Want to push on that?",
       confidence: conf,
       confidence_score: Math.min(0.95, best.score / 6),
       answer_mode: "retrieval",
@@ -187,7 +211,7 @@
       }
       var lane = req.project_lane || req.lane;
       if (/home/i.test(req.dispute_type || "")) lane = "Bakugo";
-      var ans = demoAnswer(lane, req.p0_reason || req.p0_lane || "All reasons / not sure", tr.pending ? q : tr.en, req.dispute_type);
+      var ans = demoAnswer(lane, req.p0_reason || req.p0_lane || "All reasons / not sure", tr.pending ? q : tr.en, req.dispute_type, req);
       var qid = id("q", "AD-Q-");
       var row = {
         question_id: qid,
@@ -221,6 +245,12 @@
         is_test: "true"
       };
       store.questions.push(row);
+      store.conversation.push({
+        event_id: id("e", "AD-E-"),
+        event_type: req.follow_up ? "follow_up" : "scene",
+        text: q,
+        assistant_reply_en: ans.answer_en
+      });
       return {
         ok: true,
         data: {

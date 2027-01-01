@@ -83,7 +83,7 @@ async function waitCaption(page, re, timeout) {
   check("question logged", store1.length === 1 && store1[0].lane === "Multicam" && store1[0].p0_reason === "Children in Frame");
   check("audit pending", store1[0].audit_status === "Pending");
 
-  await waitCaption(page, /next scene|that's it/i);
+  await waitCaption(page, /follow-up|next scene/i);
   await page.waitForFunction(() => window.AutoQAApp.getState() === "FOLLOW_UP", null, { timeout: 10000 });
   const followState = await page.evaluate(() => window.AutoQAApp.getState());
   const followStatus = await page.locator("#status").textContent();
@@ -95,7 +95,7 @@ async function waitCaption(page, re, timeout) {
   check("tagalog logged english", store2.length === 2 && /timestamp/i.test(store2[1].question_en) && store2[1].question_en !== "TRANSLATION_PENDING");
   check("original tagalog kept", /kailangan/i.test(store2[1].original_question));
 
-  await waitCaption(page, /next scene|that's it/i);
+  await waitCaption(page, /follow-up|next scene/i);
   await typeLine(page, "create a ticket");
   await waitCaption(page, /describe the/i);
   await typeLine(page, "The QA app freezes on reserve");

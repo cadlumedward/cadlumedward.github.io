@@ -410,6 +410,18 @@ function ask_(sess, req) {
     return result;
   });
   if (updated && updated.__lockFail) return err_("busy", "The sheet is busy. Please try again.");
+  try {
+    logEvent_(sess, {
+      request_id: req.request_id || "",
+      project_lane: lane,
+      p0_lane: p0,
+      event_type: req.follow_up ? "follow_up" : "scene",
+      original_text: question,
+      assistant_reply_en: answer.answer_en,
+      recognition_locale: req.recognition_locale,
+      is_test: req.is_test
+    });
+  } catch (logErr) {}
   return updated;
 }
 
@@ -886,10 +898,22 @@ function verdictFrom_(text) {
   return "Guideline match";
 }
 
+function clarifyFor_(question, p0, follow) {
+  if (follow) return "";
+  var q = String(question || "").toLowerCase();
+  if (/wrist|palm/i.test(p0) && !/(palm|wrist|hand|kamay)/.test(q)) return "Was the palm visible at all in the wrist cam?";
+  if (/children in frame/i.test(p0) && !/(child|kid|bata|baby|timestamp)/.test(q) && q.split(/\s+/).length < 6) return "Was a child visible in the frame?";
+  return "";
+}
+
 function generateAnswer_(questionEn, lane, p0, req, disputeType) {
   var guide = loadGuidelines_(false);
   var filtered = filterChunks_(guide.chunks, lane, questionEn, disputeType);
-  var query = questionEn + " " + (p0 && p0.indexOf("All reasons") < 0 ? p0 : "");
+  var follow = !!(req && req.follow_up);
+  var scene = String((req && req.scene) || "");
+  var query = ((follow && scene) ? scene + " " : "") + questionEn + " " + (p0 && p0.indexOf("All reasons") < 0 ? p0 : "");
+  if (follow && req.prior_answer) query += " " + String(req.prior_answer).slice(0, 220);
+  var clarify = clarifyFor_(follow ? scene : questionEn, p0, follow);
   var ranked = bm25_(filtered, query, p0 && p0.indexOf("All reasons") < 0 ? p0 : "");
   if (p0 && p0.indexOf("All reasons") < 0) {
     ranked.forEach(function (r) {
@@ -904,6 +928,16 @@ function generateAnswer_(questionEn, lane, p0, req, disputeType) {
   }
   var best = ranked[0];
   var closest = best && best.chunk ? best.chunk : null;
+  if (clarify && (!best || best.score < 4)) {
+    return {
+      answer_en: clarify,
+      confidence: "Low",
+      confidence_score: 0.3,
+      answer_mode: "clarify",
+      citations: closest ? [closest.tab + " · " + closest.section] : [],
+      version: guide.version
+    };
+  }
   if (!best || best.score < 1.5) {
     var closeText = closest ? closest.text.replace(/\s+/g, " ").slice(0, 240) : "";
     return {
@@ -915,15 +949,26 @@ function generateAnswer_(questionEn, lane, p0, req, disputeType) {
       version: guide.version
     };
   }
-  var excerpt = best.chunk.text.replace(/\s+/g, " ").slice(0, 280);
+  var excerpt = best.chunk.text.replace(/\s+/g, " ").slice(0, 180);
   var conf = best.score > 4 ? "High" : (best.score > 1.5 ? "Medium" : "Low");
   var prefix = guide.cached ? "Using a cached guideline version. " : "";
   var policy = "";
   if (lane === "Ego Exo") policy = "The guideline says do not review Ego Exo yet. ";
   else if (/home/i.test(disputeType || "") || lane === "Bakugo" || lane === "Home External") policy = "Home External reviews only the disputed P0 and ignores other violations. ";
   else policy = "Business review adds every other applicable P0. ";
+  var lead = follow ? "Same scene. " : "";
+  if (follow && /\b(are you sure|bakit|why)\b/i.test(questionEn) && req.prior_answer) {
+    return {
+      answer_en: "Yes, based on the same guideline. " + String(req.prior_answer).slice(0, 220),
+      confidence: conf,
+      confidence_score: Math.min(0.95, best.score / 8),
+      answer_mode: "retrieval",
+      citations: [best.chunk.tab + " · " + best.chunk.section],
+      version: guide.version
+    };
+  }
   return {
-    answer_en: prefix + policy + verdictFrom_(best.chunk.text) + ". " + excerpt + " Source: " + best.chunk.tab + " · " + best.chunk.section + ". Confidence: " + conf + ".",
+    answer_en: prefix + lead + policy + verdictFrom_(best.chunk.text) + ". " + excerpt + " Source: " + best.chunk.tab + " · " + best.chunk.section + ". Want to push on that?",
     confidence: conf,
     confidence_score: Math.min(0.95, best.score / 8),
     answer_mode: "retrieval",
@@ -940,7 +985,7 @@ function callGemini_(questionEn, lane, p0, top, req) {
     contents: [{
       role: "user",
       parts: [{
-        text: "Answer only by quoting or closely paraphrasing the supplied guideline chunks. Do not invent a rule. If nothing matches, say No exact rule in the guidelines for this scene and give the closest chunk. Include verdict direction only when the chunk states it. Return JSON only with keys answer_en, citations, confidence, needs_clarification, clarifying_question. citations must be tab names from the chunks. Limit answer_en to 180 words. Lane: " + lane + ". P0: " + p0 + ". Question: " + questionEn + ". Chunks: " + JSON.stringify(chunks)
+        text: "You are a senior QA teammate. Answer only from the supplied guideline chunks. Do not invent a rule. If the scene is ambiguous, ask one short clarifying question. If nothing matches, say No exact rule in the guidelines for this scene and give the closest chunk. Keep the reply short: verdict direction, the rule, then invite a follow-up. Return JSON only with keys answer_en, citations, confidence, needs_clarification, clarifying_question. citations must be tab names from the chunks. Limit answer_en to 80 words. Lane: " + lane + ". P0: " + p0 + ". Scene: " + String((req && req.scene) || "") + ". Follow-up: " + (!!(req && req.follow_up)) + ". History: " + JSON.stringify((req && req.history) || []).slice(0, 1500) + ". Question: " + questionEn + ". Chunks: " + JSON.stringify(chunks)
       }]
     }]
   };
