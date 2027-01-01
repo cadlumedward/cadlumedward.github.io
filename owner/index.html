@@ -325,7 +325,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     <div class="banner" id="mismatchBanner">
       <b>NOT ON TRACK</b> — ₱307.50 / ₱100,000 (0.31%, 6 orders, Gate 1 FAIL, pace needed ₱4,153.85/day).
       Views mismatch: owner figure 20,693 · Post Performance 20,750 · Weekly 19,740.
-      Staff downtime notice: maintenance wraps up January 3, 2027.
+      Staff downtime notice: maintenance stays ON until Edward flips the switch after signed-in tests. Fallback auto-open January 4, 2027 00:00 PH.
     </div>
 
     <section class="view active" id="view-overview">
@@ -400,7 +400,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         <article class="card">
           <h2>Grok AI Insights &amp; Recommendations</h2>
           <p class="hint">AI-powered insights based on verified data · Director routes, Edward approves</p>
-          <div class="insight"><div class="tag p0">P0</div><div><b>Payroll Reconciled (Mark Paid HELD)</b><p>₱1,331.89 live payable. Julius ₱609.20 after ₱1,000 advance. Irizze ₱722.69. 3 duplicate Julius IDs flagged: VID-3ae31bd460, VID-8829bc1b39, VID-c8fa87bb31.</p></div></div>
+          <div class="insight"><div class="tag p0">P0</div><div><b>Payroll Reconciled (Mark Paid HELD)</b><p>3 duplicate Julius IDs flagged: VID-3ae31bd460, VID-8829bc1b39, VID-c8fa87bb31. Edward pending 487 / $36.525. REM pending 146 / $10.95. Payroll sheet data was not changed.</p></div></div>
           <div class="insight"><div class="tag p0">P0</div><div><b>Native Shopee Product Tagging</b><p>Promotion is native Shopee Product Tagging in the post. Tagged product must match video content. Product Links is reference-only. Facebook Affiliate Partnerships remain NOT CONNECTED.</p></div></div>
           <div class="insight"><div class="tag p1">P1</div><div><b>Regalo Stock &amp; Clicks Verification</b><p>Only 9 Regalo Ready (gaps Dec 31 &amp; Jan 1). Shopee clicks screenshot needed for Dec 22–25. Last verified Dec 15–21: 163 clicks, 3 orders.</p></div></div>
         </article>
@@ -697,6 +697,23 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         </form>
         <div class="addstaffresult" id="addStaffResult" hidden></div>
       </article>
+      <article class="card" id="maintenanceCard" style="margin-bottom:12px">
+        <h2>Staff maintenance switch</h2>
+        <p class="hint">Owner-only. Leave maintenance ON until signed-in staff tests pass. Flip this switch to open staff dashboards. January 4, 2027 00:00 PH is only a fallback auto-lift.</p>
+        <p id="maintenanceStatusText">Maintenance status loads after Owner sign-in.</p>
+        <div class="stafftools">
+          <button class="btn blue" type="button" id="maintenanceOffBtn">Open staff dashboards</button>
+          <button class="btn ghost" type="button" id="maintenanceOnBtn">Keep maintenance ON</button>
+        </div>
+      </article>
+      <article class="card" id="welcomeEmailCard" style="margin-bottom:12px">
+        <h2>Staff welcome emails</h2>
+        <p class="hint">Dry run lists staff names only and sends nothing. Do not send live welcome emails until Edward asks. Temporary passwords are never stored in this repo.</p>
+        <div class="stafftools">
+          <button class="btn ghost" type="button" id="welcomeDryRunBtn">Dry-run welcome emails</button>
+        </div>
+        <p class="note" id="welcomeDryRunResult"></p>
+      </article>
       <article class="card">
         <h2>Staff Roles</h2>
         <p class="hint">Staff name, workspace, and role. Changes save immediately.</p>
@@ -744,7 +761,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           <li>Credit Status &amp; Failover Log</li>
         </ol>
         <p>10:00 PM PH auto-sync status: EOD synthesis is a Director task. Latest metrics snapshot used here is 2026-12-25 16:35 PH. Next scheduled review window is 10:00 PM PH.</p>
-        <p class="note">Staff system: maintenance wraps up January 3, 2027. Staging guard FAIL: reserveCapacity not defined on the staging script copy. Repo Code.gs defines reserveCapacity. Production writes stay untouched until Edward approves.</p>
+        <p class="note">Staff system: maintenance switch MAINTENANCE_ON stays true until Edward opens staff access. Fallback auto-open January 4, 2027 00:00 PH. Staging guard FAIL: reserveCapacity not defined on the staging script copy. Repo Code.gs defines reserveCapacity. Production writes stay untouched until Edward approves.</p>
       </article>
     </section>
 
@@ -781,13 +798,13 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
         <div class="tablewrap"><table>
           <thead><tr><th>Priority</th><th>Area</th><th>Mismatch / Blocker</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td>P0</td><td>Payroll Duplicates</td><td>3 duplicate Julius pending IDs. Reconciled ₱1,331.89 vs stale ₱870.01 vs $38.85.</td><td><span class="pill hold">HELD</span></td></tr>
+            <tr><td>P0</td><td>Payroll Duplicates</td><td>3 duplicate Julius IDs flagged, payroll data unchanged. Edward pending payroll 487 / $36.525. REM pending payroll 146 / $10.95. Do not pay from stale ₱870.01 or $38.85.</td><td><span class="pill hold">HELD</span></td></tr>
             <tr><td>P0</td><td>Shopee Clicks</td><td>Dec 22–25 clicks/orders unknown. Last verified Dec 15–21: 163 clicks, 3 orders.</td><td><span class="pill warn">UNVERIFIED</span></td></tr>
             <tr><td>P0</td><td>Private Repo Access</td><td>cadlumedward/edward-ai-office not accessible to the Cursor GitHub App.</td><td><span class="pill bad">BLOCKED</span></td></tr>
             <tr><td>P0</td><td>FB Affiliate Partnerships</td><td>Shopee Affiliate Partnerships not connected. GadgetBudol PH eligible Dec 5. Tagged Reels must be longer than 10s.</td><td><span class="pill bad">NOT CONNECTED</span></td></tr>
             <tr><td>P1</td><td>Supply Bottleneck</td><td>Needs Link 536 / 932. Regalo Ready 9. Calendar gaps Dec 31 &amp; Jan 1.</td><td><span class="pill warn">OPEN</span></td></tr>
             <tr><td>P1</td><td>Views Discrepancy</td><td>/owner/ 20,693 vs Post Performance 20,750 vs Weekly 19,740 (Tracker Views sum 19,373).</td><td><span class="pill warn">OPEN</span></td></tr>
-            <tr><td>P2</td><td>Brain Drift</td><td>MASTER-INDEX.md Dec 24 vs HANDOFF-LOG.md Dec 25. Staff downtime notice Dec 25 vs Jan 3, 2027.</td><td><span class="pill warn">OPEN</span></td></tr>
+            <tr><td>P2</td><td>Brain Drift</td><td>MASTER-INDEX.md Dec 24 vs HANDOFF-LOG.md Dec 25. Staff access now uses the MAINTENANCE_ON switch, with January 4, 2027 00:00 PH as fallback only.</td><td><span class="pill warn">OPEN</span></td></tr>
           </tbody>
         </table></div>
       </article>
@@ -1643,6 +1660,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   if(overviewTrendBtn) overviewTrendBtn.addEventListener('click', jumpToPageTrends);
 })();
 </script>
+<script src="../staff/workspace-lib.js"></script>
 <script>
 (function(){
   var API = 'https://script.google.com/macros/s/AKfycbyOBhpvfNXSgPdX_WPmaK4oK9NULGN3URADVupC_2tbT6vtdtJTqh8P1jqeFujia76BDQ/exec';
@@ -1994,8 +2012,17 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var pending = enqueueAppsScript(base, function(){
       var body = Object.assign({action:action, token:tok || '', _ts:Date.now()}, extra);
       return fetchWithTimeout(base + '?ts=' + Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)}, APPS_SCRIPT_TIMEOUT_MS)
-        .then(function(r){ return r.text(); })
-        .then(function(t){ try { return JSON.parse(t); } catch(e){ throw new Error('bad response'); } });
+        .then(function(r){
+          return r.text().then(function(t){
+            var ws = String(base||'') === REM_API ? 'rem' : 'edward';
+            var fail = window.WorkspaceLib && WorkspaceLib.classifyBackendFailure(ws, r.status, t);
+            if(fail){ var err = new Error(fail.error); err.remUnavailable = !!fail.remUnavailable; throw err; }
+            try { return JSON.parse(t); } catch(e){
+              var fail2 = window.WorkspaceLib && WorkspaceLib.classifyBackendFailure(ws, r.status, t, e);
+              throw new Error((fail2 && fail2.error) || 'bad response');
+            }
+          });
+        });
     }, action === 'ownerView');
     if(!dedupe) return pending;
     inflightReadRequests[key] = pending.then(function(value){
@@ -2082,7 +2109,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     var own = ownerSessionHash === REM_OWNER_EMAIL_HASH ? 'rem' : (ownerSessionHash ? 'edward' : '');
     return SNAPSHOT_STAFF.filter(function(s){ return !own || s.workspace === own; }).map(function(s){
       return {
-        name:s.name, email:'', jobRole:(s.jobRole == null ? 'capturer' : s.jobRole), presence:'—', session:'—',
+        name:s.name, email:'', jobRole:(s.jobRole == null || s.jobRole === '' ? 'none' : s.jobRole), presence:'—', session:'—',
         hoursToday:null, hoursWeek:null, hoursTotal:null,
         finished:(s.finished == null ? null : s.finished), audited:null, approved:s.approved, snapshot:true, workspace:s.workspace
       };
@@ -3419,8 +3446,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
   function addStaffRoleLabel(jr){
     if(jr === 'capturer') return 'Capturer';
     if(jr === 'qa_labeler,capturer') return 'Both';
-    if(jr === 'none') return 'No Role';
-    return 'QA Labeler';
+    if(jr === 'none' || !jr) return 'No Role';
+    if(jr === 'qa_labeler') return 'QA Labeler';
+    return 'No Role';
   }
   function workspaceApi(ws){ return ws === 'rem' ? apiRem : api; }
   function sendStaffLoginCode(ws, email){
@@ -3618,12 +3646,60 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
           unlockOwner();
         });
       });
-    }).catch(function(){ denyAccess(); });
+    }).catch(function(err){
+      var msg = String((err && err.message) || '');
+      var gateErr = document.getElementById('ownerGateErr');
+      if(/REM backend unavailable/i.test(msg)){
+        if(gateErr){ gateErr.textContent = 'REM backend unavailable'; gateErr.classList.add('show'); }
+        return;
+      }
+      denyAccess();
+    });
   });
   document.getElementById('ownerLogoutBtn').addEventListener('click', signOut);
   document.getElementById('ownerSidebarSignOut').addEventListener('click', signOut);
   var addStaffForm = document.getElementById('addStaffForm');
   if(addStaffForm) addStaffForm.addEventListener('submit', submitAddStaff);
+  function ownerWorkspaceApi(){
+    return ownerSessionHash === REM_OWNER_EMAIL_HASH ? apiRem : api;
+  }
+  function refreshMaintenanceStatus(){
+    var el = document.getElementById('maintenanceStatusText');
+    if(!el) return;
+    if(!signedIn() || !hasLiveToken()){ el.textContent = 'Sign in as Owner to read the live maintenance switch.'; return; }
+    ownerWorkspaceApi()('maintenanceStatus').then(function(r){
+      if(r && r.ok) el.textContent = r.MAINTENANCE_ON ? 'Maintenance is ON. Tester logins only.' : 'Maintenance is OFF. Staff dashboards are open.';
+      else el.textContent = (r && r.error) || 'Could not read maintenance switch. Repo default stays ON.';
+    }).catch(function(err){
+      el.textContent = /REM backend unavailable/i.test(String(err && err.message || '')) ? 'REM backend unavailable' : 'Could not read maintenance switch. Repo default stays ON.';
+    });
+  }
+  function setMaintenanceSwitch(on){
+    if(!signedIn()){ toast('Sign in as Owner to change maintenance'); return; }
+    ownerWorkspaceApi()('setMaintenance', {MAINTENANCE_ON: !!on}).then(function(r){
+      if(!r || !r.ok){ toast((r && r.error) || 'Maintenance switch needs the backend patch deployed'); refreshMaintenanceStatus(); return; }
+      toast(r.MAINTENANCE_ON ? 'Maintenance is ON' : 'Staff dashboards opened', true);
+      refreshMaintenanceStatus();
+    }).catch(function(err){ toast(String(err && err.message || 'Maintenance switch failed')); });
+  }
+  var maintenanceOffBtn = document.getElementById('maintenanceOffBtn');
+  var maintenanceOnBtn = document.getElementById('maintenanceOnBtn');
+  if(maintenanceOffBtn) maintenanceOffBtn.onclick = function(){ setMaintenanceSwitch(false); };
+  if(maintenanceOnBtn) maintenanceOnBtn.onclick = function(){ setMaintenanceSwitch(true); };
+  var welcomeDryRunBtn = document.getElementById('welcomeDryRunBtn');
+  if(welcomeDryRunBtn) welcomeDryRunBtn.onclick = function(){
+    var out = document.getElementById('welcomeDryRunResult');
+    if(!signedIn()){ toast('Sign in as Owner to dry-run welcome emails'); return; }
+    welcomeDryRunBtn.disabled = true;
+    ownerWorkspaceApi()('ownerSendWelcomeEmails', {dryRun:true}).then(function(r){
+      welcomeDryRunBtn.disabled = false;
+      if(!r || !r.ok){ if(out) out.textContent = (r && r.error) || 'Dry run needs the backend patch deployed.'; return; }
+      if(out) out.textContent = 'Dry run only. Would email ' + (r.count||0) + ' staff: ' + ((r.names||[]).join(', ') || 'none') + '. No passwords were created and no email was sent.';
+    }).catch(function(err){
+      welcomeDryRunBtn.disabled = false;
+      if(out) out.textContent = String(err && err.message || 'Dry run failed');
+    });
+  };
   syncAddStaffWorkspace();
   document.getElementById('staffSearch').addEventListener('input', renderStaffTable);
   document.getElementById('staffRefreshBtn').addEventListener('click', function(){ if(signedIn()) loadLive(); else renderAll(); });
@@ -3662,6 +3738,7 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
     if(currentView === 'staffroles'){
       if(signedIn()) loadStaffRoles();
       else renderStaffRoles();
+      refreshMaintenanceStatus();
     }
     if(currentView === 'payroll'){
       if(signedIn()) loadPayroll();

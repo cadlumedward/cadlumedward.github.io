@@ -3,6 +3,9 @@ var LOG_ID = '126pVMzoVvrnvfqQtXynao8joBdlbnKGaoAyatm8NhQs';
 var TRACKER_ID = '1zLFFkyasUkeFxQgdT0_eWgI5VKN8bjQPY36p2qVPlso';
 var RENTAL_ID = '1PlmRDj96uA4PMbk3pW-fHC1Hezw4yeno1wSYgWV1e7c';
 var TZ = 'Asia/Manila';
+var MAINTENANCE_FALLBACK_LIFT_MS = Date.UTC(2027, 0, 3, 16, 0, 0); // 2027-01-04 00:00 Asia/Manila
+var STAFF_SESSION_MS = 48 * 60 * 60 * 1000;
+var STAFF_SESSION_CACHE_SEC = 21600; // CacheService max; sheet keeps the 48h session
 
 function doPost(e) {
   var out;
@@ -19,16 +22,85 @@ function doPost(e) {
       ownerAdjustLog:ownerAdjustLog, ownerEditSession:ownerEditSession,
       rejectLink:rejectLink, verifyCorrection:verifyCorrection, cancelCorrection:cancelCorrection,
       disputeCorrection:disputeCorrection, resolveDispute:resolveDispute,
-      skipProduct:skipProduct, reviewSkip:reviewSkip}[req.action];
+      skipProduct:skipProduct, reviewSkip:reviewSkip,
+      maintenanceStatus:maintenanceStatus, setMaintenance:setMaintenance,
+      myProfile:myProfile, ownerSendWelcomeEmails:ownerSendWelcomeEmails}[req.action];
     out = fn ? fn(req) : {ok:false, error:'unknown action'};
   } catch (err) { out = {ok:false, error:String(err)}; }
   return ContentService.createTextOutput(JSON.stringify(out))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+function doGet() {
+  return ContentService.createTextOutput(JSON.stringify(maintenanceStatus()))
     .setMimeType(ContentService.MimeType.JSON);
 }
 function nowStr(d){ return Utilities.formatDate(d||new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
 function hashPw(salt, pw){
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + pw);
   return bytes.map(function(b){ return ('0'+(b<0?b+256:b).toString(16)).slice(-2); }).join('');
+}
+function maintenanceSwitchOn_(){
+  try{
+    var raw=PropertiesService.getScriptProperties().getProperty('MAINTENANCE_ON');
+    if (raw===null || raw==='') return true;
+    return /^(1|true|yes|on)$/i.test(String(raw).trim());
+  }catch(e){ return true; }
+}
+function staffMaintenanceActive_(nowMs){
+  nowMs=typeof nowMs==='number'?nowMs:Date.now();
+  if (nowMs>=MAINTENANCE_FALLBACK_LIFT_MS) return false;
+  return maintenanceSwitchOn_();
+}
+function staffIdentityText_(values){
+  return (values||[]).map(function(v){return String(v||'').toLowerCase();}).join(' ')
+    .replace(/@[^\s]*/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+}
+function isTesterStaffIdentity_(values){
+  var t=' '+staffIdentityText_(values)+' ';
+  return /\b(test|tester|testing)\b/.test(t) || /\brem tester\b/.test(t) || /\bedward test\b/.test(t);
+}
+function maintenanceStatus(){
+  var on=staffMaintenanceActive_();
+  return {ok:true, MAINTENANCE_ON:on, fallbackAutoLift:'2027-01-04T00:00:00+08:00',
+    message:on?'Staff dashboards are in maintenance. Tester logins only.':'Staff dashboards are open.'};
+}
+function setMaintenance(req){
+  var s=auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var on=!(req && (req.MAINTENANCE_ON===false || req.MAINTENANCE_ON==='false' || req.on===false));
+  PropertiesService.getScriptProperties().setProperty('MAINTENANCE_ON', on?'true':'false');
+  logEvent(s.email,'maintenance_set', on?'on':'off');
+  return maintenanceStatus();
+}
+function maintenanceBlockForStaff_(staff, extraNames){
+  if (!staff || staff.role==='owner') return null;
+  if (!staffMaintenanceActive_()) return null;
+  var names=[staff.email, staff.name].concat(extraNames||[]);
+  if (isTesterStaffIdentity_(names)) return null;
+  return {ok:false,error:'Staff dashboards are in maintenance. Tester logins only.',maintenance:true};
+}
+function normalizeJobRole_(jr){
+  var raw=String(jr==null?'':jr).trim().toLowerCase();
+  if (!raw || raw==='none' || raw==='no role') return 'none';
+  var ids=raw.split(',').map(function(p){return p.trim();}).filter(Boolean);
+  var qa=ids.indexOf('qa_labeler')>-1 || ids.indexOf('both')>-1;
+  var cap=ids.indexOf('capturer')>-1 || ids.indexOf('both')>-1;
+  if (qa && cap) return 'qa_labeler,capturer';
+  if (cap) return 'capturer';
+  if (qa) return 'qa_labeler';
+  return 'none';
+}
+function permsForJobRole_(jr){
+  var role=normalizeJobRole_(jr);
+  if (role==='qa_labeler') return {link_lane:true,upload_lane:false};
+  if (role==='capturer') return {link_lane:false,upload_lane:true};
+  if (role==='qa_labeler,capturer') return {link_lane:true,upload_lane:true};
+  return {link_lane:false,upload_lane:false};
+}
+function myProfile(req){
+  var s=auth(req);
+  return {ok:true, email:s.email, name:s.name||holderName(s.email), role:s.role,
+    jobRole:normalizeJobRole_(s.jobRole), permissions:permsForJobRole_(s.jobRole),
+    mustChange:s.mustChange};
 }
 // PERF (Dec 15): openById is one of the slowest Apps Script calls and the
 // old code re-opened the log book on EVERY sheet() call (5x in one
@@ -45,26 +117,90 @@ function trackerSheet(name){
   return _sheets[k];
 }
 var _staffCache=null;
+var _sheetMemo={};
+function memoRange(key, loader){
+  if (_sheetMemo[key]) return _sheetMemo[key];
+  _sheetMemo[key]=loader();
+  return _sheetMemo[key];
+}
+function clearSheetMemo(prefix){
+  if (!prefix) { _sheetMemo={}; return; }
+  Object.keys(_sheetMemo).forEach(function(k){ if (k.indexOf(prefix)===0) delete _sheetMemo[k]; });
+}
+function readCols(sh, cols){
+  if (!sh) return [];
+  var last=Math.max(1, sh.getLastRow());
+  return sh.getRange(1,1,last,cols).getValues();
+}
 function staffRows(){
   if(_staffCache) return _staffCache;
-  var sh=sheet('Staff'), v=sh.getRange(1,1,Math.max(1,sh.getLastRow()),12).getValues(), rows=[];
+  var cached=null;
+  try{ cached=CacheService.getScriptCache().get('staff_rows_v2'); }catch(e){}
+  if (cached){ try{
+    _staffCache=JSON.parse(cached);
+    _staffCache.forEach(function(r){ if (r.lockedUntil) r.lockedUntil=new Date(r.lockedUntil); });
+    return _staffCache;
+  }catch(e){} }
+  var sh=sheet('Staff'), lastCol=Math.max(12, Math.min(16, sh.getLastColumn()||12));
+  var v=sh.getRange(1,1,Math.max(1,sh.getLastRow()),lastCol).getValues(), rows=[];
   for (var i=1;i<v.length;i++) if (v[i][0]) rows.push({row:i+1,email:String(v[i][0]).toLowerCase(),
     role:v[i][1],salt:v[i][2],hash:v[i][3],rate:Number(v[i][4]),hrsDay:Number(v[i][5]),
     hrsWeek:Number(v[i][6]),mustChange:String(v[i][7])==='yes',
+    name:String(v[i][8]||''),
     epoch:Number(v[i][9])||0,failed:Number(v[i][10])||0,
-    lockedUntil:(v[i][11] instanceof Date)?v[i][11]:(v[i][11]?new Date(v[i][11]):null)});
+    lockedUntil:(v[i][11] instanceof Date)?v[i][11]:(v[i][11]?new Date(v[i][11]):null),
+    jobRole:normalizeJobRole_(v[i][12]||v[i][13]||'')});
   _staffCache=rows;
+  try{ CacheService.getScriptCache().put('staff_rows_v2', JSON.stringify(rows), 30); }catch(e){}
   return rows;
+}
+function invalidateStaffCache(){
+  _staffCache=null;
+  try{ CacheService.getScriptCache().remove('staff_rows_v2'); }catch(e){}
 }
 function findStaff(email){ var r=staffRows(); for(var i=0;i<r.length;i++)
   if(r[i].email===String(email||'').toLowerCase()) return r[i]; return null; }
+function tokenHash_(token){ return hashPw('session', String(token||'')); }
+function authTokenSheet_(){
+  return ensureSheet('AuthTokens',['token_hash','email','epoch','expires','revoked']);
+}
+function putSessionToken_(token, s){
+  var payload=s.email+'|'+s.epoch;
+  try{ CacheService.getScriptCache().put('tok_'+token, payload, STAFF_SESSION_CACHE_SEC); }catch(e){}
+  authTokenSheet_().appendRow([tokenHash_(token), s.email, s.epoch, new Date(Date.now()+STAFF_SESSION_MS), 'no']);
+}
+function readSessionToken_(token){
+  if (!token) return '';
+  var cached=null;
+  try{ cached=CacheService.getScriptCache().get('tok_'+token); }catch(e){}
+  if (cached) return cached;
+  var sh=authTokenSheet_(), v=readCols(sh,5), want=tokenHash_(token);
+  for (var i=v.length-1;i>=1;i--){
+    if (String(v[i][0])!==want || String(v[i][4])==='yes') continue;
+    var exp=(v[i][3] instanceof Date)?v[i][3].getTime():new Date(v[i][3]).getTime();
+    if (!(exp>Date.now())) return '';
+    var payload=String(v[i][1]).toLowerCase()+'|'+Number(v[i][2]||0);
+    try{ CacheService.getScriptCache().put('tok_'+token, payload, STAFF_SESSION_CACHE_SEC); }catch(e){}
+    return payload;
+  }
+  return '';
+}
+function revokeSessionToken_(token){
+  try{ CacheService.getScriptCache().remove('tok_'+token); }catch(e){}
+  if (!token) return;
+  var sh=authTokenSheet_(), v=readCols(sh,5), want=tokenHash_(token);
+  for (var i=1;i<v.length;i++) if (String(v[i][0])===want && String(v[i][4])!=='yes')
+    sh.getRange(i+1,5).setValue('yes');
+}
 function auth(req){
-  var val = CacheService.getScriptCache().get('tok_'+req.token);
+  var val = readSessionToken_(req.token);
   if (!val) throw 'session expired, please log in again';
   var parts = String(val).split('|'), s = findStaff(parts[0]);
   if (!s) throw 'unknown user';
   if (Number(parts[1]||0) !== s.epoch)
     throw 'session ended by Edward or password changed. Please log in again.';
+  var blocked=maintenanceBlockForStaff_(s);
+  if (blocked) throw blocked.error;
   return s;
 }
 function login(req){
@@ -83,11 +219,14 @@ function login(req){
     return {ok:false,error:'wrong email or password'};
   }
   sheet('Staff').getRange(s.row,11,1,2).setValues([[0,'']]);
+  invalidateStaffCache();
+  var blockedLogin=maintenanceBlockForStaff_(s, [req && req.email]);
+  if (blockedLogin) return blockedLogin;
   // CAP-STAY-LOGGED-IN (Edward, Dec 16): reaching assigned hours stops
   // the paid timer + work actions, NEVER the login/session. Login at/after
   // cap is allowed; an already-open session is kept (not superseded).
   var token = Utilities.getUuid();
-  CacheService.getScriptCache().put('tok_'+token, s.email+'|'+s.epoch, 21600);
+  putSessionToken_(token, s);
   var sessionStart = new Date();
   if (s.role === 'staff') {
     var existing = openSession(s.email);
@@ -99,12 +238,14 @@ function login(req){
   var block = s.role==='staff' ? capBlockReason(s) : null;
   if (block) logEvent(s.email,'login_cap_timer_stopped',block.message);
   return {ok:true, token:token, email:s.email, role:s.role, mustChange:s.mustChange,
+    name:s.name||holderName(s.email), jobRole:normalizeJobRole_(s.jobRole),
+    permissions:permsForJobRole_(s.jobRole),
     cap:cap, capReached:!!block, timerStopped:!!block,
     message:block ? block.message : 'Logged in. Shift timer running.'};
 }
 function logout(req){
   var s = auth(req);
-  CacheService.getScriptCache().remove('tok_'+req.token);
+  revokeSessionToken_(req.token);
   if (s.role !== 'staff') return {ok:true};
   var closed = closeOpenSession(s.email, 'logout');
   if (closed) return {ok:true, hours:closed.hours, pay:closed.pay, capped:!!closed.capped};
@@ -112,11 +253,12 @@ function logout(req){
 }
 function changePassword(req){
   var s = auth(req);
+  if (!req.currentPassword) return {ok:false,error:'current password is required'};
+  if (hashPw(s.salt, req.currentPassword) !== s.hash) return {ok:false,error:'current password is incorrect'};
   if (!req.newPassword || String(req.newPassword).length < 8) return {ok:false,error:'password must be 8+ characters'};
-  var salt = Utilities.getUuid().replace(/-/g,'').slice(0,16);
-  sheet('Staff').getRange(s.row,3,1,2).setValues([[salt, hashPw(salt, req.newPassword)]]);
-  sheet('Staff').getRange(s.row,8).setValue('no');
-  return {ok:true};
+  if (String(req.newPassword)===String(req.currentPassword)) return {ok:false,error:'new password must be different'};
+  setPassword(s, req.newPassword, false);
+  return {ok:true, message:'Password saved. Please stay signed in with the new password.'};
 }
 var _trackerCache=null;
 function trackerRows(){
@@ -636,7 +778,7 @@ function syncCorrectionToTracker(c){
   invalidatePool();
 }
 function latestInsertionForRow(row){
-  var ins=sheet('Insertions').getDataRange().getValues(), found=null;
+  var ins=memoRange('insertions', function(){ return readCols(sheet('Insertions'), 5); }), found=null;
   for(var i=1;i<ins.length;i++)
     if(Number(ins[i][3])===Number(row)&&/^https?:\/\//.test(String(ins[i][4]||'')))
       found={email:String(ins[i][0]||'').toLowerCase(),datetime:ins[i][1],
@@ -987,7 +1129,7 @@ function getQueue(req){
       .map(function(x){return x.email;}) : []};
 }
 function insertedByForRow(row){
-  var ins=sheet('Insertions').getDataRange().getValues(), found=null;
+  var ins=memoRange('insertions', function(){ return readCols(sheet('Insertions'), 5); }), found=null;
   for (var i=1;i<ins.length;i++)
     if (Number(ins[i][3])===Number(row) && /^https?:\/\//.test(String(ins[i][4]||'')))
       found={email:String(ins[i][0]||''),datetime:fmtDT(ins[i][1])};
@@ -1106,7 +1248,7 @@ function periodStats(email){
   var since = lastPaymentTime(email);
   var today = manilaDateStr(new Date());
   var weekStart = weekStartStr(today);
-  var ins = sheet('Insertions').getDataRange().getValues();
+  var ins = memoRange('insertions', function(){ return readCols(sheet('Insertions'), 5); });
   var st = {linksToday:0,linksWeek:0,hoursToday:0,hoursWeek:0,payToday:0,payWeek:0,
             sessions:[], insertions:[], adjustments:[],
             currentPeriodSince: since?fmtDT(new Date(since)):'start'};
@@ -1197,7 +1339,7 @@ function periodStats(email){
     if (date>=weekStart && date<=addDaysStr(weekStart,6)){
       st.hoursWeek+=day.paidMinutes/60; st.payWeek+=day.pay; }
   });
-  var ses = sheet('Sessions').getDataRange().getValues(), openIdx=-1;
+  var ses = memoRange('sessions', function(){ return readCols(sheet('Sessions'), 6); }), openIdx=-1;
   for (var j=1;j<ses.length;j++) if (String(ses[j][0]).toLowerCase()===email) {
     var isOpen = !ses[j][2];
     var outT = isOpen ? 0 : ((ses[j][2] instanceof Date) ? ses[j][2].getTime() : new Date(ses[j][2]).getTime());
@@ -1224,9 +1366,24 @@ function periodStats(email){
   return st;
 }
 function myStats(req){ var s=auth(req);
-  return {ok:true, email:s.email, rate:s.rate, hrsDay:s.hrsDay, hrsWeek:s.hrsWeek, cap:capInfo(s), stats:periodStats(s.email), payroll:payrollFor(s),
+  var cacheKey='mystats_v2_'+s.email+'_'+(req && req.range||'period');
+  if (!(req && req._fresh)){
+    try{
+      var hit=CacheService.getScriptCache().get(cacheKey);
+      if (hit){ var parsed=JSON.parse(hit); parsed.cached=true; return parsed; }
+    }catch(e){}
+  }
+  var out={ok:true, email:s.email, name:s.name||holderName(s.email), role:s.role,
+    jobRole:normalizeJobRole_(s.jobRole), permissions:permsForJobRole_(s.jobRole),
+    rate:s.rate, hrsDay:s.hrsDay, hrsWeek:s.hrsWeek, cap:capInfo(s), stats:periodStats(s.email), payroll:payrollFor(s),
     corrections:allCorrections().filter(function(c){return c.assignee===s.email&&
-      (c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification');}).map(publicCorrection)}; }
+      (c.status==='returned'||c.status==='returned_disputed'||c.status==='resubmitted_pending_verification');}).map(publicCorrection)};
+  try{
+    var json=JSON.stringify(out);
+    if (json.length<90000) CacheService.getScriptCache().put(cacheKey, json, 20);
+  }catch(e){}
+  return out;
+}
 function ownerView(req){
   var s = auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
   var staff = staffRows().filter(function(x){return x.role==='staff';}).map(function(x){
@@ -1281,13 +1438,14 @@ function setPassword(s, pw, mustChange){
   sheet('Staff').getRange(s.row,8).setValue(mustChange?'yes':'no');
   sheet('Staff').getRange(s.row,11,1,2).setValues([[0,'']]);
   invalidateSessions(s);
+  invalidateStaffCache();
 }
 function forgotPassword(req){
   var generic = {ok:true, message:'If that email has an account, a 6-digit code was sent. It expires in 15 minutes.'};
   var s = findStaff(req.email);
   if (!s) { logEvent(String(req.email||''),'forgot_unknown_email',''); return generic; }
   var sh = ensureSheet('ResetCodes',['email','salt','hash','created','expires','attempts','used']);
-  var v = sh.getDataRange().getValues(), hourAgo = Date.now()-3600000, recent = 0;
+  var v = readCols(sh, 7), hourAgo = Date.now()-3600000, recent = 0;
   for (var i=1;i<v.length;i++) if (v[i][0]===s.email && new Date(v[i][3]).getTime()>hourAgo) recent++;
   if (recent >= 3) { logEvent(s.email,'forgot_rate_limited',recent+' codes/hour'); return generic; }
   var code = String(Math.floor(100000 + Math.random()*900000));
@@ -1295,7 +1453,8 @@ function forgotPassword(req){
   sh.appendRow([s.email, salt, hashPw(salt, code), now, new Date(now.getTime()+900000), 0, 'no']);
   MailApp.sendEmail(s.email, 'Budol Staff Platform — password reset code',
     'Your password reset code is: ' + code + '\n\nIt expires in 15 minutes. ' +
-    'If you did not request this, ignore this email and tell Edward.');
+    'Open https://cadlumedward.github.io/staff/ and tap Forgot password to enter the code.\n' +
+    'If you did not request this, ignore this email and tell your workspace owner.');
   logEvent(s.email,'forgot_code_sent','');
   return generic;
 }
@@ -1305,7 +1464,7 @@ function resetPassword(req){
   var s = findStaff(req.email);
   if (!s) return {ok:false,error:'invalid or expired code'};
   var sh = ensureSheet('ResetCodes',['email','salt','hash','created','expires','attempts','used']);
-  var v = sh.getDataRange().getValues(), idx = -1;
+  var v = readCols(sh, 7), idx = -1;
   for (var i=v.length-1;i>=1;i--) if (v[i][0]===s.email && String(v[i][6])!=='yes') { idx=i; break; }
   if (idx<0 || new Date(v[idx][4]).getTime() < Date.now())
     return {ok:false,error:'invalid or expired code'};
@@ -1377,7 +1536,7 @@ function cutoffInfo(){
 }
 function paymentsFor(email){
   var sh = ensureSheet('Payments',['datetime','staffEmail','periodStart','periodEnd','hours','rate','amount','paidBy','paymentId']);
-  var v = sh.getDataRange().getValues(), out=[];
+  var v = memoRange('payments', function(){ return readCols(sh, 9); }), out=[];
   for (var i=1;i<v.length;i++) if (String(v[i][1]).toLowerCase()===email)
     out.push({row:i+1, datetime:v[i][0], periodStart:v[i][2], periodEnd:v[i][3],
               hours:Number(v[i][4])||0, rate:Number(v[i][5])||0, amount:Number(v[i][6])||0, paidBy:v[i][7],
@@ -1415,14 +1574,14 @@ function archiveSheet(){
 function paidPeriodLogs(email, since, until){
   // Snapshot of exactly what this payment covers: closed sessions whose
   // logout is after the previous payment, + link insertions in the window.
-  var ses = sheet('Sessions').getDataRange().getValues(), sessions=[];
+  var ses = memoRange('sessions', function(){ return readCols(sheet('Sessions'), 6); }), sessions=[];
   for (var i=1;i<ses.length;i++){
     if (String(ses[i][0]).toLowerCase()!==email || !ses[i][2]) continue;
     var outT=(ses[i][2] instanceof Date)?ses[i][2].getTime():new Date(ses[i][2]).getTime();
     if (outT>since && outT<=until) sessions.push({login:fmtDT(ses[i][1]),logout:fmtDT(ses[i][2]),
       hours:Number(ses[i][3])||0, rate:Number(ses[i][4])||0, pay:Number(ses[i][5])||0});
   }
-  var ins = sheet('Insertions').getDataRange().getValues(), insertions=[];
+  var ins = memoRange('insertions', function(){ return readCols(sheet('Insertions'), 5); }), insertions=[];
   for (var j=1;j<ins.length;j++){
     if (String(ins[j][0]).toLowerCase()!==email || !/^https?:\/\//.test(String(ins[j][4]||''))) continue;
     var it=(ins[j][1] instanceof Date)?ins[j][1].getTime():new Date(ins[j][1]).getTime();
@@ -1478,7 +1637,7 @@ function getPaymentArchive(req){
 // ===== Presence / idle / force-logout =====
 function presenceSheet(){ return ensureSheet('Presence',['email','last_seen','idle_seconds','session_start']); }
 function setPresence(email, idleSeconds, sessionStart){
-  var sh=presenceSheet(), v=sh.getDataRange().getValues();
+  var sh=presenceSheet(), v=memoRange('presence', function(){ return readCols(sh, 4); });
   for (var i=1;i<v.length;i++) if (String(v[i][0]).toLowerCase()===email){
     sh.getRange(i+1,2,1,2).setValues([[new Date(), idleSeconds||0]]);
     if (sessionStart) sh.getRange(i+1,4).setValue(sessionStart);
@@ -1487,13 +1646,13 @@ function setPresence(email, idleSeconds, sessionStart){
   sh.appendRow([email, new Date(), idleSeconds||0, sessionStart||'']);
 }
 function getPresence(email){
-  var v=presenceSheet().getDataRange().getValues();
+  var v=memoRange('presence', function(){ return readCols(presenceSheet(), 4); });
   for (var i=1;i<v.length;i++) if (String(v[i][0]).toLowerCase()===email)
     return {lastSeen:v[i][1], idleSeconds:Number(v[i][2])||0, sessionStart:v[i][3]};
   return null;
 }
 function openSession(email){
-  var v=sheet('Sessions').getDataRange().getValues();
+  var v=memoRange('sessions', function(){ return readCols(sheet('Sessions'), 6); });
   for (var i=v.length-1;i>=1;i--) if (String(v[i][0]).toLowerCase()===email && !v[i][2])
     return {row:i+1, login:v[i][1], rate:Number(v[i][4])};
   return null;
@@ -1504,7 +1663,7 @@ function fmtDT(v){
   return isNaN(d.getTime()) ? String(v) : Utilities.formatDate(d, TZ, 'yyyy-MM-dd HH:mm');
 }
 function closeOpenSessions(email, reason){
-  var sh=sheet('Sessions'), v=sh.getDataRange().getValues(), closed=0;
+  var sh=sheet('Sessions'), v=memoRange('sessions', function(){ return readCols(sh, 6); }), closed=0;
   for (var i=1;i<v.length;i++){
     if (String(v[i][0]).toLowerCase()!==email || v[i][2]) continue;
     closeSessionRow(i+1, new Date(), reason);
@@ -1919,4 +2078,58 @@ function ownerEditSession(req){
   return {ok:true,staffEmail:email,sessionRow:row,oldHours:oldHours,hours:hours,pay:pay,
     payroll:payrollFor(t),
     message:'Session edited: '+email+' '+oldHours+'h → '+hours+'h (pay capped per day/week settings).'};
+}
+function welcomeEmailBody_(staffName, staffEmail, tempPassword, ownerName){
+  return 'Hello '+staffName+',\n\n'+
+    'Your staff dashboard is ready.\n\n'+
+    'Dashboard: https://cadlumedward.github.io/staff/\n'+
+    'Username: '+staffEmail+'\n'+
+    'Temporary password: '+tempPassword+'\n\n'+
+    'Steps:\n'+
+    '1. Open the dashboard link and choose your workspace (Edward or REM).\n'+
+    '2. Log in with the username and temporary password above.\n'+
+    '3. You will be asked to set a new password. Enter the temporary password as the current password, then choose a new password of 8 or more characters.\n'+
+    '4. If you forget your password later, tap Forgot password on the login screen. A 6-digit code is emailed to this address and expires in 15 minutes.\n\n'+
+    'Do not share this email or your password. If you did not expect this message, tell your workspace owner.\n\n'+
+    '— '+ownerName;
+}
+function randomTempPassword_(){
+  var chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789', temp='';
+  for (var i=0;i<12;i++) temp+=chars[Math.floor(Math.random()*chars.length)];
+  return temp;
+}
+function staffDisplayName_(s){ return (s && s.name) ? s.name : holderName(s && s.email); }
+/**
+ * Owner-only when called from the dashboard. From the Apps Script editor,
+ * run sendWelcomeEmails(true) first. dryRun defaults to true.
+ * dryRun true: log names only, send nothing, change no passwords.
+ */
+function sendWelcomeEmails(dryRun){
+  if (dryRun !== false) dryRun = true;
+  var ownerName='Workspace Owner';
+  try{
+    var owners=staffRows().filter(function(x){return x.role==='owner';});
+    if (owners.length) ownerName=staffDisplayName_(owners[0]);
+  }catch(e){}
+  var staff=staffRows().filter(function(x){return x.role==='staff';});
+  var names=staff.map(staffDisplayName_);
+  if (dryRun){
+    Logger.log('sendWelcomeEmails dryRun: would email '+names.length+' staff: '+names.join(', '));
+    return {ok:true, dryRun:true, count:names.length, names:names};
+  }
+  var sent=[];
+  staff.forEach(function(s){
+    var temp=randomTempPassword_();
+    setPassword(s, temp, true);
+    MailApp.sendEmail(s.email, 'Your staff dashboard login',
+      welcomeEmailBody_(staffDisplayName_(s), s.email, temp, ownerName));
+    sent.push(staffDisplayName_(s));
+  });
+  logEvent('','welcome_emails_sent', sent.length+' staff');
+  return {ok:true, dryRun:false, count:sent.length, names:sent};
+}
+function ownerSendWelcomeEmails(req){
+  var s=auth(req); if (s.role!=='owner') return {ok:false,error:'owner only'};
+  var dryRun=!(req && (req.dryRun===false || req.dryRun==='false'));
+  return sendWelcomeEmails(dryRun);
 }

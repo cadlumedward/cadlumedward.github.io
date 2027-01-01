@@ -207,7 +207,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
   </div>
 </aside>
 <div class="maincol">
-<div class="banner" id="returnBanner">Project maintenance until January 3, 2027 — tester logins only (testers exempt, can work). Staff system reopens January 3, 2027 (PH). Earnings and records are preserved.</div>
+<div class="banner" id="returnBanner">Staff dashboards are in maintenance. Tester logins only. Edward will open staff access after signed-in tests pass. Fallback auto-open: January 4, 2027 00:00 PH. Earnings and records are preserved.</div>
 <header><button type="button" class="ghost menuBtn" id="staffMenuBtn">Menu</button><div class="headbrand"><h1>Budol <span>Staff Platform</span></h1><span class="wspill"><small>Staff workspace</small></span></div><div class="headtools"><span class="opsmodel" id="opsModelLabel">Ops.model</span><span class="headdot" aria-hidden="true">·</span><small id="staffLastUpdated">Last updated: --:-- PH</small><span class="headdot" aria-hidden="true">·</span><button type="button" class="ghost" id="staffRefreshBtn">Refresh</button><button type="button" class="ghost" id="staffHeaderSignOut">Sign Out</button></div></header>
 <div class="shiftbar hidden" id="staffShiftBar"><div id="who"></div></div>
 <main>
@@ -224,7 +224,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 <p><a href="#" onclick="toggleForgot();return false">Forgot password?</a></p></section>
 
 <section id="forgotCard" class="card hidden"><h2>Reset your password</h2>
-<p><small><b>Step 1:</b> enter your staff email, tap Send code ONCE, then check Inbox + Spam/Promotions. <b>Step 2:</b> type the 6-digit code below (it is NOT your password) + a new password 8+ characters, tap Reset password. Code never expires, and you may request a code / change password as many times as you need. Use the exact email your login was sent to.</small></p><p id="fpStatus" style="font-weight:700"></p>
+<p><small><b>Step 1:</b> enter your staff email, tap Send code ONCE, then check Inbox + Spam/Promotions. <b>Step 2:</b> type the 6-digit code below (it is NOT your password) + a new password 8+ characters, tap Reset password. The code expires in 15 minutes. You can request a new code if it expires (rate-limited). Use the exact email your login was sent to.</small></p><p id="fpStatus" style="font-weight:700"></p>
 <input id="fpEmail" type="email" placeholder="Your email">
 <button id="sendCodeBtn" onclick="sendCode()">Send code</button>
 <input id="fpCode" inputmode="numeric" placeholder="6-digit code from email">
@@ -232,9 +232,12 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 <button id="resetPwBtn" class="gold" onclick="resetPw()">Reset password</button>
 <p><small>No email after 2-3 minutes? Check Spam/Promotions for the code email. Any unused code emailed to you works. Still stuck? Ask the owner to reset it for you — you will receive a new login + temporary password by email.</small></p></section>
 
-<section id="changeCard" class="card hidden"><h2>Set your new password</h2>
-<div class="pwwrap"><input id="newpw" type="password" placeholder="New password (8+ characters)"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('newpw',this)">👁</button></div>
-<button class="gold" onclick="changePw()">Save password</button></section>
+<section id="changeCard" class="card hidden"><h2>Change password</h2>
+<p><small>Enter your current password, then a new password of 8+ characters. After a temporary password, the current password is the temporary one from email.</small></p>
+<div class="pwwrap"><input id="curpw" type="password" placeholder="Current password" autocomplete="current-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('curpw',this)">👁</button></div>
+<div class="pwwrap"><input id="newpw" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><button type="button" class="eye" aria-label="Show password" onclick="toggleEye('newpw',this)">👁</button></div>
+<button class="gold" onclick="changePw()">Save password</button>
+<button class="ghost" type="button" onclick="hideChangePw()">Cancel</button></section>
 
 <div id="app" class="hidden">
 <div id="earningsBar" class="hidden"><div class="kpistriphead"><span class="cutoffbadge">Active Cutoff</span></div><div class="kpigrid"><div class="kpicard"><span>Upload Earning</span><b>—</b><small>loading role + rate…</small></div><div class="kpicard"><span>Shopee Link Earning</span><b>—</b><small>loading…</small></div><div class="kpicard"><span>Latest Cutoff Earnings</span><b>—</b><small>loading…</small></div></div></div>
@@ -257,6 +260,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 
 <div id="panel-shift" class="tabpanel hidden">
 <section class="card"><h2>My Shift &amp; Earnings</h2><p class="cutoffrow" id="shiftCutoffBadge"></p><p><small id="shiftWorkflow">✅ Workflow: Upload videos → native Shopee Product Tag Match → AI audit</small></p><div id="noRoleMsg"></div><div id="mystats"></div><div id="shiftLogsHost"></div>
+<button class="ghost" type="button" onclick="showChangePw()">Change password</button>
 <button class="ghost shiftsignout" onclick="logout()">Sign Out (does not clock out)</button></section>
 </div>
 
@@ -343,6 +347,7 @@ header,.shiftbar,.maincol,.shell,.banner{max-width:100%;min-width:0}
 </div>
 </main>
 </div></div>
+<script src="workspace-lib.js"></script>
 <script>
 var capState={capReached:false,timerStopped:false,message:''};
 var clockState={clockedIn:false,sessionType:'clocked-out',incorrectOpen:0,pendingFirst:null,pendingLimit:10,clockRequired:null};
@@ -375,27 +380,55 @@ var WORKSPACES={edward:{id:'edward',name:'Budol Staff Platform',label:'Edward wo
 var STAFF_SESSION_MS=48*60*60*1000;
 var STAFF_GLOBAL_SESSION_KEY='staffDashSession';
 
-/* Edward rule 2026-12-25: staff system down until Jan 3, 2027 00:00 PH;
-   only tester accounts may log in. Owner dashboard unaffected. Frontend gate
-   only — Apps Script direct-API bypass remains a backend blocker. */
-var STAFF_MAINTENANCE_UNTIL_MS=Date.UTC(2027,0,2,16,0,0); /* 2027-01-03 00:00 Asia/Manila */
-var STAFF_MAINTENANCE_MSG='Staff system is under maintenance until January 3, 2027. Tester logins only — please come back on January 3.';
+/* Maintenance is a switch (MAINTENANCE_ON), not a calendar date.
+   Jan 4, 2027 00:00 PH is only a fallback auto-lift. Testers stay allowed. */
+var STAFF_MAINTENANCE_CFG={MAINTENANCE_ON:true};
+var STAFF_BACKEND_MAINTENANCE=null;
 var currentStaffName='';
-function staffMaintenanceActive(nowMs){ return (typeof nowMs==='number'?nowMs:Date.now())<STAFF_MAINTENANCE_UNTIL_MS; }
-function staffIdentityText(values){
-  return (values||[]).map(function(v){return String(v||'').toLowerCase();}).join(' ')
-    .replace(/@[^\s]*/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+function maintenanceOpts(nowMs){
+  return {nowMs:nowMs, config:STAFF_MAINTENANCE_CFG, backendMaintenanceOn:STAFF_BACKEND_MAINTENANCE};
 }
-function isTesterStaffIdentity(values){
-  var t=' '+staffIdentityText(values)+' ';
-  return /\b(test|tester|testing)\b/.test(t) || /\brem tester\b/.test(t) || /\bedward test\b/.test(t);
+function staffMaintenanceActive(nowMs){
+  return WorkspaceLib.staffMaintenanceActive(maintenanceOpts(nowMs));
 }
-function isKnownNonTesterStaffIdentity(values){
-  var t=' '+staffIdentityText(values)+' ';
-  return /\b(julius|irizze|maica|maicapot|mimipot|mimipotpot|jamaica)\b/.test(t);
-}
+function staffIdentityText(values){ return WorkspaceLib.staffIdentityText(values); }
+function isTesterStaffIdentity(values){ return WorkspaceLib.isTesterStaffIdentity(values); }
+function isKnownNonTesterStaffIdentity(values){ return WorkspaceLib.isKnownNonTesterStaffIdentity(values); }
 function staffMaintenanceBlocked(values, nowMs){
-  return staffMaintenanceActive(nowMs) && !isTesterStaffIdentity(values);
+  return WorkspaceLib.staffMaintenanceBlocked(values, maintenanceOpts(nowMs));
+}
+function staffMaintenanceMsg(){ return WorkspaceLib.maintenanceMessage(maintenanceOpts()); }
+function applyMaintenanceBanner(){
+  var el=document.getElementById('returnBanner');
+  if(!el) return;
+  if(staffMaintenanceActive()){
+    el.textContent=staffMaintenanceMsg()+' Earnings and records are preserved.';
+    el.classList.remove('hidden');
+  } else {
+    el.textContent='Staff dashboards are open. Earnings and records are preserved.';
+  }
+}
+function loadMaintenanceSwitch(){
+  return fetch('maintenance.json?ts='+Date.now(), {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(cfg){
+    if(cfg && typeof cfg==='object') STAFF_MAINTENANCE_CFG=cfg;
+  }).catch(function(){}).then(function(){
+    return fetch((WS&&WS.api?WS.api:'')+'?action=maintenanceStatus&ts='+Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify({action:'maintenanceStatus', _ts:Date.now()})})
+      .then(function(r){ return r.text().then(function(t){ return {status:r.status, text:t}; }); })
+      .then(function(res){
+        var fail=WorkspaceLib.classifyBackendFailure(WS_ID, res.status, res.text);
+        if(fail){ showBackendUnavailable(fail.error); return; }
+        try{
+          var parsed=JSON.parse(res.text);
+          if(parsed && parsed.ok && typeof parsed.MAINTENANCE_ON==='boolean') STAFF_BACKEND_MAINTENANCE=parsed.MAINTENANCE_ON;
+        }catch(e){}
+      }).catch(function(){});
+  }).then(function(){ applyMaintenanceBanner(); });
+}
+function showBackendUnavailable(message){
+  var text=message||((WS_ID==='rem')?'REM backend unavailable':'Edward backend unavailable');
+  msg(text,false);
+  var banner=document.getElementById('returnBanner');
+  if(banner && WS_ID==='rem') banner.textContent=text+' — the REM Google deployment is blocked. Edward workspace is unaffected.';
 }
 function enforceStaffMaintenance(values){
   if(!staffMaintenanceBlocked(values)) return false;
@@ -403,7 +436,7 @@ function enforceStaffMaintenance(values){
   var login=document.getElementById('loginCard'); if(login) login.classList.remove('hidden');
   var app=document.getElementById('app'); if(app) app.classList.add('hidden');
   var forgot=document.getElementById('forgotCard'); if(forgot) forgot.classList.add('hidden');
-  msg(STAFF_MAINTENANCE_MSG,false);
+  msg(staffMaintenanceMsg(),false);
   return true;
 }
 function readGlobalStaffSession(){
@@ -491,11 +524,14 @@ function pickLoginWorkspace(id){
   if(token && login && login.classList.contains('hidden')) return;
   setWorkspace(id);
   if(token && role && role!=='owner' && readStaffSession()) restoreSession();
+  STAFF_BACKEND_MAINTENANCE=null;
+  loadMaintenanceSwitch();
 }
 document.title=WS.name;
 setInterval(function(){ if(token && staffMaintenanceBlocked([currentStaffName,bootSession&&bootSession.name,myEmail])){ enforceStaffMaintenance([currentStaffName,bootSession&&bootSession.name,myEmail]); } },60000);
 window.addEventListener('DOMContentLoaded',function(){
 applyWorkspaceChrome();
+loadMaintenanceSwitch();
 var sw=document.getElementById('wsSwitcher');
 if(sw) sw.addEventListener('click',function(e){ var b=e.target.closest('button[data-ws]'); if(b) pickLoginWorkspace(b.getAttribute('data-ws')); });
 if(WS.api.indexOf('PENDING')===0){var b=document.createElement('div');b.style.cssText='background:#7a1f1f;color:#fff;padding:12px;text-align:center;font-weight:700';b.textContent='REM workspace setup pending — backend not deployed yet';document.body.prepend(b);}});
@@ -552,7 +588,7 @@ function assignableRoles(){
 function permsForRoleId(jr){
   var list=rolesList||FALLBACK_ROLES, perms={link_lane:false,upload_lane:false};
   var ids=parseRoleIds(jr);
-  if(!ids.length&&!String(jr||'').trim()) ids=['qa_labeler']; // blank legacy
+  if(!ids.length) return {link_lane:false,upload_lane:false}; // blank / No Role
   if(String(jr||'').trim().toLowerCase()==='capturer') ids=['capturer'];
   ids.forEach(function(id){
     var found=null;
@@ -569,7 +605,7 @@ function permsForRoleId(jr){
 function laneIcons(perms){ return (perms.link_lane?'🔗':'')+(perms.upload_lane?'🎬':'')||'🚫'; }
 function jobRoleLabel(jr){
   var list=rolesList||FALLBACK_ROLES, ids=parseRoleIds(jr);
-  if(!ids.length) return String(jr||'').trim()?'🚫 No Role':'🔗 QA Labeler';
+  if(!ids.length) return '🚫 No Role';
   return ids.map(function(id){
     for(var i=0;i<list.length;i++) if(list[i].roleId===id)
       return laneIcons(list[i].permissions)+' '+list[i].roleName;
@@ -586,7 +622,6 @@ function roleLaneLabel(r){
 function roleCheckboxesHtml(email,jr,locked,scope){
   scope=scope||'roles';
   var ids=parseRoleIds(jr);
-  if(!ids.length&&!String(jr||'').trim()) ids=['qa_labeler'];
   return assignableRoles().map(function(r){
     return '<label><input type="checkbox" class="staffrole" data-scope="'+esc(scope)+'" data-email="'+esc(email)+'" value="'+esc(r.roleId)+'"'+
       (ids.indexOf(r.roleId)>-1?' checked':'')+' '+
@@ -619,7 +654,7 @@ function roleDropdownValue(jr){ var ids=parseRoleIds(jr);
   if(ids.indexOf('qa_labeler')>-1&&ids.indexOf('capturer')>-1) return 'qa_labeler,capturer';
   if(ids.indexOf('capturer')>-1) return 'capturer';
   if(ids.indexOf('qa_labeler')>-1) return 'qa_labeler';
-  return String(jr||'').trim()?'none':'qa_labeler'; }
+  return 'none'; }
 function roleDropdownHtml(s,scope){
   var lock=s.roleLock||{}, val=roleDropdownValue(s.jobRole);
   var opt=function(v,l){return '<option value="'+v+'"'+(val===v?' selected':'')+'>'+l+'</option>';};
@@ -629,7 +664,7 @@ function roleDropdownHtml(s,scope){
     opt('capturer','🎬 Capturer — Upload lane')+
     opt('qa_labeler,capturer','🔗🎬 Both — QA Labeler + Capturer')+
     opt('none','🚫 No Role')+'</select></label> '+
-    '<span class="rolebadge" data-rolebadge="'+esc(s.email)+'">'+jobRoleLabel(s.jobRole||'qa_labeler')+'</span><br>'+roleLockHtml(lock);
+    '<span class="rolebadge" data-rolebadge="'+esc(s.email)+'">'+jobRoleLabel(s.jobRole)+'</span><br>'+roleLockHtml(lock);
 }
 function assignRoleDropdown(email,sel){
   var jr=sel.value, prev=sel.getAttribute('data-prev')||'';
@@ -665,7 +700,7 @@ function renderNewStaffRoles(){
   var host=document.getElementById('newStaffRoles'); if(!host) return;
   var checked={};
   host.querySelectorAll('.newstaffrole').forEach(function(cb){ if(cb.checked)checked[cb.value]=1; });
-  if(!Object.keys(checked).length) checked={qa_labeler:1};
+  if(!Object.keys(checked).length) checked={};
   host.innerHTML='<small>Roles (tick all that apply)</small><br>'+assignableRoles().map(function(r){
     return '<label><input type="checkbox" class="newstaffrole" value="'+esc(r.roleId)+'"'+
       (checked[r.roleId]?' checked':'')+'> '+esc(laneIcons(r.permissions)+' '+r.roleName)+'</label>';
@@ -688,7 +723,7 @@ function loadRoles(){
 var profileLoaded=false;
 function applyStaffRole(nextRole, permissions){
   var prevRole=jobRole, prevPerms=JSON.stringify(myPerms);
-  if(nextRole!=null && String(nextRole).trim()!=='') jobRole=nextRole;
+  if(nextRole!=null) jobRole=String(nextRole).trim()===''?'none':nextRole;
   myPerms=(permissions&&typeof permissions==='object')
     ? {link_lane:!!permissions.link_lane,upload_lane:!!permissions.upload_lane}
     : permsForRoleId(jobRole);
@@ -808,8 +843,7 @@ function apiOnWorkspaceWithToken(wsId, action, extra, tok){
   var ws=WORKSPACES[wsId]||WS;
   var body=Object.assign({action:action, token:tok||token||'', _ts:Date.now()}, extra||{});
   return fetch(ws.api+'?ts='+Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
-    .then(function(r){ return r.text(); })
-    .then(function(t){ try{ return JSON.parse(t); }catch(e){ throw new Error('bad response'); } });
+    .then(function(r){ return parseApiResponse(wsId, r); });
 }
 function validateStaffSessionQuietly(){
   if(!token) return Promise.resolve(false);
@@ -817,17 +851,9 @@ function validateStaffSessionQuietly(){
   return api('myProfile').then(function(r){
     if(r && r.ok) return true;
     if(!isAuthError(r)) return true;
-    var other=otherWorkspaceId(WS_ID);
-    return apiOnWorkspaceWithToken(other, 'myProfile', {}, token).then(function(r2){
-      if(r2 && r2.ok){
-        setWorkspace(other, {reloadSession:false, updateUrl:true});
-        saveSession();
-        return true;
-      }
-      return api('myStats').then(function(r3){
-        if(r3 && r3.ok) return true;
-        return !isAuthError(r3);
-      }).catch(function(){ return true; });
+    return api('myStats').then(function(r3){
+      if(r3 && r3.ok) return true;
+      return !isAuthError(r3);
     }).catch(function(){ return true; });
   }).catch(function(){ return true; });
 }
@@ -852,12 +878,12 @@ function endStaffSessionIfInvalid(reason){
 function apiOnce(action, extra){
   var body = Object.assign({action:action, token:token, _ts:Date.now()}, extra||{});
   return fetch(API+'?ts='+Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
-    .then(function(r){ return r.text(); })
-    .then(function(t){ try{ return JSON.parse(t); }catch(e){ throw new Error('bad response'); } });
+    .then(function(r){ return parseApiResponse(WS_ID, r); });
 }
 function api(action, extra, tries){
   tries = tries===undefined ? (IDEMPOTENT[action]?3:1) : tries;
   return apiOnce(action, extra).catch(function(e){
+    if (e && /backend unavailable/i.test(e.message||'')) throw e;
     if (tries>1) return new Promise(function(res){ setTimeout(res,1200); }).then(function(){ return api(action,extra,tries-1); });
     throw e;
   });
@@ -977,8 +1003,7 @@ function apiOnWorkspace(wsId, action, extra){
   var ws=WORKSPACES[wsId]||WS;
   var body=Object.assign({action:action, token:'', _ts:Date.now()}, extra||{});
   return fetch(ws.api+'?ts='+Date.now(), {method:'POST', cache:'no-store', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(body)})
-    .then(function(r){ return r.text(); })
-    .then(function(t){ try{ return JSON.parse(t); }catch(e){ throw new Error('bad response'); } });
+    .then(function(r){ return parseApiResponse(wsId, r); });
 }
 function authWithFailover(action, extra){
   /* Workspace-correct auth only: Edward/REM are distinct owners with distinct
@@ -1020,7 +1045,7 @@ function login(){
     var finishLogin=function(){
       if(staffMaintenanceBlocked([currentStaffName,r.name,r.handle,r.email||document.getElementById('email').value])){
         token=r.token||''; if(token) api('logout').catch(function(){});
-        clearSession(); return msg(STAFF_MAINTENANCE_MSG,false);
+        clearSession(); return msg(staffMaintenanceMsg(),false);
       }
       adoptMatchedWorkspace(out.ws);
       token = r.token; role = r.role; myEmail = r.email;
@@ -1049,12 +1074,13 @@ function login(){
       return;
     }
     finishLogin();
-  }).catch(function(e){ if(lb){lb.disabled=false;lb.textContent='Log in';} msg('Connection error: '+e); });
+  }).catch(function(e){ if(lb){lb.disabled=false;lb.textContent='Log in';} msg(backendErrorText(e), false); if(WS_ID==='rem') showBackendUnavailable('REM backend unavailable'); });
 }
 
 function staffCanSeeQueue(){
   if(role==='owner') return true;
   var ids=parseRoleIds(jobRole);
+  if(!ids.length) return false;
   if(ids.indexOf('capturer')>-1 && ids.indexOf('qa_labeler')<0) return false;
   if(String(jobRole||'').toLowerCase()==='none') return false;
   return !!(myPerms && myPerms.link_lane);
@@ -1062,6 +1088,7 @@ function staffCanSeeQueue(){
 function staffCanSeeUpload(){
   if(role==='owner') return true;
   var ids=parseRoleIds(jobRole);
+  if(!ids.length) return false;
   if(ids.indexOf('capturer')>-1) return true;
   if(String(jobRole||'').toLowerCase()==='none') return false;
   return !!(myPerms && myPerms.upload_lane);
@@ -1076,7 +1103,7 @@ function syncStaffNavLanes(){
   });
   [['queue', staffCanSeeQueue],['capturer', staffCanSeeUpload]].forEach(function(pair){
     var btn=document.querySelector('#staffNav [data-staff="'+pair[0]+'"]');
-    if(btn) btn.classList.toggle('hidden', loggedIn && !pair[1]());
+    if(btn) btn.classList.toggle('hidden', !loggedIn || !pair[1]());
   });
 }
 function staffSafeTab(name){
@@ -1160,10 +1187,42 @@ async function forceLogout(email){
     msg(r.ok?r.message:r.error, r.ok); loadOwner();
   });
 }
+function showChangePw(){
+  var card=document.getElementById('changeCard');
+  if(card) card.classList.remove('hidden');
+}
+function hideChangePw(){
+  if(localStorage.getItem(wsKey('mustChange'))==='1') return;
+  var card=document.getElementById('changeCard');
+  if(card) card.classList.add('hidden');
+}
 function changePw(){
-  api('changePassword', {newPassword:document.getElementById('newpw').value}).then(function(r){
+  var currentPassword=(document.getElementById('curpw')||{}).value||'';
+  var newPassword=(document.getElementById('newpw')||{}).value||'';
+  if(!currentPassword) return msg('Enter your current password.');
+  api('changePassword', {currentPassword:currentPassword, newPassword:newPassword}).then(function(r){
     if(!r.ok) return msg(r.error);
-    localStorage.removeItem(wsKey('mustChange')); document.getElementById('changeCard').classList.add('hidden'); msg('Password saved.', true);
+    localStorage.removeItem(wsKey('mustChange'));
+    document.getElementById('changeCard').classList.add('hidden');
+    if(document.getElementById('curpw')) document.getElementById('curpw').value='';
+    if(document.getElementById('newpw')) document.getElementById('newpw').value='';
+    msg('Password saved.', true);
+  }).catch(function(e){ msg(backendErrorText(e), false); });
+}
+function backendErrorText(e){
+  var t=String((e && e.message) || e || '');
+  if(/REM backend unavailable/i.test(t) || (WS_ID==='rem' && /bad response|403|access denied/i.test(t))) return 'REM backend unavailable';
+  if(/Edward backend unavailable/i.test(t)) return 'Edward backend unavailable';
+  return 'Connection error: '+t;
+}
+function parseApiResponse(workspaceId, response){
+  return response.text().then(function(t){
+    var fail=WorkspaceLib.classifyBackendFailure(workspaceId, response.status, t);
+    if(fail){ var err=new Error(fail.error); err.remUnavailable=!!fail.remUnavailable; throw err; }
+    try{ return JSON.parse(t); }catch(e){
+      var fail2=WorkspaceLib.classifyBackendFailure(workspaceId, response.status, t, e);
+      throw new Error((fail2 && fail2.error) || 'bad response');
+    }
   });
 }
 async function logout(){
@@ -2215,7 +2274,7 @@ function loadOwner(){
       var name=s.name||s.email.split('@')[0].replace(/[._-]+/g,' ');
       var big=function(v,l,cls){return '<div class="bigstat '+(cls||'')+'"><b>'+v+'</b><span>'+l+'</span></div>';};
       ownerLaneData[s.email]={incorrect:openCorr,reserved:reserved,done:doneList,fixed:fixedList};
-      lastOwnerStaff.push({email:s.email,name:name,jobRole:s.jobRole||'qa_labeler',
+      lastOwnerStaff.push({email:s.email,name:name,jobRole:s.jobRole||'none',
         verified:verifiedTotal,incorrect:incorrectOpen,totalDone:totalDone,
         payrollDue:pendingPaymentOf(s.payroll,s.rate).amount,
         unpaidHours:pendingPaymentOf(s.payroll,s.rate).hours,
@@ -2248,9 +2307,9 @@ function loadOwner(){
       '</div>';
       return '<div class="staffcard">'+
         '<div class="staffhead"><div><h3>'+esc(name)+'</h3><small>'+esc(s.email)+'</small><br>'+
-        '<span class="rolebadge">'+jobRoleLabel(s.jobRole||'qa_labeler')+'</span></div>'+
+        '<span class="rolebadge">'+jobRoleLabel(s.jobRole||'none')+'</span></div>'+
         '<div id="'+presenceId(s.email)+'" style="text-align:right"><span class="presence-main presence '+(online?'on':'off')+'">'+(online?'● ':'○ ')+esc(presence||'Offline')+'</span><br><small class="presence-detail">'+esc(presenceDetailHtml(s.presence))+'</small></div></div>'+
-        roleChangeHtml({email:s.email,name:name,jobRole:s.jobRole||'qa_labeler',roleLock:s.roleLock||null},'staff')+
+        roleChangeHtml({email:s.email,name:name,jobRole:s.jobRole||'none',roleLock:s.roleLock||null},'staff')+
                 '<div class="bigstats">'+
           big(totalDone,'Total done','gold')+big(doneToday,'Done today')+
           big(verifiedTotal,'Ready','good')+big(pendingTotal+resubWaiting,'Pending')+
@@ -2346,7 +2405,7 @@ async function reviewSkip(row,requeue){
 function toggleForgot(){ var c=document.getElementById('forgotCard'); c.classList.toggle('hidden'); var e=document.getElementById('email').value.trim().toLowerCase(); if(e&&!c.classList.contains('hidden')) document.getElementById('fpEmail').value=e; }
 function fpSay(t){ var e=document.getElementById('fpStatus'); if(e)e.textContent=t; msg(t,true); }
 function sendResetCode(){
-  if(staffMaintenanceActive() && isKnownNonTesterStaffIdentity([document.getElementById('fpEmail').value]) && !isTesterStaffIdentity([document.getElementById('fpEmail').value])){ fpSay(STAFF_MAINTENANCE_MSG); return; }
+  if(staffMaintenanceActive() && isKnownNonTesterStaffIdentity([document.getElementById('fpEmail').value]) && !isTesterStaffIdentity([document.getElementById('fpEmail').value])){ fpSay(staffMaintenanceMsg()); return; }
   var b=document.getElementById('sendCodeBtn'); if(b.disabled)return; b.disabled=true; b.textContent='Sending…';
   fpSay('Sending code… please wait, do not tap again.');
   authWithFailover('forgotPassword', {email:document.getElementById('fpEmail').value.trim().toLowerCase()}).then(function(out){
@@ -2358,7 +2417,7 @@ function sendResetCode(){
 }
 function sendCode(){ return sendResetCode(); }
 function doResetPassword(){
-  if(staffMaintenanceActive() && isKnownNonTesterStaffIdentity([document.getElementById('fpEmail').value]) && !isTesterStaffIdentity([document.getElementById('fpEmail').value])){ fpSay(STAFF_MAINTENANCE_MSG); return; }
+  if(staffMaintenanceActive() && isKnownNonTesterStaffIdentity([document.getElementById('fpEmail').value]) && !isTesterStaffIdentity([document.getElementById('fpEmail').value])){ fpSay(staffMaintenanceMsg()); return; }
   var b=document.getElementById('resetPwBtn'); if(b.disabled)return; b.disabled=true; b.textContent='Resetting…';
   authWithFailover('resetPassword', {email:document.getElementById('fpEmail').value.trim().toLowerCase(),
     code:document.getElementById('fpCode').value.trim(),

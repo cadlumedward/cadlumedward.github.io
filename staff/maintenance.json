@@ -1,0 +1,5 @@
+{
+  "MAINTENANCE_ON": true,
+  "fallbackAutoLift": "2027-01-04T00:00:00+08:00",
+  "note": "Leave MAINTENANCE_ON true until signed-in staff tests pass. Set it to false to open staff dashboards. January 4, 2027 00:00 Asia/Manila is only a fallback auto-lift if the switch is left on."
+}
