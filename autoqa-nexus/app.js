@@ -300,10 +300,32 @@
     }
   }
 
+  function clearAuth() {
+    localStorage.removeItem(NS + "token");
+    localStorage.removeItem(NS + "meta");
+  }
+
+  function recoverSession(question) {
+    clearAuth();
+    authEmail = "";
+    if (question) pendingQuestion = question;
+    state = "AUTH";
+    inputState = "AUTH";
+    showTypeFallback(true);
+    typeField.placeholder = "Work email";
+    speakThen("Session expired, please sign in again.", "AUTH");
+  }
+
   function api(action, payload) {
     payload = payload || {};
     payload.session_token = token();
-    return AutoQAApi.call(action, payload);
+    return AutoQAApi.call(action, payload).then(function (res) {
+      if (res && !res.ok && res.error && res.error.code === "auth" && action !== "verifyCode" && action !== "requestCode") {
+        recoverSession(action === "ask" ? payload.question : pendingQuestion);
+        res.recovered = true;
+      }
+      return res;
+    });
   }
 
   function afterAuth() {
@@ -347,6 +369,7 @@
       recognition_locale: AutoQAVoice.getLocale(),
       original_language: AutoQAParse.detectLanguage(question, AutoQAVoice.getLocale())
     }).then(function (res) {
+      if (res && res.recovered) return;
       if (!res || !res.ok) {
         speakThen((res && res.error && res.error.message) || "I could not save that question. Please try again.", "FOLLOW_UP");
         return;
@@ -389,6 +412,7 @@
       description: ticketDraft.description,
       related_question_id: session.last_question_id || ""
     }).then(function (res) {
+      if (res && res.recovered) return;
       if (!res || !res.ok || !res.data.saved) {
         speakThen("The ticket was not saved. Please try again.", "FOLLOW_UP");
         return;
@@ -408,6 +432,7 @@
     state = "OWNER_ROUTER";
     orb("thinking");
     api("routeInstruction", { instruction: text }).then(function (res) {
+      if (res && res.recovered) return;
       if (!res || !res.ok) {
         speakThen((res && res.error && res.error.message) || "The instruction was not saved.", "FOLLOW_UP");
         return;

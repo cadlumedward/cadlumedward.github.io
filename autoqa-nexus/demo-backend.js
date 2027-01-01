@@ -1,13 +1,28 @@
 (function (root) {
+  var SESS_KEY = "autoqa.nexus.demo.sessions";
+  var CODE_KEY = "autoqa.nexus.demo.codes";
+
+  function storageGet(key) {
+    try { return JSON.parse(root.localStorage.getItem(key) || "{}"); } catch (e) { return {}; }
+  }
+  function storageSet(key, value) {
+    try { root.localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
+
   var store = {
     questions: [],
     tickets: [],
     instructions: [],
     conversation: [],
-    sessions: {},
-    codes: {},
+    sessions: storageGet(SESS_KEY),
+    codes: storageGet(CODE_KEY),
     seq: { q: 0, t: 0, i: 0, e: 0 }
   };
+
+  function persistAuth() {
+    storageSet(SESS_KEY, store.sessions);
+    storageSet(CODE_KEY, store.codes);
+  }
 
   var TL = {
     "kailangan ba ng timestamp": "do I need a timestamp",
@@ -91,6 +106,16 @@
     var scene = String(req.scene || "");
     var follow = !!req.follow_up;
     var query = ((follow && scene) ? scene + " " : "") + qEn;
+    if (/bad angle/i.test(p0) && /(secondary|side|second)\s*cam|pangalawang camera|\bgilid\b/i.test(query)) {
+      return {
+        answer_en: "Bad Angle applies to the main camera only, so a hand not visible on the secondary camera is not Bad Angle by itself. Check whether the side camera is unusable, which would be Side Camera Unusable, or whether it is the wrist cam palm, which would be Wrist Palm Not Visible. If the main camera angle is fine, Bad Angle does not hold, so Submitter Right for that P0. Name the affected camera in the notes. Source: Business P0 dropdown table, Dec 22, 2026. Is the main camera angle okay?",
+        confidence: "High",
+        confidence_score: 0.9,
+        answer_mode: "retrieval",
+        citations: ["Business P0 dropdown table · Bad Angle"],
+        offer_ticket: false
+      };
+    }
     if (/wrist|palm/i.test(p0) && !/(palm|wrist|hand|kamay)/i.test(follow ? scene : qEn)) {
       return {
         answer_en: "Was the palm visible at all in the wrist cam?",
@@ -172,6 +197,7 @@
       var email = String(req.email || "").toLowerCase().trim();
       if (!email || email.indexOf("@") < 0) return { ok: true, data: { sent: true, message: "If that email is on the team list, a code was sent." } };
       store.codes[email] = { code: "000000", exp: Date.now() + 600000, attempts: 0 };
+      persistAuth();
       return { ok: true, data: { sent: true, demo_code: "000000", message: "DEMO MODE: type 000000 as the one-time code." } };
     }
     if (action === "verifyCode") {
@@ -179,12 +205,14 @@
       var rec = store.codes[em];
       if (!rec || rec.exp < Date.now() || String(req.code) !== rec.code) {
         if (rec) rec.attempts += 1;
+        persistAuth();
         return { ok: false, error: { code: "auth", message: "That code did not match. Please try again." } };
       }
       var role = em.indexOf("owner") >= 0 ? "owner" : "team";
       var token = "demo-" + Math.random().toString(36).slice(2);
       var name = role === "owner" ? "Edward" : "Demo Reviewer";
       store.sessions[token] = { email: em, role: role, display_name: name, exp: Date.now() + 48 * 3600000 };
+      persistAuth();
       return { ok: true, data: { session_token: token, display_name: name, role: role, expiry: store.sessions[token].exp } };
     }
 
