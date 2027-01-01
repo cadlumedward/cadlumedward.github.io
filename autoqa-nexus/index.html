@@ -31,6 +31,26 @@
           <path d="M24 54h16" stroke="#c9b6ff" stroke-width="3" stroke-linecap="round"/>
         </svg>
     </div>
+    <div id="lanePick" class="lane-pick hidden">
+      <label>Dispute type
+        <select id="disputeType" aria-label="Dispute type">
+          <option value="">Choose dispute type</option>
+          <option value="business">Business AutoQA Dispute</option>
+          <option value="home">Home External Partner Dispute (Bakugo)</option>
+          <option value="workspace" disabled>Workspace Dispute (not available yet)</option>
+        </select>
+      </label>
+      <label>Lane
+        <select id="laneSelect" aria-label="Lane" disabled>
+          <option value="">Choose lane</option>
+        </select>
+      </label>
+      <label>P0 reason
+        <select id="p0Lane" aria-label="P0 reason" disabled>
+          <option value="">Choose P0 reason</option>
+        </select>
+      </label>
+    </div>
     <p id="status" class="status" aria-live="polite">Starting</p>
     <p id="laneLine" class="lane-line"></p>
     <div id="captions" class="captions" aria-live="assertive"></div>

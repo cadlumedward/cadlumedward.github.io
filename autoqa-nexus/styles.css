@@ -92,6 +92,34 @@ body { overflow: hidden; }
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.lane-pick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.lane-pick label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lane-pick select {
+  min-width: 168px;
+  max-width: 280px;
+  padding: 7px 10px;
+  border: 1px solid #2a4d6e;
+  border-radius: 999px;
+  background: #0d1624;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  box-shadow: 0 0 12px rgba(122, 215, 255, 0.12);
+}
 .lane-line {
   margin: 0;
   min-height: 1.2em;

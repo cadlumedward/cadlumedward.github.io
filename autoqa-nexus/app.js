@@ -11,6 +11,10 @@
   var typeHint = document.getElementById("typeHint");
   var mic = document.getElementById("mic");
   var permHint = document.getElementById("permHint");
+  var lanePick = document.getElementById("lanePick");
+  var disputeTypeEl = document.getElementById("disputeType");
+  var laneSelectEl = document.getElementById("laneSelect");
+  var p0LaneEl = document.getElementById("p0Lane");
   var demoBanner = document.getElementById("demoBanner");
   var lastSpoken = "";
   var speakLang = "en";
@@ -53,9 +57,60 @@
   }
   function updateLaneLine() {
     var bits = [];
-    if (session.project_lane) bits.push(session.project_lane);
+    if (session.dispute_type) bits.push(session.dispute_type === "home" ? "Home External Partner Dispute (Bakugo)" : "Business AutoQA Dispute");
+    if (session.lane) bits.push(session.lane);
     if (session.p0_lane) bits.push(session.p0_lane);
     laneLine.textContent = bits.join(" · ");
+  }
+
+  function fillSelect(el, values, placeholder, selected) {
+    el.innerHTML = "";
+    var blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = placeholder;
+    el.appendChild(blank);
+    values.forEach(function (name) {
+      var opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      el.appendChild(opt);
+    });
+    el.disabled = !values.length;
+    if (selected) el.value = selected;
+  }
+
+  function fillLanes() {
+    var lanes = AutoQAParse.LANES_BY_DISPUTE[session.dispute_type] || [];
+    if (session.dispute_type === "home") session.lane = "Mono";
+    fillSelect(laneSelectEl, lanes, "Choose lane", session.lane || "");
+    fillP0();
+  }
+
+  function fillP0() {
+    if (!session.dispute_type || !session.lane) {
+      fillSelect(p0LaneEl, [], "Choose P0 reason", "");
+      return;
+    }
+    fillSelect(p0LaneEl, AutoQAParse.p0For(session.dispute_type), "Choose P0 reason", session.p0_lane || "");
+  }
+
+  function showLanePick(on) {
+    lanePick.classList.toggle("hidden", !on);
+    if (on) {
+      disputeTypeEl.value = session.dispute_type || "";
+      fillLanes();
+    }
+  }
+
+  function syncLaneKey() {
+    session.project_lane = AutoQAParse.laneKey(session.dispute_type, session.lane);
+  }
+
+  function goDescribeScene() {
+    showLanePick(true);
+    updateLaneLine();
+    saveSession();
+    speakThen("Go ahead, describe the scene.", "READY", function () { state = "READY"; inputState = "READY"; setStatus("Listening"); listen(); });
   }
 
   function orb(s) { if (window.AutoQAOrb) AutoQAOrb.setState(s); }
@@ -189,26 +244,25 @@
     if (next === "AUTH") {
       showTypeFallback(true);
       typeField.placeholder = authEmail ? "6-digit code" : "Work email";
-      speakThen(authEmail
-        ? "Please type the 6-digit code from your email, then press Enter."
-        : "Please type your work email, then press Enter. I will send a one-time code.", "AUTH", function () { state = "AUTH"; listen(); });
+      speakThen(authEmail ? "Enter the 6-digit code." : "Enter your work email.", "AUTH", function () { state = "AUTH"; listen(); });
       return;
     }
     if (next === "ASK_PROJECT") {
-      speakThen("Which project are you working on: Business Multicam, Multicam plus CWC, Mono, Ego Exo, Home External, or Bakugo?", "ASK_PROJECT", function () { state = "ASK_PROJECT"; setStatus("Listening"); listen(); });
+      showLanePick(true);
+      speakThen("Pick the project lane, or say it.", "ASK_PROJECT", function () { state = "ASK_PROJECT"; setStatus("Listening"); listen(); });
       return;
     }
     if (next === "ASK_P0") {
-      var ex = AutoQAParse.p0Examples(session.project_lane).join(", ");
-      speakThen("Which P0 lane are you working on? For example: " + ex + ", or say general.", "ASK_P0", function () { state = "ASK_P0"; setStatus("Listening"); listen(); });
+      showLanePick(true);
+      speakThen("Pick the P0 lane, or say it.", "ASK_P0", function () { state = "ASK_P0"; setStatus("Listening"); listen(); });
       return;
     }
     if (next === "READY") {
-      speakThen("What is your question?", "READY", function () { state = "READY"; setStatus("Listening"); listen(); });
+      goDescribeScene();
       return;
     }
     if (next === "FOLLOW_UP") {
-      speakThen("Do you have another question for the same lane?", "FOLLOW_UP", function () { state = "FOLLOW_UP"; setStatus("Listening"); listen(); });
+      speakThen("Describe the next scene, or say that's it.", "FOLLOW_UP", function () { state = "FOLLOW_UP"; setStatus("Listening"); listen(); });
       return;
     }
     if (next === "PAUSED") {
@@ -243,9 +297,10 @@
     session.display_name = m.display_name;
     session.role = m.role;
     saveSession();
-    speakThen("Hello " + (m.display_name || "") + ". I am AutoQA Cad Nexus.", "ASK_PROJECT", function () {
-      if (session.project_lane && session.p0_lane) enter(pendingQuestion ? "THINKING" : "READY");
-      else if (session.project_lane) enter("ASK_P0");
+    showLanePick(true);
+    speakThen("Ready.", "ASK_PROJECT", function () {
+      if (session.dispute_type && session.lane && session.p0_lane) goDescribeScene();
+      else if (session.dispute_type) enter("ASK_P0");
       else enter("ASK_PROJECT");
       if (pendingQuestion && session.project_lane && session.p0_lane) ask(pendingQuestion);
     });
@@ -260,8 +315,11 @@
     AutoQAVoice.think();
     api("ask", {
       project: "AutoQA Dispute",
+      dispute_type: session.dispute_type === "home" ? "Home External Partner Dispute (Bakugo)" : "Business AutoQA Dispute",
+      lane: session.lane || "",
       project_lane: session.project_lane,
-      p0_lane: session.p0_lane || "General",
+      p0_reason: session.p0_lane || AutoQAParse.ALL_REASONS,
+      p0_lane: session.p0_lane || AutoQAParse.ALL_REASONS,
       question: question,
       recognition_locale: AutoQAVoice.getLocale(),
       original_language: AutoQAParse.detectLanguage(question, AutoQAVoice.getLocale())
@@ -338,7 +396,14 @@
       speakThen("You mentioned " + slots.project + ". Should I switch project and clear the current P0 lane?", state, function () { listen(); });
       return true;
     }
-    if (slots.project) session.project_lane = slots.project;
+    if (/\bhome external\b|\bbakugo\b/i.test(slots.raw || "")) {
+      session.dispute_type = "home";
+      session.lane = "Mono";
+    } else if (slots.project) {
+      session.dispute_type = "business";
+      session.lane = slots.project === "Business CWC" ? "Multicam + CWC" : slots.project;
+    }
+    if (slots.project || session.dispute_type) syncLaneKey();
     if (slots.p0) session.p0_lane = slots.p0;
     saveSession();
     updateLaneLine();
@@ -378,7 +443,10 @@
         if (!res.ok) { speakThen(res.error.message, "AUTH"); return; }
         setToken(res.data.session_token, res.data);
         api("getConfig", {}).then(function (cfg) {
-          if (cfg && cfg.ok && cfg.data && cfg.data.p0) session.p0_catalog = cfg.data.p0;
+          if (cfg && cfg.ok && cfg.data && cfg.data.p0) {
+            session.p0_catalog = cfg.data.p0;
+            fillP0();
+          }
         });
         showTypeFallback(micDenied || !AutoQAVoice.hasRecognizer);
         afterAuth();
@@ -393,7 +461,12 @@
       return;
     }
 
-    var slots = AutoQAParse.parseSlots(raw, session.project_lane);
+    if (/\bworkspace dispute\b/i.test(raw)) {
+      speakThen("Workspace Dispute is not available yet.", session.p0_lane ? "FOLLOW_UP" : (inputState || "ASK_PROJECT"));
+      return;
+    }
+
+    var slots = AutoQAParse.parseSlots(raw, session.lane || session.project_lane);
     if (slots.language === "tl" || slots.language === "tl-en") speakLang = "tl";
 
     if (slots.command === "end") {
@@ -510,6 +583,35 @@
         handleText(v);
       }
     });
+    disputeTypeEl.addEventListener("change", function () {
+      if (disputeTypeEl.value === "workspace") {
+        disputeTypeEl.value = session.dispute_type || "";
+        speakThen("Workspace Dispute is not available yet.", inputState || "ASK_PROJECT");
+        return;
+      }
+      session.dispute_type = disputeTypeEl.value;
+      session.lane = session.dispute_type === "home" ? "Mono" : "";
+      session.p0_lane = "";
+      syncLaneKey();
+      saveSession();
+      fillLanes();
+      updateLaneLine();
+    });
+    laneSelectEl.addEventListener("change", function () {
+      session.lane = laneSelectEl.value;
+      session.p0_lane = "";
+      syncLaneKey();
+      saveSession();
+      fillP0();
+      updateLaneLine();
+    });
+    p0LaneEl.addEventListener("change", function () {
+      session.p0_lane = p0LaneEl.value;
+      syncLaneKey();
+      saveSession();
+      updateLaneLine();
+      if (session.dispute_type && session.lane && session.p0_lane) goDescribeScene();
+    });
     document.addEventListener("keydown", function (ev) {
       if (ev.key === "/" && document.activeElement !== typeField) {
         ev.preventDefault();
@@ -546,6 +648,7 @@
           return;
         }
         micDenied = false;
+        if (AutoQAVoice.unlockAudio) AutoQAVoice.unlockAudio();
         permHint.classList.add("hidden");
         if (idle) {
           wakeFromIdle();
@@ -600,13 +703,14 @@
     if (token() && m.expiry && Number(m.expiry) > Date.now()) {
       session.display_name = m.display_name;
       session.role = m.role;
-      speakThen("Welcome back" + (m.display_name ? ", " + m.display_name : "") + ".", "ASK_PROJECT", function () {
-        if (session.project_lane && session.p0_lane) enter("FOLLOW_UP");
-        else if (session.project_lane) enter("ASK_P0");
+      showLanePick(true);
+      speakThen("Welcome back.", "ASK_PROJECT", function () {
+        if (session.dispute_type && session.lane && session.p0_lane) goDescribeScene();
+        else if (session.dispute_type) enter("ASK_P0");
         else enter("ASK_PROJECT");
       });
     } else {
-      speakThen("Hello. I am AutoQA Cad Nexus, here for AutoQA Dispute questions.", "AUTH");
+      speakThen("Enter your work email.", "AUTH");
     }
   }
 

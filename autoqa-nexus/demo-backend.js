@@ -62,28 +62,53 @@
     return y + "-" + pad(m + 1, 2) + "-" + pad(cutDay, 2);
   }
 
-  function demoAnswer(lane, p0, qEn) {
+  var DEMO_RULES = [
+    { lane: "Multicam", p0: "Children in Frame", tab: "DEMO Multicam notes", section: "Children in Frame", verdict: "AutoQA Correct", text: "Sample rule: if a child is visible in the scene, the AutoQA reject stands. Mark AutoQA Correct and add a timestamp.", keys: ["child", "children", "kid", "timestamp", "visible", "frame"] },
+    { lane: "Multicam", p0: "Device Usage", tab: "DEMO Multicam notes", section: "Device Usage", verdict: "AutoQA Correct", text: "Sample rule: a phone or other device in use during the task supports the Device Usage reject.", keys: ["phone", "device", "screen", "tablet"] },
+    { lane: "Business CWC", p0: "Children in Frame", tab: "DEMO CWC notes", section: "Children in Frame", verdict: "AutoQA Correct", text: "Sample rule: a visible child in a Multicam plus CWC scene keeps the AutoQA reject.", keys: ["child", "children", "kid", "visible"] },
+    { lane: "Mono", p0: "Children in Frame", tab: "DEMO Mono notes", section: "Children in Frame", verdict: "AutoQA Correct", text: "Sample rule: if a child is visible on the Mono clip, mark AutoQA Correct and add a timestamp.", keys: ["child", "children", "timestamp", "visible"] },
+    { lane: "Ego Exo", p0: "Inactivity and Test Video", tab: "DEMO Ego Exo notes", section: "Inactivity and Test Video", verdict: "Needs review hold", text: "Sample rule: Ego Exo is on hold. Do not review yet. Inactivity notes stay unused until that hold is lifted.", keys: ["inactive", "inactivity", "still", "hold"] },
+    { lane: "Bakugo", p0: "Inactivity and Test Video", tab: "DEMO Bakugo notes", section: "Inactivity and Test Video", verdict: "AutoQA Correct", text: "Sample rule: idle with no task supports the disputed inactivity reason only. Ignore other visible violations.", keys: ["idle", "inactive", "inactivity", "no task"] },
+    { lane: "Bakugo", p0: "Wrong Task", tab: "DEMO Bakugo notes", section: "Wrong Task", verdict: "Submitter Right", text: "Sample rule: if the scene shows the exact named task, the submitter can be right on a wrong-task dispute.", keys: ["task", "match", "named", "exact", "wrong"] }
+  ];
+
+  function scoreRule(rule, lane, p0, qEn) {
+    if (rule.lane !== lane) return 0;
+    var q = String(qEn || "").toLowerCase();
+    var score = 0;
+    if (p0 && p0.indexOf("All reasons") < 0 && rule.p0 === p0) score += 2;
+    else if (p0 && p0.indexOf("All reasons") >= 0) score += 0.4;
+    rule.keys.forEach(function (k) { if (q.indexOf(k) >= 0) score += 1.4; });
+    return score;
+  }
+
+  function demoAnswer(lane, p0, qEn, disputeType) {
     var caveat = "";
-    if (lane === "Ego Exo") {
-      caveat = "The guideline says do not review Ego Exo yet. ";
-    }
-    var low = /unknown|not sure|asdf|xyzzy/i.test(qEn);
-    if (low) {
+    if (lane === "Ego Exo") caveat = "The guideline says do not review Ego Exo yet. ";
+    else if (/home/i.test(disputeType || "") || lane === "Bakugo") caveat = "Home External reviews only the disputed P0 and ignores other violations. ";
+    else caveat = "Business review adds every other applicable P0. ";
+    var ranked = DEMO_RULES.map(function (rule) {
+      return { rule: rule, score: scoreRule(rule, lane, p0, qEn) };
+    }).sort(function (a, b) { return b.score - a.score; });
+    var best = ranked[0];
+    if (!best || best.score < 2.4) {
+      var closest = best && best.rule ? best.rule : DEMO_RULES.filter(function (r) { return r.lane === lane; })[0];
       return {
-        answer_en: "The draft guidelines do not settle this. Please escalate to the team leader. Do you want me to create a ticket?",
+        answer_en: caveat + "No exact rule in the guidelines for this scene." + (closest ? " Closest sample rule: " + closest.text + " (" + closest.tab + " · " + closest.section + ")." : "") + " Do you want me to log a ticket?",
         confidence: "Low",
         confidence_score: 0.2,
         answer_mode: "unresolved",
-        citations: [],
+        citations: closest ? [closest.tab + " · " + closest.section] : [],
         offer_ticket: true
       };
     }
+    var conf = best.score >= 4.5 ? "High" : "Medium";
     return {
-      answer_en: caveat + "DEMO answer for " + lane + " / " + p0 + ". I cannot see the video, so this is not a verdict for a specific episode. Live guideline retrieval starts after the Apps Script backend is connected. You asked: " + qEn,
-      confidence: "Medium",
-      confidence_score: 0.55,
-      answer_mode: "fallback",
-      citations: ["DEMO · sample only"],
+      answer_en: caveat + best.rule.verdict + ". " + best.rule.text + " Source: " + best.rule.tab + " · " + best.rule.section + ". Confidence: " + conf + ".",
+      confidence: conf,
+      confidence_score: Math.min(0.95, best.score / 6),
+      answer_mode: "retrieval",
+      citations: [best.rule.tab + " · " + best.rule.section],
       offer_ticket: false
     };
   }
@@ -146,8 +171,9 @@
       return {
         ok: true,
         data: {
-          lanes: ["Multicam", "Business CWC", "Mono", "Ego Exo", "Home External", "Bakugo"],
-          p0: root.AutoQAParse.P0_BY_LANE,
+          dispute_types: root.AutoQAParse.DISPUTE_TYPES,
+          lanes: root.AutoQAParse.LANES_BY_DISPUTE,
+          p0: { business: root.AutoQAParse.P0_BUSINESS, home: root.AutoQAParse.P0_HOME },
           version: "demo"
         }
       };
@@ -156,7 +182,12 @@
       var q = String(req.question || "").slice(0, 2000);
       var lang = req.original_language || root.AutoQAParse.detectLanguage(q, req.recognition_locale);
       var tr = translate(q);
-      var ans = demoAnswer(req.project_lane, req.p0_lane || "General", tr.pending ? q : tr.en);
+      if (/workspace/i.test(req.dispute_type || "") || /workspace dispute/i.test(q)) {
+        return { ok: false, error: { code: "input", message: "Workspace Dispute is not available yet." } };
+      }
+      var lane = req.project_lane || req.lane;
+      if (/home/i.test(req.dispute_type || "")) lane = "Bakugo";
+      var ans = demoAnswer(lane, req.p0_reason || req.p0_lane || "All reasons / not sure", tr.pending ? q : tr.en, req.dispute_type);
       var qid = id("q", "AD-Q-");
       var row = {
         question_id: qid,
@@ -165,8 +196,11 @@
         request_id: req.request_id,
         asker: sess.display_name,
         project: "AutoQA Dispute",
-        project_lane: req.project_lane,
-        p0_lane: req.p0_lane || "General",
+        project_lane: lane,
+        p0_lane: req.p0_reason || req.p0_lane || "All reasons / not sure",
+        dispute_type: req.dispute_type || "",
+        lane: req.lane || "",
+        p0_reason: req.p0_reason || req.p0_lane || "",
         original_language: lang,
         original_question: q,
         question_en: tr.en,

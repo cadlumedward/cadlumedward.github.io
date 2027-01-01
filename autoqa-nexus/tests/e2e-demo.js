@@ -67,34 +67,35 @@ async function waitCaption(page, re, timeout) {
   check("status mic present", await page.locator("#mic").count() === 1);
   check("speech note", /online service/i.test(await page.locator("#speechNote").textContent()));
 
-  await waitCaption(page, /type your work email/i, 15000);
+  await waitCaption(page, /work email/i, 15000);
   await typeLine(page, "reviewer@example.com");
   await waitCaption(page, /6-digit code|type 000000/i);
   await typeLine(page, "000000");
-  await waitCaption(page, /which project/i);
-  await typeLine(page, "Multicam");
-  await waitCaption(page, /P0 lane/i);
-  await typeLine(page, "Children in Frame");
-  await waitCaption(page, /what is your question/i);
-  await typeLine(page, "Do I need a timestamp for this P0?");
-  await waitCaption(page, /DEMO answer|timestamp/i);
+  await page.waitForSelector("#lanePick:not(.hidden)");
+  check("dropdowns visible", await page.locator("#disputeType").isVisible());
+  await page.selectOption("#disputeType", "business");
+  await page.selectOption("#laneSelect", "Multicam");
+  await page.selectOption("#p0Lane", "Children in Frame");
+  await waitCaption(page, /describe the scene/i);
+  await typeLine(page, "A child is visible in the frame. Do I need a timestamp?");
+  await waitCaption(page, /AutoQA Correct|timestamp|sample rule/i);
   const store1 = await page.evaluate(() => window.AutoQADemo.store.questions);
-  check("question logged", store1.length === 1 && store1[0].project_lane === "Multicam");
+  check("question logged", store1.length === 1 && store1[0].lane === "Multicam" && store1[0].p0_reason === "Children in Frame");
   check("audit pending", store1[0].audit_status === "Pending");
 
-  await waitCaption(page, /another question/i);
+  await waitCaption(page, /next scene|that's it/i);
   await page.waitForFunction(() => window.AutoQAApp.getState() === "FOLLOW_UP", null, { timeout: 10000 });
   const followState = await page.evaluate(() => window.AutoQAApp.getState());
   const followStatus = await page.locator("#status").textContent();
   check("follow-up listening state", followState === "FOLLOW_UP" && /listening/i.test(followStatus));
 
   await typeLine(page, "kailangan ba ng timestamp?");
-  await waitCaption(page, /DEMO answer|timestamp/i);
+  await waitCaption(page, /AutoQA Correct|timestamp|sample rule|closest/i);
   const store2 = await page.evaluate(() => window.AutoQADemo.store.questions);
   check("tagalog logged english", store2.length === 2 && /timestamp/i.test(store2[1].question_en) && store2[1].question_en !== "TRANSLATION_PENDING");
   check("original tagalog kept", /kailangan/i.test(store2[1].original_question));
 
-  await waitCaption(page, /another question/i);
+  await waitCaption(page, /next scene|that's it/i);
   await typeLine(page, "create a ticket");
   await waitCaption(page, /describe the/i);
   await typeLine(page, "The QA app freezes on reserve");
@@ -109,11 +110,11 @@ async function waitCaption(page, re, timeout) {
     sessionStorage.clear();
   });
   await page.goto("http://127.0.0.1:" + port + "/index.html?test=1");
-  await waitCaption(page, /type your work email/i);
+  await waitCaption(page, /work email/i);
   await typeLine(page, "owner@example.com");
   await waitCaption(page, /6-digit code|type 000000/i);
   await typeLine(page, "000000");
-  await waitCaption(page, /which project/i);
+  await waitCaption(page, /Pick the project|Ready|describe the scene/i);
   await typeLine(page, "Nexus, new instruction: update AutoQA Mono notes");
   await waitCaption(page, /proposed AutoQA|Instruction ID/i);
   await typeLine(page, "Nexus, new instruction: update Budol catalog");

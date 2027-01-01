@@ -42,6 +42,23 @@
     return err === "not-allowed" || err === "service-not-allowed" || err === "audio-capture" || err === "language-not-supported";
   }
 
+  function flushFinal() {
+    if (mode !== "listening") return;
+    var said = lastFinal;
+    lastFinal = "";
+    finalizeTimer = 0;
+    if (said && onFinal) onFinal(said);
+  }
+
+  function bumpSilence() {
+    if (finalizeTimer) clearTimeout(finalizeTimer);
+    if (/\b(tapos|that's it|thats it)\b/i.test(lastFinal)) {
+      finalizeTimer = setTimeout(flushFinal, 80);
+      return;
+    }
+    finalizeTimer = setTimeout(flushFinal, 1600);
+  }
+
   function scheduleRestart() {
     if (mode !== "listening" || !wantListen) return;
     var wait = backoff;
@@ -65,16 +82,8 @@
         else interim += txt;
       }
       if (interim && onInterim) onInterim(interim);
-      if (fin) {
-        lastFinal = (lastFinal + " " + fin).trim();
-        if (finalizeTimer) clearTimeout(finalizeTimer);
-        finalizeTimer = setTimeout(function () {
-          if (mode !== "listening") return;
-          var said = lastFinal;
-          lastFinal = "";
-          if (said && onFinal) onFinal(said);
-        }, 1200);
-      }
+      if (fin) lastFinal = (lastFinal + " " + fin).trim();
+      if (interim || fin) bumpSilence();
     };
     rec.onerror = function (ev) {
       var err = ev && ev.error;
@@ -94,14 +103,12 @@
       scheduleRestart();
     };
     rec.onend = function () {
-      if (finalizeTimer) return;
       if (mode !== "listening") return;
       if (lastFinal) {
-        var said = lastFinal;
-        lastFinal = "";
-        if (said && onFinal) onFinal(said);
+        bumpSilence();
         return;
       }
+      if (finalizeTimer) return;
       scheduleRestart();
     };
     try {
@@ -162,41 +169,65 @@
     return out.length ? out : [raw];
   }
 
-  function speak(text, lang, done) {
-    wantListen = false;
-    abortRec();
-    setMode("speaking");
-    speakLang = lang || "en";
+  var audioCtx = null;
+  var grokSource = null;
+  var analyserRaf = 0;
+
+  function unlockAudio() {
+    try {
+      var Ctx = root.AudioContext || root.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch (e) {}
+  }
+
+  function stopAnalyser() {
+    if (analyserRaf) { cancelAnimationFrame(analyserRaf); analyserRaf = 0; }
+    if (root.AutoQAOrb) root.AutoQAOrb.setLevel(0);
+  }
+
+  function watchAnalyser(analyser) {
+    var data = new Uint8Array(analyser.fftSize);
+    function tick() {
+      analyser.getByteTimeDomainData(data);
+      var sum = 0;
+      for (var i = 0; i < data.length; i++) {
+        var v = (data[i] - 128) / 128;
+        sum += v * v;
+      }
+      var rms = Math.sqrt(sum / data.length);
+      if (root.AutoQAOrb) root.AutoQAOrb.setLevel(Math.min(1, rms * 4.2));
+      analyserRaf = requestAnimationFrame(tick);
+    }
+    tick();
+  }
+
+  function speakBrowser(text, lang, done) {
     var chunks = chunkText(text);
     var idx = 0;
     var usedFallback = false;
-
     function finishSpeak() {
       utterHold = [];
       if (watchdog) { clearTimeout(watchdog); watchdog = 0; }
       if (root.AutoQAOrb) root.AutoQAOrb.talkEnd();
       setMode("idle");
       resumeTimer = setTimeout(function () {
-        if (done) done({ fallbackEnglish: usedFallback });
+        if (done) done({ fallbackEnglish: usedFallback, engine: "browser" });
       }, 400);
     }
-
     function next() {
       if (idx >= chunks.length) { finishSpeak(); return; }
       var piece = chunks[idx++];
       var u = new SpeechSynthesisUtterance(piece);
       utterHold.push(u);
-      var picked = pickVoice(speakLang);
+      var picked = pickVoice(lang);
       if (picked.voice) u.voice = picked.voice;
       if (picked.fallbackEnglish) usedFallback = true;
-      u.lang = picked.fallbackEnglish ? "en-US" : ((speakLang === "tl" || speakLang === "fil") ? "fil-PH" : "en-US");
+      u.lang = picked.fallbackEnglish ? "en-US" : ((lang === "tl" || lang === "fil") ? "fil-PH" : "en-US");
       u.rate = 1;
-      u.onstart = function () {
-        if (root.AutoQAOrb) root.AutoQAOrb.talkStart();
-      };
-      u.onboundary = function () {
-        if (root.AutoQAOrb) root.AutoQAOrb.pulse();
-      };
+      u.onstart = function () { if (root.AutoQAOrb) root.AutoQAOrb.talkStart(); };
+      u.onboundary = function () { if (root.AutoQAOrb) root.AutoQAOrb.pulse(); };
       u.onend = next;
       u.onerror = next;
       if (watchdog) clearTimeout(watchdog);
@@ -206,10 +237,71 @@
       }, Math.max(3500, piece.length * 90));
       try { root.speechSynthesis.speak(u); } catch (e) { next(); }
     }
-
     loadVoices(function () {
       try { root.speechSynthesis.cancel(); } catch (e) {}
       next();
+    });
+  }
+
+  function speakGrok(text, lang, done) {
+    var cfg = root.AUTOQA_CONFIG || {};
+    var base = String(cfg.grokWorkerUrl || "").replace(/\/$/, "");
+    if (!base) return Promise.reject(new Error("no worker"));
+    unlockAudio();
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, cfg.grokTimeoutMs || 12000);
+    return fetch(base + "/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: String(text || "").slice(0, 2000),
+        voice_id: cfg.grokVoiceId || "eve",
+        language: (lang === "tl" || lang === "fil") ? "tl" : "en"
+      }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      clearTimeout(timer);
+      if (!res.ok) throw new Error("tts " + res.status);
+      return res.arrayBuffer();
+    }).then(function (buf) {
+      if (!audioCtx) throw new Error("no audio");
+      return audioCtx.decodeAudioData(buf.slice(0));
+    }).then(function (audioBuf) {
+      return new Promise(function (resolve, reject) {
+        try {
+          var src = audioCtx.createBufferSource();
+          var analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          src.buffer = audioBuf;
+          src.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          grokSource = src;
+          if (root.AutoQAOrb) root.AutoQAOrb.talkStart();
+          watchAnalyser(analyser);
+          src.onended = function () {
+            stopAnalyser();
+            grokSource = null;
+            resolve();
+          };
+          src.start();
+        } catch (e) { reject(e); }
+      });
+    }).then(function () {
+      if (root.AutoQAOrb) root.AutoQAOrb.talkEnd();
+      setMode("idle");
+      resumeTimer = setTimeout(function () {
+        if (done) done({ fallbackEnglish: false, engine: "grok" });
+      }, 400);
+    });
+  }
+
+  function speak(text, lang, done) {
+    wantListen = false;
+    abortRec();
+    setMode("speaking");
+    speakLang = lang || "en";
+    speakGrok(text, speakLang, done).catch(function () {
+      speakBrowser(text, speakLang, done);
     });
   }
 
@@ -244,10 +336,14 @@
     isSpeaking: function () { return mode === "speaking"; },
     cancelSpeak: function () {
       try { root.speechSynthesis.cancel(); } catch (e) {}
+      try { if (grokSource) grokSource.stop(); } catch (e) {}
+      grokSource = null;
+      stopAnalyser();
       utterHold = [];
       if (root.AutoQAOrb) root.AutoQAOrb.talkEnd();
       setMode("idle");
     },
+    unlockAudio: unlockAudio,
     chunkText: chunkText
   };
 })(window);
