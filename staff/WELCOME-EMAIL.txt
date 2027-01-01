@@ -1,0 +1,19 @@
+Subject: Your staff dashboard login
+
+Hello {staff_name},
+
+Your staff dashboard is ready.
+
+Dashboard: https://cadlumedward.github.io/staff/
+Username: {staff_email}
+Temporary password: {temporary_password}
+
+Steps:
+1. Open the dashboard link and choose your workspace (Edward or REM).
+2. Log in with the username and temporary password above.
+3. You will be asked to set a new password. Enter the temporary password as the current password, then choose a new password of 8 or more characters.
+4. If you forget your password later, tap Forgot password on the login screen. A 6-digit code is emailed to this address and expires in 15 minutes.
+
+Do not share this email or your password. If you did not expect this message, tell your workspace owner.
+
+— {workspace_owner_name}
