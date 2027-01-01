@@ -1,0 +1,118 @@
+:root {
+  --bg: #070b14;
+  --ink: #e8f4ff;
+  --muted: #8aa4bf;
+  --cyan: #7ad7ff;
+  --demo: #f2c14e;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+body { overflow: hidden; }
+.demo-banner {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 5;
+  padding: 8px 14px;
+  background: #3a2a08;
+  color: var(--demo);
+  font-size: 13px;
+  text-align: center;
+}
+.hidden { display: none !important; }
+.stage {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 16px 28px;
+  gap: 8px;
+}
+.brand {
+  margin: 0;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 12px;
+  color: var(--muted);
+}
+#orb {
+  width: min(480px, 92vw);
+  height: min(480px, 92vw);
+  display: block;
+}
+.status {
+  margin: 4px 0 0;
+  color: var(--cyan);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lane-line {
+  margin: 0;
+  min-height: 1.2em;
+  color: var(--muted);
+  font-size: 13px;
+}
+.captions {
+  max-width: 42rem;
+  min-height: 4.5em;
+  text-align: center;
+  font-size: 1.15rem;
+  line-height: 1.45;
+  padding: 0 8px;
+}
+.interim {
+  max-width: 42rem;
+  min-height: 1.4em;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-style: italic;
+}
+.type-field {
+  width: min(36rem, 92vw);
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid #24415f;
+  border-radius: 10px;
+  background: #0d1624;
+  color: var(--ink);
+  font: inherit;
+}
+.type-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.wake {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 11, 20, 0.92);
+  text-align: center;
+  cursor: pointer;
+}
+.wake p {
+  margin: 0 0 8px;
+  font-size: 1.6rem;
+}
+.wake small { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .status { letter-spacing: 0.04em; }
+}
