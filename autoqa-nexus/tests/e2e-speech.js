@@ -16,7 +16,9 @@ function serve() {
         res.writeHead(404); res.end("no"); return;
       }
       res.writeHead(200, { "Content-Type": mime[path.extname(file)] || "text/plain" });
-      res.end(fs.readFileSync(file));
+      let body = fs.readFileSync(file);
+      if (path.basename(file) === "config.js") body = String(body).replace(/backendUrl:\s*"[^"]*"/, 'backendUrl: ""');
+      res.end(body);
     });
     server.listen(0, "127.0.0.1", () => resolve(server));
   });

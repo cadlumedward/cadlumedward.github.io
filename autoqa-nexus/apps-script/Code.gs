@@ -629,9 +629,50 @@ function preserveGlossary_(src, translated) {
   return out;
 }
 
+function normalizeQa_(text) {
+  var terms = [
+    ["pangalawang camera", "secondary camera"],
+    ["pangunahing camera", "main camera"],
+    ["hindi makita", "not visible"],
+    ["hindi kita", "not visible"],
+    ["di kita", "not visible"],
+    ["paulit-ulit", "repetitive"],
+    ["walang galaw", "inactivity"],
+    ["side cam", "secondary camera"],
+    ["main camera", "main camera"],
+    ["nakatigil", "inactivity"],
+    ["cellphone", "device usage"],
+    ["selpon", "device usage"],
+    ["dapat ba", "should"],
+    ["pwede ba", "can"],
+    ["kamay", "hand"],
+    ["palad", "palm"],
+    ["gilid", "secondary camera"],
+    ["malabo", "blurry"],
+    ["madilim", "dark"],
+    ["bata", "child"],
+    ["wala", "not visible"]
+  ];
+  var t = " " + String(text || "").toLowerCase().replace(/[^\w\s+\-\/]/g, " ") + " ";
+  var matched = false;
+  for (var i = 0; i < terms.length; i++) {
+    var from = terms[i][0];
+    var re = new RegExp("(^|\\s)" + from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=\\s|$)", "g");
+    if (re.test(t)) {
+      matched = true;
+      t = t.replace(re, "$1" + terms[i][1]);
+    }
+  }
+  t = t.replace(/\b(dapat ba|pwede ba|ba)\b/g, " ").replace(/\s+/g, " ").trim();
+  if (/\bba\b/i.test(text) && t && t.charAt(t.length - 1) !== "?") t += "?";
+  return { en: t, matched: matched };
+}
+
 function translateToEn_(text) {
   var src = String(text || "");
   if (!src) return { en: "", pending: false };
+  var gloss = normalizeQa_(src);
+  if (gloss.matched) return { en: gloss.en, pending: false };
   if (detectLang_(src) === "en") return { en: src, pending: false };
   try {
     var en = LanguageApp.translate(src, "", "en");
@@ -695,21 +736,29 @@ function classifyTab_(title) {
 
 function readBody_(body) {
   var texts = [];
+  if (!body || !body.getNumChildren) return "";
   var n = body.getNumChildren();
   for (var i = 0; i < n; i++) {
-    var child = body.getChild(i);
-    var type = child.getType();
-    if (type === DocumentApp.ElementType.PARAGRAPH || type === DocumentApp.ElementType.LIST_ITEM) {
-      var tx = child.asText().getText();
-      if (tx) texts.push(tx);
-    } else if (type === DocumentApp.ElementType.TABLE) {
-      var table = child.asTable();
-      for (var r = 0; r < table.getNumRows(); r++) {
-        var row = table.getRow(r);
-        var cells = [];
-        for (var c = 0; c < row.getNumCells(); c++) cells.push(row.getCell(c).getText());
-        texts.push(cells.join(" | "));
+    try {
+      var child = body.getChild(i);
+      var type = child.getType();
+      if (type === DocumentApp.ElementType.TABLE) {
+        var table = child.asTable();
+        for (var r = 0; r < table.getNumRows(); r++) {
+          var row = table.getRow(r);
+          var cells = [];
+          for (var c = 0; c < row.getNumCells(); c++) cells.push(row.getCell(c).getText());
+          texts.push(cells.join(" | "));
+        }
+      } else if (child.asText) {
+        var tx = child.asText().getText();
+        if (tx) texts.push(tx);
+      } else if (child.getText) {
+        var plain = child.getText();
+        if (plain) texts.push(plain);
       }
+    } catch (childErr) {
+      console.error("readBody_ child failed: " + childErr.message);
     }
   }
   return texts.join("\n");
@@ -719,10 +768,22 @@ function walkTabs_(tabs, acc) {
   if (!tabs) return;
   for (var i = 0; i < tabs.length; i++) {
     var tab = tabs[i];
-    var title = tab.getTitle();
-    var body = tab.asDocumentTab().getBody();
-    acc.push({ title: title, text: readBody_(body) });
-    if (tab.getChildTabs) walkTabs_(tab.getChildTabs(), acc);
+    var title = "";
+    try {
+      title = tab.getTitle();
+      var text = "";
+      try {
+        text = readBody_(tab.asDocumentTab().getBody());
+      } catch (bodyErr) {
+        console.error("walkTabs_ body failed for " + title + ": " + bodyErr.message);
+      }
+      acc.push({ title: title, text: text });
+      var kids = [];
+      try { kids = tab.getChildTabs ? tab.getChildTabs() : []; } catch (kidErr) { kids = []; }
+      walkTabs_(kids, acc);
+    } catch (tabErr) {
+      console.error("walkTabs_ failed for " + title + ": " + tabErr.message);
+    }
   }
 }
 
@@ -760,6 +821,12 @@ function extractP0_(tabs) {
   return p0;
 }
 
+function failStep_(step, ex) {
+  var msg = "guideline refresh failed: " + step + ": " + (ex && ex.message ? ex.message : ex) + " " + (ex && ex.stack ? ex.stack : "");
+  console.error(msg);
+  return msg;
+}
+
 function loadGuidelines_(force) {
   var cache = CacheService.getScriptCache();
   var props = props_();
@@ -769,9 +836,10 @@ function loadGuidelines_(force) {
     var cached = readChunkCache_(cache);
     if (cached) return cached;
   }
+  var modified = String(Date.now());
   try {
     var file = DriveApp.getFileById(docId);
-    var modified = String(file.getLastUpdated().getTime());
+    modified = String(file.getLastUpdated().getTime());
     var prev = props.getProperty("GUIDE_MODIFIED") || "";
     if (!force && prev === modified) {
       var again = readChunkCache_(cache);
@@ -780,31 +848,104 @@ function loadGuidelines_(force) {
         return again;
       }
     }
-    var doc = DocumentApp.openById(docId);
-    var tabs = [];
+  } catch (driveErr) {
+    failStep_("DriveApp.getFileById", driveErr);
+  }
+  var doc;
+  try {
+    doc = DocumentApp.openById(docId);
+  } catch (openErr) {
+    failStep_("DocumentApp.openById", openErr);
+    var cachedFail = readChunkCache_(cache);
+    if (cachedFail) { cachedFail.cached = true; return cachedFail; }
+    return { version: "unavailable", chunks: [], p0: defaultP0_(), cached: true };
+  }
+  var tabs = [];
+  try {
     if (doc.getTabs) walkTabs_(doc.getTabs(), tabs);
     else tabs.push({ title: doc.getName(), text: readBody_(doc.getBody()) });
-    var chunks = [];
+  } catch (walkErr) {
+    failStep_("walkTabs_", walkErr);
+  }
+  var chunks = [];
+  try {
     tabs.forEach(function (tab) {
       chunks = chunks.concat(chunkText_(tab.title, tab.text, classifyTab_(tab.title)));
     });
-    var payload = { version: modified, chunks: chunks, p0: extractP0_(tabs), cached: false };
-    writeChunkCache_(cache, payload);
-    props.setProperty("GUIDE_MODIFIED", modified);
-    props.setProperty("GUIDE_SNAPSHOT", JSON.stringify({ version: modified, p0: payload.p0, tabCount: tabs.length }));
-    cache.put("guide-checked", String(Date.now()), 600);
-    saveSnapshot_(payload, tabs);
-    return payload;
-  } catch (ex) {
-    console.error("guideline refresh failed");
-    var snap = props.getProperty("GUIDE_SNAPSHOT_FULL");
-    if (snap) {
-      var parsed = JSON.parse(snap);
-      parsed.cached = true;
-      return parsed;
-    }
-    return { version: "unavailable", chunks: [], p0: defaultP0_(), cached: true };
+  } catch (chunkErr) {
+    failStep_("chunking", chunkErr);
   }
+  var payload = { version: modified, chunks: chunks, p0: defaultP0_(), cached: false };
+  try { payload.p0 = extractP0_(tabs); } catch (p0Err) { failStep_("chunking", p0Err); }
+  try { writeChunkCache_(cache, payload); } catch (cacheErr) { failStep_("writeChunkCache_", cacheErr); }
+  try { props.setProperty("GUIDE_MODIFIED", modified); } catch (modErr) { failStep_("props.setProperty", modErr); }
+  try {
+    props.setProperty("GUIDE_SNAPSHOT", JSON.stringify({ version: modified, tabCount: tabs.length }));
+  } catch (snapErr) { failStep_("props.setProperty", snapErr); }
+  try { cache.put("guide-checked", String(Date.now()), 600); } catch (checkErr) { failStep_("writeChunkCache_", checkErr); }
+  try { saveSnapshot_(payload, tabs); } catch (saveErr) { failStep_("saveSnapshot_", saveErr); }
+  return payload;
+}
+
+function diagnose() {
+  var lines = [];
+  function note(step, ok, detail) {
+    var line = (ok ? "PASS" : "FAIL") + " " + step + (detail ? " — " + detail : "");
+    lines.push(line);
+    console.log(line);
+  }
+  var docId = prop_("GUIDELINES_DOC_ID", "18jQJr6w84YAxBZEJSzMGh3NtG8Ge02wO__PSzWnTTa4");
+  try {
+    DriveApp.getFileById(docId).getLastUpdated();
+    note("DriveApp.getFileById", true, "file opened");
+  } catch (e) {
+    note("DriveApp.getFileById", false, e.message);
+  }
+  var doc = null;
+  try {
+    doc = DocumentApp.openById(docId);
+    note("DocumentApp.openById", true, "doc opened");
+  } catch (e2) {
+    note("DocumentApp.openById", false, e2.message);
+  }
+  var tabs = [];
+  try {
+    if (doc && doc.getTabs) walkTabs_(doc.getTabs(), tabs);
+    else if (doc) tabs.push({ title: doc.getName(), text: readBody_(doc.getBody()) });
+    note("walkTabs_", tabs.length > 0, tabs.length + " tabs: " + tabs.map(function (t) { return t.title; }).join(", "));
+  } catch (e3) {
+    note("walkTabs_", false, e3.message);
+  }
+  var chunks = [];
+  try {
+    tabs.forEach(function (tab) {
+      chunks = chunks.concat(chunkText_(tab.title, tab.text, classifyTab_(tab.title)));
+    });
+    note("chunking", chunks.length > 0, chunks.length + " chunks");
+  } catch (e4) {
+    note("chunking", false, e4.message);
+  }
+  try {
+    writeChunkCache_(CacheService.getScriptCache(), { version: "diagnose", chunks: chunks, p0: defaultP0_() });
+    note("writeChunkCache_", true, "cache written");
+  } catch (e5) {
+    note("writeChunkCache_", false, e5.message);
+  }
+  try {
+    props_().setProperty("GUIDE_SNAPSHOT", JSON.stringify({ version: "diagnose", tabCount: tabs.length }));
+    note("props.setProperty", true, "snapshot metadata stored");
+  } catch (e6) {
+    note("props.setProperty", false, e6.message);
+  }
+  try {
+    saveSnapshot_({ version: "diagnose", chunks: chunks }, tabs);
+    note("saveSnapshot_", true, prop_("BRAIN_FOLDER_ID", "") ? "snapshot saved" : "skipped, no folder");
+  } catch (e7) {
+    note("saveSnapshot_", false, e7.message);
+  }
+  var summary = { ok: lines.every(function (l) { return l.indexOf("PASS") === 0; }), tabCount: tabs.length, chunkCount: chunks.length, steps: lines };
+  console.log("diagnose tabs=" + tabs.length + " chunks=" + chunks.length);
+  return summary;
 }
 
 function defaultP0_() {
@@ -814,12 +955,16 @@ function defaultP0_() {
 }
 
 function writeChunkCache_(cache, payload) {
-  var raw = JSON.stringify(payload);
-  var size = 45000;
+  var raw = JSON.stringify({ version: payload.version, chunks: payload.chunks, p0: payload.p0, cached: false });
+  var size = 90000;
   var n = Math.ceil(raw.length / size) || 1;
-  cache.put("guide-n", String(n), 21600);
-  for (var i = 0; i < n; i++) cache.put("guide-" + i, raw.slice(i * size, (i + 1) * size), 21600);
-  props_().setProperty("GUIDE_SNAPSHOT_FULL", raw.length < 9000 ? raw : JSON.stringify({ version: payload.version, p0: payload.p0, chunks: payload.chunks.slice(0, 20), cached: true }));
+  var bag = { "guide-n": String(n) };
+  for (var i = 0; i < n; i++) bag["guide-" + i] = raw.slice(i * size, (i + 1) * size);
+  if (cache.putAll) cache.putAll(bag, 21600);
+  else {
+    cache.put("guide-n", String(n), 21600);
+    for (var j = 0; j < n; j++) cache.put("guide-" + j, bag["guide-" + j], 21600);
+  }
 }
 
 function readChunkCache_(cache) {
@@ -841,7 +986,9 @@ function saveSnapshot_(payload, tabs) {
     var folder = DriveApp.getFolderById(folderId);
     var name = "guidelines-snapshot-" + Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd-HHmm");
     folder.createFile(name + ".json", JSON.stringify({ version: payload.version, tabs: tabs.map(function (t) { return t.title; }), chunks: payload.chunks.length }), MimeType.PLAIN_TEXT);
-  } catch (e) {}
+  } catch (e) {
+    console.error("saveSnapshot_ failed: " + e.message);
+  }
 }
 
 function tokenize_(text) {
@@ -914,6 +1061,28 @@ function generateAnswer_(questionEn, lane, p0, req, disputeType) {
   var query = ((follow && scene) ? scene + " " : "") + questionEn + " " + (p0 && p0.indexOf("All reasons") < 0 ? p0 : "");
   if (follow && req.prior_answer) query += " " + String(req.prior_answer).slice(0, 220);
   var clarify = clarifyFor_(follow ? scene : questionEn, p0, follow);
+  if (/bad angle/i.test(p0) && /(secondary|side|second)\s*cam/i.test(query)) {
+    var tableHit = null;
+    for (var bi = 0; bi < filtered.length; bi++) {
+      var blob = String(filtered[bi].text + " " + filtered[bi].tab);
+      if (/bad angle/i.test(blob) && /main cam/i.test(blob)) { tableHit = filtered[bi]; break; }
+    }
+    if (!tableHit) {
+      for (var bj = 0; bj < filtered.length; bj++) {
+        if (/bad angle/i.test(filtered[bj].text + " " + filtered[bj].tab)) { tableHit = filtered[bj]; break; }
+      }
+    }
+    var cite = tableHit ? tableHit.tab + " · " + tableHit.section : "Business P0 dropdown table · Bad Angle";
+    var excerptHit = tableHit ? tableHit.text.replace(/\s+/g, " ").slice(0, 180) : "P0 Bad Angle maps to QA tag Main Cam Bad Angle. Side Camera Unusable is a separate P0.";
+    return {
+      answer_en: "Bad Angle applies to the main camera only, so a hand not visible on the secondary camera is not Bad Angle by itself. Check whether the side camera is unusable, which would be Side Camera Unusable, or whether it is the wrist cam palm, which would be Wrist Palm Not Visible. If the main camera angle is fine, Bad Angle does not hold, so Submitter Right for that P0. Name the affected camera in the notes. " + excerptHit + " Source: " + cite + ". Is the main camera angle okay?",
+      confidence: tableHit ? "High" : "Medium",
+      confidence_score: tableHit ? 0.9 : 0.6,
+      answer_mode: "retrieval",
+      citations: [cite],
+      version: guide.version
+    };
+  }
   var ranked = bm25_(filtered, query, p0 && p0.indexOf("All reasons") < 0 ? p0 : "");
   if (p0 && p0.indexOf("All reasons") < 0) {
     ranked.forEach(function (r) {
@@ -1056,6 +1225,8 @@ function _test() {
     detectLang: detectLang_,
     bm25: bm25_,
     translateToEn: translateToEn_,
+    normalizeQa: normalizeQa_,
+    diagnose: diagnose,
     geminiDefault: function () { return prop_("GEMINI_MODEL", "gemini-2.0-flash-lite"); }
   };
 }

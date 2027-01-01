@@ -167,6 +167,19 @@ const follow = ctx.dispatch_({
   history: [{ role: "user", text: "A child is visible" }, { role: "assistant", text: ask.data.answer_en }]
 });
 ok("follow-up stays on the same rule", follow.ok && /same guideline|timestamp|child/i.test(follow.data.answer_en));
+const gloss = t.normalizeQa("hindi kita yung kamay sa pangalawang camera, bad angle ba yun?");
+ok("server glossary", gloss.matched && /secondary camera/i.test(gloss.en) && /hand/i.test(gloss.en), gloss.en);
+const bad = ctx.dispatch_({
+  action: "ask",
+  session_token: token,
+  request_id: "req-bad",
+  project_lane: "Multicam",
+  p0_lane: "Bad Angle",
+  question: "hindi kita yung kamay sa pangalawang camera, bad angle ba yun?"
+});
+ok("live bad angle rule", bad.ok && /main camera only/i.test(bad.data.answer_en) && /Main Cam Bad Angle/i.test(bad.data.answer_en) && /Business P0 dropdown/i.test((bad.data.citations || []).join(" ")), bad.data && bad.data.answer_en);
+const diag = ctx.diagnose();
+ok("diagnose counts tabs", diag.tabCount > 0 && diag.chunkCount > 0, JSON.stringify({ tabCount: diag.tabCount, chunkCount: diag.chunkCount }));
 
 const failGas = createMockGas({ failTranslate: true });
 const ctx2 = Object.assign({ console }, failGas);

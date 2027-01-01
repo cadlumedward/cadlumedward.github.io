@@ -58,6 +58,7 @@ function createMockGas(opts) {
   const tabs = opts.tabs || [
     { title: "Daily Operational logs", text: "Shared daily workflow notes for every lane." },
     { title: "Mono/MC/Insta 360", text: "Children in Frame requires a timestamp on Multicam and Mono lanes.\n\nDevice Usage is a P0 for Mono." },
+    { title: "Business P0 dropdown", text: "Bad Angle | Main Cam Bad Angle\nSide Camera Unusable | Side Camera Unusable" },
     { title: "Home External AutoQA Guidelines", text: "Home External inactivity is idle for 10 seconds or more." },
     { title: "EGO EXO", text: "Ego Exo inactivity is 50 percent or more of the video. Preview not complete, do not review yet." },
     { title: "Bakugo Home External", text: "Bakugo task H1.1 laundry must match the exact task named on the card." },
