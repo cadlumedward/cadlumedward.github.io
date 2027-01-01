@@ -15,6 +15,7 @@
   var disputeTypeEl = document.getElementById("disputeType");
   var laneSelectEl = document.getElementById("laneSelect");
   var p0LaneEl = document.getElementById("p0Lane");
+  var recogLangEl = document.getElementById("recogLang");
   var demoBanner = document.getElementById("demoBanner");
   var lastSpoken = "";
   var speakLang = "en";
@@ -529,8 +530,6 @@
     }
 
     var slots = AutoQAParse.parseSlots(raw, session.lane || session.project_lane);
-    if (slots.language === "tl" || slots.language === "tl-en") speakLang = "tl";
-
     if (slots.command === "end") {
       speakThen("Goodbye. Session ended.", "ENDED", function () { enter("ENDED"); });
       return;
@@ -539,8 +538,8 @@
     if (slots.command === "resume") { enter(session.p0_lane ? "FOLLOW_UP" : "ASK_PROJECT"); return; }
     if (slots.command === "repeat") { speakThen(lastSpoken || "I have nothing to repeat yet.", state === "FOLLOW_UP" ? "FOLLOW_UP" : state); return; }
     if (slots.command === "stop_talking") { AutoQAVoice.cancelSpeak(); listen(); return; }
-    if (slots.command === "english") { speakLang = "en"; AutoQAVoice.setLocale("en-US"); speakThen("I will speak English.", session.p0_lane ? "FOLLOW_UP" : state); return; }
-    if (slots.command === "tagalog") { speakLang = "tl"; AutoQAVoice.setLocale("fil-PH"); speakThen("Magsasalita ako sa Tagalog.", session.p0_lane ? "FOLLOW_UP" : state, null, "I will speak Tagalog."); return; }
+    if (slots.command === "english") { setRecognition("en-US"); speakLang = "en"; speakThen("I will speak English.", session.p0_lane ? "FOLLOW_UP" : state); return; }
+    if (slots.command === "tagalog") { setRecognition("fil-PH"); speakLang = "tl"; speakThen("Magsasalita ako sa Tagalog.", session.p0_lane ? "FOLLOW_UP" : state, null, "I will speak Tagalog."); return; }
     if (slots.command === "change_project") { session.p0_lane = ""; session.project_lane = ""; saveSession(); enter("ASK_PROJECT"); return; }
     if (slots.command === "change_p0") { session.p0_lane = ""; saveSession(); enter("ASK_P0"); return; }
     if (slots.command === "instruction" || /^nexus[, ]+new instruction/i.test(raw)) { routeInstruction(raw); return; }
@@ -647,8 +646,21 @@
     ask(raw);
   }
 
+  function setRecognition(locale) {
+    var next = locale === "en-US" ? "en-US" : "fil-PH";
+    localStorage.setItem(NS + "recog", next);
+    if (recogLangEl) recogLangEl.value = next;
+    if (window.AutoQAVoice) AutoQAVoice.setLocale(next);
+  }
+
   function boot() {
     AutoQAOrb.start(document.getElementById("orb"));
+    setRecognition(localStorage.getItem(NS + "recog") || "fil-PH");
+    if (recogLangEl) {
+      recogLangEl.addEventListener("change", function () {
+        setRecognition(recogLangEl.value);
+      });
+    }
     if (AutoQAApi.isDemo()) demoBanner.classList.remove("hidden");
     typeField.addEventListener("keydown", function (ev) {
       if (ev.key === "Enter") {

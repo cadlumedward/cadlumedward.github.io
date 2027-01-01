@@ -49,9 +49,54 @@
     var iso = ph.toISOString().replace("Z", "");
     return iso.slice(0, 19) + "+08:00";
   }
+  var QA_TERMS = [
+    ["pangalawang camera", "secondary camera"],
+    ["pangunahing camera", "main camera"],
+    ["hindi makita", "not visible"],
+    ["hindi kita", "not visible"],
+    ["di kita", "not visible"],
+    ["paulit-ulit", "repetitive"],
+    ["walang galaw", "inactivity"],
+    ["side cam", "secondary camera"],
+    ["main camera", "main camera"],
+    ["nakatigil", "inactivity"],
+    ["cellphone", "device usage"],
+    ["selpon", "device usage"],
+    ["dapat ba", "should"],
+    ["pwede ba", "can"],
+    ["kamay", "hand"],
+    ["palad", "palm"],
+    ["gilid", "secondary camera"],
+    ["malabo", "blurry"],
+    ["madilim", "dark"],
+    ["bata", "child"],
+    ["wala", "not visible"],
+    ["main", "main camera"]
+  ];
+
+  function normalizeQa(text) {
+    var t = " " + String(text || "").toLowerCase().replace(/[^\w\s+\-\/]/g, " ") + " ";
+    var matched = false;
+    for (var i = 0; i < QA_TERMS.length; i++) {
+      var from = QA_TERMS[i][0];
+      var re = from === "main"
+        ? /(^|\s)main(?!\s+camera)(?=\s|$)/g
+        : new RegExp("(^|\\s)" + from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=\\s|$)", "g");
+      if (re.test(t)) {
+        matched = true;
+        t = t.replace(re, "$1" + QA_TERMS[i][1]);
+      }
+    }
+    t = t.replace(/\b(dapat ba|pwede ba|ba)\b/g, " ").replace(/\s+/g, " ").trim();
+    if (/\b(ba|should|can)\b/i.test(text) && t && !/\?$/.test(t)) t += "?";
+    return { en: t, matched: matched };
+  }
+
   function translate(text) {
     var key = String(text || "").toLowerCase().replace(/[?!.]/g, "").trim();
     if (TL[key]) return { en: TL[key], pending: false };
+    var norm = normalizeQa(text);
+    if (norm.matched) return { en: norm.en, pending: false };
     if (root.AutoQAParse.detectLanguage(text) === "en") return { en: text, pending: false };
     var swapped = key
       .replace(/\bkailangan\b/g, "need")
@@ -80,6 +125,7 @@
   var DEMO_RULES = [
     { lane: "Multicam", p0: "Children in Frame", tab: "DEMO Multicam notes", section: "Children in Frame", verdict: "AutoQA Correct", text: "Sample rule: if a child is visible in the scene, the AutoQA reject stands. Mark AutoQA Correct and add a timestamp.", keys: ["child", "children", "kid", "timestamp", "visible", "frame"] },
     { lane: "Multicam", p0: "Device Usage", tab: "DEMO Multicam notes", section: "Device Usage", verdict: "AutoQA Correct", text: "Sample rule: a phone or other device in use during the task supports the Device Usage reject.", keys: ["phone", "device", "screen", "tablet"] },
+    { lane: "Multicam", p0: "Blurry Lens / Defocus", tab: "DEMO Multicam notes", section: "Blurry Lens / Defocus", verdict: "AutoQA Correct", text: "Sample rule: a blurry or defocused main camera supports the Blurry Lens reject.", keys: ["blurry", "blur", "defocus", "malabo", "lens", "main"] },
     { lane: "Business CWC", p0: "Children in Frame", tab: "DEMO CWC notes", section: "Children in Frame", verdict: "AutoQA Correct", text: "Sample rule: a visible child in a Multicam plus CWC scene keeps the AutoQA reject.", keys: ["child", "children", "kid", "visible"] },
     { lane: "Mono", p0: "Children in Frame", tab: "DEMO Mono notes", section: "Children in Frame", verdict: "AutoQA Correct", text: "Sample rule: if a child is visible on the Mono clip, mark AutoQA Correct and add a timestamp.", keys: ["child", "children", "timestamp", "visible"] },
     { lane: "Ego Exo", p0: "Inactivity and Test Video", tab: "DEMO Ego Exo notes", section: "Inactivity and Test Video", verdict: "Needs review hold", text: "Sample rule: Ego Exo is on hold. Do not review yet. Inactivity notes stay unused until that hold is lifted.", keys: ["inactive", "inactivity", "still", "hold"] },
@@ -330,5 +376,5 @@
     return { ok: false, error: { code: "unknown", message: "Unknown action" } };
   }
 
-  root.AutoQADemo = { handle: handle, store: store, classifyInstruction: classifyInstruction, translate: translate };
+  root.AutoQADemo = { handle: handle, store: store, classifyInstruction: classifyInstruction, translate: translate, normalizeQa: normalizeQa };
 })(typeof window !== "undefined" ? window : globalThis);
